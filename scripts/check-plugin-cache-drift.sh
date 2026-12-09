@@ -48,6 +48,7 @@ RUNTIME_PATHS=(
   hooks
   templates
   scripts
+  references
   workflows
   monitors
   output-styles

@@ -28,11 +28,12 @@ trap 'rm -rf "$FIX"' EXIT
 # A fresh repo + identical cache for every case, so no case leaks into the next.
 setup() {
   rm -rf "$FIX/repo" "$FIX/cache"
-  mkdir -p "$FIX/repo/.claude-plugin" "$FIX/repo/commands" "$FIX/repo/skills/workflow" "$FIX/repo/docs"
+  mkdir -p "$FIX/repo/.claude-plugin" "$FIX/repo/commands" "$FIX/repo/skills/workflow" "$FIX/repo/docs" "$FIX/repo/references"
   printf '{ "name": "craft", "version": "9.9.9" }\n' > "$FIX/repo/.claude-plugin/plugin.json"
   printf 'build command\n'  > "$FIX/repo/commands/build.md"
   printf 'review command\n' > "$FIX/repo/commands/review.md"
   printf 'workflow skill\n' > "$FIX/repo/skills/workflow/SKILL.md"
+  printf 'prime reference\n' > "$FIX/repo/references/prime.md"
   printf 'defaults\n'       > "$FIX/repo/model-defaults.md"
   printf 'readme\n'         > "$FIX/repo/README.md"
   printf 'site\n'           > "$FIX/repo/docs/index.html"
@@ -63,6 +64,12 @@ printf 'build command, changed\n' > "$FIX/repo/commands/build.md"
 run "$FIX/repo" "$FIX/cache"
 { [[ $RC -eq 10 ]] && has "STATUS=diverged" && has "DIFF_COUNT=1" && has "DIFF=modified:commands/build.md"; } \
   && ok "uncommitted edit under commands/ → diverged, file named, exit 10" || bad "modified file (rc=$RC, out=$OUT)"
+
+setup
+printf 'prime reference, changed\n' > "$FIX/repo/references/prime.md"
+run "$FIX/repo" "$FIX/cache"
+{ [[ $RC -eq 10 ]] && has "STATUS=diverged" && has "DIFF_COUNT=1" && has "DIFF=modified:references/prime.md"; } \
+  && ok "an edit under references/ alone → diverged (prime reads it at run time, slice-096)" || bad "references edit (rc=$RC, out=$OUT)"
 
 setup
 printf 'new command\n' > "$FIX/repo/commands/autopilot.md"
