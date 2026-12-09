@@ -33,27 +33,21 @@ Where the script deliberately differs from the step prose below, it is the rule:
 <!-- craft:anchor tool-health -->
 ### Step 1 — Tool health (strict — collect first, abort once)
 
-**Collect every missing tool before aborting, then abort once with the complete list.** Never stop
-at the first missing tool: a user must not need a second install round because a later check never
-ran. Run both probes below in the same turn (as parallel tool calls), and decide only after both have
-returned:
+**Collect every missing tool, then abort once with the complete list** — never stop at the first: a user must not need
+a second install round. Run both probes in the same turn, as parallel tool calls; decide only after both returned:
 
-- **(a) context-mode** — call `mcp__plugin_context-mode_context-mode__ctx_stats`. If it cannot be
-  called, context-mode is missing.
-- **(b) everything else — one Bash command that always exits 0**, so no check is skipped by an `&&`
-  chain and no parallel call is cancelled by a non-zero exit. Resolve the helper
-  `scripts/check-toolchain.sh` like step 5c does: `${CLAUDE_PLUGIN_ROOT}/scripts/`; else
-  `<project-root>/scripts/`, only when the project root holds a `.claude-plugin/plugin.json` whose
-  `name` is `craft`. Put the resolved path in the command as-is — if it does not exist (or
-  `${CLAUDE_PLUGIN_ROOT}` did not resolve), the command reports `HELPER=not-found` rather than
-  failing.
+- **(a) context-mode** — call `mcp__plugin_context-mode_context-mode__ctx_stats`; if it cannot be called, it is missing.
+- **(b) everything else — one Bash command that always exits 0**, so no `&&` chain skips a check and no non-zero exit
+  cancels a parallel call. `<helper>` is `${CLAUDE_PLUGIN_ROOT}/scripts/check-toolchain.sh`; else
+  `<project-root>/scripts/check-toolchain.sh`, only when the project root holds a `.claude-plugin/plugin.json` whose
+  `name` is `craft`. Put the resolved path in as-is — a missing one reports `HELPER=not-found`, not a failure:
 
   ```
   for t in agent-browser git gh bash; do command -v "$t" >/dev/null 2>&1 || echo "MISSING=$t"; done
   [ -f "<helper>" ] && { bash "<helper>" --project "<project-root>"; echo "HELPER_EXIT=$?"; } || echo "HELPER=not-found"
   ```
 
-  `bash` here is the bash your shell PATH resolves — the same one CRAFT's scripts run with.
+  `bash` here is the one your shell PATH resolves — the one CRAFT's scripts run with.
 
 | Tool | Missing when | Add to the missing-tools list |
 |---|---|---|
@@ -64,26 +58,22 @@ returned:
 | **bash** | `MISSING=bash` (no `bash` on PATH at all), or `HELPER_EXIT=20` with `BASH=too-old` | too old → *"bash ≥ `<BASH_MIN>` is required (found `<BASH_VERSION>` at `<BASH_PATH>`). Install: `<INSTALL_BASH>`."* · too old **but `BASH_OFF_PATH` is reported** (a current bash is installed, just not on this session's PATH — typical for a desktop-app or IDE launch) → *"bash ≥ `<BASH_MIN>` is required (found `<BASH_VERSION>` at `<BASH_PATH>`). `<PATH_REMEDY>`."* — never an install command in that case · `MISSING=bash` → *"bash is required — none found on PATH. Install a current bash (see the CRAFT README → Requirements)."* |
 | **python3** | `HELPER_EXIT=20` with `PYTHON3=missing` | *"python3 is required. Install: `<INSTALL_PYTHON3>`."* |
 
-When the helper printed `INSTALL_NOTE`, add it **once**, after the last toolchain entry — not to
-each entry. Render `<PATH_REMEDY>`, `<HOOK_REMEDY>` and `<INSTALL_NOTE>` **verbatim**: do not
-shorten them or add your own example configuration (a settings `env.PATH` must hold a literal PATH).
+Add the helper's `INSTALL_NOTE` **once**, after the last toolchain entry. Render `<PATH_REMEDY>`, `<HOOK_REMEDY>` and
+`<INSTALL_NOTE>` **verbatim** — no shortening, no example configuration of your own (a settings `env.PATH` must hold a
+literal PATH).
 
 The helper's other outcomes are **not** missing tools:
 
-- `HELPER_EXIT=0` (`STATUS=ok`) — bash and python3 are present; report `BASH_VERSION` and
-  `PYTHON3_VERSION` in the Tools line.
-- `HELPER_EXIT=10` (`STATUS=hook-mismatch`) — **do not abort.** The Bash tool has a current bash, but
-  the SessionStart hook recorded an older one when this session started (Claude Code's own PATH
-  differs from your shell's). Report the versions in the Tools line and add the output-block line
-  `· Hook bash: <HOOK_REMEDY>` — an informational line, not a warning: nothing CRAFT ships is affected.
-- `MISSING=bash` — the helper could not run at all (its `HELPER_EXIT=127` means exactly that);
-  report bash as missing and ignore the helper line.
-- `HELPER=not-found`, `HELPER_EXIT=2`, or no `STATUS=` line — emit
-  `⚠ Toolchain check incomplete: <reason>` and render `bash ?, python3 ?` in the Tools line. It cannot
-  confirm the tools, but it is not proof they are missing.
+- `HELPER_EXIT=0` (`STATUS=ok`) — report `BASH_VERSION` and `PYTHON3_VERSION` in the Tools line.
+- `HELPER_EXIT=10` (`STATUS=hook-mismatch`) — **do not abort**: the SessionStart hook recorded an older bash than the
+  Bash tool's (Claude Code's PATH differs from your shell's). Report the versions and add the output-block line
+  `· Hook bash: <HOOK_REMEDY>` — informational, not a warning: nothing CRAFT ships is affected.
+- `MISSING=bash` — the helper could not run (`HELPER_EXIT=127`); report bash as missing, ignore the helper line.
+- `HELPER=not-found`, `HELPER_EXIT=2`, or no `STATUS=` line — emit `⚠ Toolchain check incomplete: <reason>` and render
+  `bash ?, python3 ?` in the Tools line: the tools are unconfirmed, not proven missing.
 
-**Once (a) and (b) have both returned:** if the missing-tools list is non-empty, print every entry
-and abort — stop and wait for the user to install them; do not partially proceed. Otherwise continue.
+**Once (a) and (b) have both returned:** a non-empty list → print every entry and abort; do not partially proceed.
+Otherwise continue.
 
 ## Procedure (the reference steps)
 
@@ -450,6 +440,7 @@ After emitting the block, prime prints step 4g's cleanup command as its own code
 | Declared stack-pack file missing | Emit the `⚠ Stack-pack …` status line; continue priming. Never a blocker. |
 | `rules.md` missing but `intent.md` present | Treat as inconsistent onboarding. Tell user: *"intent.md exists but rules.md is missing. Run `/craft:onboard` to repair the setup."* and stop. |
 | `knowledge-index.sh` (slice-097) not found, or it prints `ERROR=` | Emit `⚠ Knowledge index unavailable: <reason>`. Find `## Stack & Tools`, `## Tabus (Anti-Patterns)` and `## Code Conventions` in `rules.md` with `grep -n '^## '` and read those ranges (offset / limit) — still never a knowledge file whole. Continue. |
+| `reference-section.sh` (slice-099) not found, or it prints `ERROR=` for an `ACTION=` anchor | Name the reason in one line; read the section by hand in `${CLAUDE_PLUGIN_ROOT}/references/prime.md` (in CRAFT's own repo the project's copy): `grep -n 'craft:anchor <anchor>'`, then `Read` offset / limit from that line through the section's own heading up to the next heading or anchor. |
 | Slice plan file unreadable or malformed | Log it as `⚠ slice plan <file> unreadable — skipping`. Continue with other slices. |
 | Drift check sub-command itself errors out (e.g., grep on missing manifest) | Report `⚠ drift check incomplete: <reason>`. Continue. Do not abort the whole prime. |
 | `## Agent Model Overrides` section absent | Skip overrides; report defaults only. Not an error. |

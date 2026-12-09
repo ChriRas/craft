@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+#
+# craft — test-reference-sections.sh (slice-099, epic-008)
+#
+# Covers scripts/reference-section.sh, the one reader of an anchored section of references/<command>.md, and holds
+# EVERY reference file to the format that reader's header defines:
+#   - the reader on fixtures: each boundary (the next heading of any level, the next anchor, the end of the file), an
+#     anchor inside a fence or a multi-line HTML comment block (no anchor), CRLF input, every ERROR= reason with exit 1
+#     and nothing else on stdout, usage errors (exit 2), read-only, and the same answers under a real /bin/bash 3.2;
+#   - every references/*.md: at least one anchor, each anchor line well-formed and unique, directly above a heading,
+#     and each section — read through the reader — at most 3,900 bytes (context-mode cuts one tool output above about
+#     4 KB). No exemption;
+#   - the pins: commands/prime.md reads its sections through the reader (no awk extraction line of its own), and
+#     scripts/test-prime-report.sh measures them through it with no size exemption;
+#   - mutated copies that must go red, and the unchanged tree as a positive control.
+# Which anchors a command must have is NOT checked here — that is each command's own harness (prime: test-prime-report).
+# It writes nothing outside its own mktemp directory (removed on exit).
+
+set -u
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+HELPER="$REPO/scripts/reference-section.sh"
+RG="$REPO/scripts/example-regions.sh"
+MAX=3900
+
+PASS=0; FAIL=0
+ok()  { printf '  PASS  %s\n' "$1"; PASS=$((PASS + 1)); }
+bad() { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); }
+
+ROOT="$(mktemp -d)"
+trap 'rm -rf "$ROOT"' EXIT
+
+# expect <name> <expected stdout> <expected rc> <shell> <file> <anchor>
+# The comparison is exact: a sentinel keeps every trailing newline the reader prints (a bare $(...) would strip them, and
+# a reader that kept trailing blank lines would stay green). Non-empty output ends in exactly one newline.
+expect() {
+  local name="$1" want="$2" wrc="$3" sh="$4"; shift 4
+  local out rc
+  out="$("$sh" "$HELPER_UNDER_TEST" "$@" 2>/dev/null; rc=$?; printf x; exit $rc)"; rc=$?; out="${out%x}"
+  [[ -n "$want" ]] && want="$want"$'\n'
+  if [[ "$out" == "$want" && "$rc" -eq "$wrc" ]]; then ok "$name"
+  else bad "$name (rc=$rc, want $wrc)"; printf '%s\n' "$out" | sed 's/^/        got | /' | head -12; fi
+}
+HELPER_UNDER_TEST="$HELPER"
+
+# ---------------------------------------------------------------------------------------------------- fixtures
+F="$ROOT/fx"; mkdir -p "$F"
+cat > "$F/fx.md" <<'EOF'
+# Reference fixture
+
+Intro text, not a section.
+
+<!-- craft:anchor alpha -->
+## Alpha
+alpha body
+
+### Alpha sub
+sub body ends alpha
+<!-- craft:anchor alpha-2 -->
+## Alpha two
+alpha two body
+<!-- craft:anchor beta -->
+### Beta
+beta 1
+```bash
+## not a heading
+<!-- craft:anchor fenced -->
+```
+beta 2
+
+<!-- craft:anchor gamma -->
+#### Gamma
+gamma body
+<!-- craft:anchor delta -->
+## Delta
+delta 1
+<!--
+<!-- craft:anchor hidden -->
+## hidden
+-->
+delta 2
+
+
+EOF
+A_ALPHA=$'## Alpha\nalpha body'
+A_ALPHA2=$'## Alpha two\nalpha two body'
+A_BETA=$'### Beta\nbeta 1\n```bash\n## not a heading\n<!-- craft:anchor fenced -->\n```\nbeta 2'
+A_GAMMA=$'#### Gamma\ngamma body'
+A_DELTA=$'## Delta\ndelta 1\n<!--\n<!-- craft:anchor hidden -->\n## hidden\n-->\ndelta 2'
+
+printf '<!-- craft:anchor twice -->\n## One\na\n<!-- craft:anchor twice -->\n## Two\nb\n' > "$F/ambiguous.md"
+printf '<!-- craft:anchor loose -->\nno heading here\n## Later\n' > "$F/loose.md"
+printf '<!-- craft:anchor ok -->\n## Ok\ntext\n\n```bash\nnever closed\n' > "$F/unclosed.md"
+sed 's/$/\r/' "$F/fx.md" > "$F/crlf.md"
+
+reader_cases() {   # <shell> <label>
+  local sh="$1" l="$2"
+  expect "$l: a section ends at a deeper sub-heading"           "$A_ALPHA" 0 "$sh" "$F/fx.md" alpha
+  expect "$l: an anchor whose name is another's prefix is not ambiguous" "$A_ALPHA" 0 "$sh" "$F/fx.md" alpha
+  expect "$l: the longer name finds its own section"          "$A_ALPHA2" 0 "$sh" "$F/fx.md" alpha-2
+  expect "$l: a section ends at the next anchor; a fence is kept" "$A_BETA" 0 "$sh" "$F/fx.md" beta
+  expect "$l: a #### section"                                    "$A_GAMMA" 0 "$sh" "$F/fx.md" gamma
+  expect "$l: the last section runs to the end, blanks dropped; a comment block is kept" "$A_DELTA" 0 "$sh" "$F/fx.md" delta
+  expect "$l: an anchor inside a fence is none"      "ERROR=anchor_not_found:fenced" 1 "$sh" "$F/fx.md" fenced
+  expect "$l: an anchor inside a comment block is none" "ERROR=anchor_not_found:hidden" 1 "$sh" "$F/fx.md" hidden
+  expect "$l: an unknown anchor"                     "ERROR=anchor_not_found:nope"   1 "$sh" "$F/fx.md" nope
+  expect "$l: CRLF input reads like LF"              "$A_BETA" 0 "$sh" "$F/crlf.md" beta
+  expect "$l: CRLF, the last section"                "$A_DELTA" 0 "$sh" "$F/crlf.md" delta
+  expect "$l: a doubled anchor"                      "ERROR=anchor_ambiguous:twice" 1 "$sh" "$F/ambiguous.md" twice
+  expect "$l: an anchor with no heading below"       "ERROR=anchor_not_above_heading:loose" 1 "$sh" "$F/loose.md" loose
+  expect "$l: an unclosed fence"                     "ERROR=unclosed_fence:5" 1 "$sh" "$F/unclosed.md" ok
+  expect "$l: a missing file"                        "ERROR=file_missing:$F/none.md" 1 "$sh" "$F/none.md" alpha
+  expect "$l: usage — one argument"                  "" 2 "$sh" "$F/fx.md"
+  expect "$l: usage — an anchor with capitals"       "" 2 "$sh" "$F/fx.md" Alpha
+  expect "$l: usage — an anchor with a space"        "" 2 "$sh" "$F/fx.md" "a b"
+}
+
+echo "== the reader"
+reader_cases bash "bash"
+cp "$HELPER" "$ROOT/lonely.sh"
+out="$(bash "$ROOT/lonely.sh" "$F/fx.md" alpha 2>/dev/null)"; rc=$?
+[[ "$out" == "ERROR=helper_missing:example-regions.sh" && $rc -eq 1 ]] && ok "the example-region helper missing" \
+  || bad "the example-region helper missing (rc=$rc: $out)"
+sum_before="$(cd "$F" && cksum * | sort)"
+bash "$HELPER" "$F/fx.md" beta >/dev/null 2>&1; bash "$HELPER" "$F/ambiguous.md" twice >/dev/null 2>&1
+[[ "$(cd "$F" && cksum * | sort)" == "$sum_before" && "$(ls "$F" | wc -l | tr -d ' ')" -eq 5 ]] \
+  && ok "the reader writes nothing" || bad "the reader changed or added a file"
+
+if [[ -x /bin/bash ]] && /bin/bash -c '[ "${BASH_VERSINFO[0]}" -lt 4 ]'; then
+  echo "== the reader under /bin/bash 3.2"
+  reader_cases /bin/bash "bash 3.2"
+else
+  ok "no /bin/bash 3.2 on this machine — the 3.2 run is skipped"
+fi
+
+# ------------------------------------------------------------------------------------ every reference file
+# check_refs <references dir> — prints one ERR line per violation, nothing when the format holds.
+check_refs() {
+  local dir="$1" f a out rc n names
+  for f in "$dir"/*.md; do
+    [[ -f "$f" ]] || { echo "ERR no reference file in $dir"; continue; }
+    names="$(bash "$RG" blank markdown "$f" 2>/dev/null | sed 's/\r$//' | grep -E '^[[:space:]]*<!-- *craft:anchor')"
+    [[ -n "$names" ]] || { echo "ERR ${f##*/} has no anchor"; continue; }
+    printf '%s\n' "$names" | grep -vxE '<!-- craft:anchor [a-z0-9-]+ -->' | sed "s|^|ERR ${f##*/}: malformed anchor line: |"
+    for a in $(printf '%s\n' "$names" | grep -xE '<!-- craft:anchor [a-z0-9-]+ -->' | awk '{print $3}' | sort -u); do
+      out="$(bash "$HELPER" "$f" "$a" 2>&1)"; rc=$?
+      if [[ $rc -ne 0 ]]; then echo "ERR ${f##*/}: $out"; continue; fi
+      n="$(printf '%s\n' "$out" | wc -c | tr -d ' ')"
+      [[ "$n" -le "$MAX" ]] || echo "ERR ${f##*/}: section $a is $n bytes, over $MAX"
+    done
+  done
+}
+
+echo "== every references/*.md"
+errs="$(check_refs "$REPO/references")"
+if [[ -z "$errs" ]]; then
+  for f in "$REPO"/references/*.md; do
+    ok "${f#$REPO/}: $(grep -cxE '<!-- craft:anchor [a-z0-9-]+ -->' "$f") anchors, unique, above a heading, each ≤ $MAX bytes"
+  done
+else
+  bad "the reference files break the format"; printf '%s\n' "$errs" | sed 's/^/        | /'
+fi
+
+# --------------------------------------------------------------------------------------------------- pins
+echo "== pins"
+pin_errs() {   # <prime.md> <test-prime-report.sh>
+  grep -q 'scripts/reference-section.sh' "$1" || echo "ERR prime.md does not read its sections through reference-section.sh"
+  grep -qE "awk .*craft:anchor" "$1" && echo "ERR prime.md carries an awk extraction line of its own"
+  grep -q 'reference-section.sh' "$2" || echo "ERR test-prime-report.sh does not measure through reference-section.sh"
+  grep -q 'abort_anchor' "$2" && echo "ERR test-prime-report.sh still exempts a section from the size limit"
+}
+# /craft:onboard borrows tool-health and runs its probes itself (commands/onboard.md Step 1): the section must keep the
+# helper's plugin-root path, the always-exit-0 probe command and the not-found outcome (slice-099 review R1-1).
+onboard_errs() {   # <references/prime.md>
+  local s; s="$(bash "$HELPER" "$1" tool-health 2>&1)" || { echo "ERR tool-health unreadable: $s"; return; }
+  grep -qF '${CLAUDE_PLUGIN_ROOT}/scripts/check-toolchain.sh' <<<"$s" || echo "ERR tool-health does not name the helper's plugin-root path"
+  grep -qF 'always exits 0' <<<"$s" || echo "ERR tool-health lost the always-exit-0 probe"
+  grep -qF 'echo "HELPER=not-found"' <<<"$s" || echo "ERR tool-health lost the probe command"
+}
+errs="$(onboard_errs "$REPO/references/prime.md")"
+[[ -z "$errs" ]] && ok "tool-health keeps what /craft:onboard runs from it (helper path, probe command)" \
+  || { bad "tool-health for onboard"; printf '%s\n' "$errs" | sed 's/^/        | /'; }
+errs="$(pin_errs "$REPO/commands/prime.md" "$REPO/scripts/test-prime-report.sh")"
+[[ -z "$errs" ]] && ok "prime.md and test-prime-report.sh go through the reader, no exemption" \
+  || { bad "pins"; printf '%s\n' "$errs" | sed 's/^/        | /'; }
+
+# ---------------------------------------------------------------------------------------------- mutations
+echo "== mutations (must go red)"
+M="$ROOT/m"
+ref_red() {   # <label> — the mutated copy is in $M/references
+  [[ -n "$(check_refs "$M/references")" ]] && ok "RED as it must: $1" || bad "stayed green: $1"
+  rm -rf "$M"
+}
+fresh() { mkdir -p "$M"; cp -R "$REPO/references" "$M/references"; }
+first="$(grep -m1 -oE '^<!-- craft:anchor [a-z0-9-]+ -->$' "$REPO/references/prime.md")"
+
+fresh; printf '\n%s\n## Again\ntext\n' "$first" >> "$M/references/prime.md"; ref_red "a doubled anchor"
+fresh; printf '\n<!-- craft:anchor stray -->\nplain text, no heading\n' >> "$M/references/prime.md"; ref_red "an anchor not above a heading"
+fresh; { printf '\n<!-- craft:anchor huge -->\n## Huge\n'; for i in $(seq 1 100); do printf 'line %03d of a section that grows past the limit\n' "$i"; done; } >> "$M/references/prime.md"
+ref_red "a section over $MAX bytes"
+fresh; printf '\n<!-- craft:anchor Bad_Name -->\n## Bad\n' >> "$M/references/prime.md"; ref_red "a malformed anchor line"
+fresh; printf '\n```bash\nnever closed\n' >> "$M/references/prime.md"; ref_red "an unclosed fence"
+fresh; printf '# Notes\nno anchor at all\n' > "$M/references/empty.md"; ref_red "a reference file without an anchor"
+
+cp "$REPO/commands/prime.md" "$ROOT/prime.md"
+printf "   awk -v a='<anchor>' '\$0 ~ \"craft:anchor \" a \" \" {f=1; next}' references/prime.md\n" >> "$ROOT/prime.md"
+[[ -n "$(pin_errs "$ROOT/prime.md" "$REPO/scripts/test-prime-report.sh")" ]] && ok "RED as it must: prime.md with an awk line again" \
+  || bad "stayed green: prime.md with an awk line"
+sed 's/scripts\/reference-section\.sh/scripts\/other.sh/g' "$REPO/commands/prime.md" > "$ROOT/prime.md"
+[[ -n "$(pin_errs "$ROOT/prime.md" "$REPO/scripts/test-prime-report.sh")" ]] && ok "RED as it must: prime.md without the reader" \
+  || bad "stayed green: prime.md without the reader"
+{ cat "$REPO/scripts/test-prime-report.sh"; echo 'abort_anchor=tool-health'; } > "$ROOT/tpr.sh"
+[[ -n "$(pin_errs "$REPO/commands/prime.md" "$ROOT/tpr.sh")" ]] && ok "RED as it must: an exemption back in test-prime-report.sh" \
+  || bad "stayed green: an exemption in test-prime-report.sh"
+
+sed 's/`<helper>` is `${CLAUDE_PLUGIN_ROOT}\/scripts\/check-toolchain.sh`; else/`<helper>` is/' "$REPO/references/prime.md" > "$ROOT/rp.md"
+[[ -n "$(onboard_errs "$ROOT/rp.md")" ]] && ok "RED as it must: tool-health without the helper's plugin-root path" \
+  || bad "stayed green: tool-health without the plugin-root path"
+
+helper_red() {   # <label> <mutated helper> <file> <anchor> <the right answer>
+  local out; cp "$RG" "$ROOT/mh/example-regions.sh"
+  out="$(bash "$2" "$3" "$4" 2>/dev/null)"
+  [[ "$out" != "$5" ]] && ok "RED as it must: $1" || bad "stayed green: $1"
+}
+mkdir -p "$ROOT/mh"
+sed 's/b\[i\] ~ \/\^##+ \//0/' "$HELPER" > "$ROOT/mh/r.sh"
+helper_red "the reader runs past a sub-heading" "$ROOT/mh/r.sh" "$F/fx.md" alpha "$A_ALPHA"
+sed 's/printf .%s\\n. "\$blank" | awk/cat "$FILE" | awk/' "$HELPER" > "$ROOT/mh/r.sh"
+helper_red "the reader ignores example regions" "$ROOT/mh/r.sh" "$F/fx.md" beta "$A_BETA"
+sed 's/sub(\/\\r\$\/, "", o); //' "$HELPER" > "$ROOT/mh/r.sh"
+helper_red "the reader keeps the CR" "$ROOT/mh/r.sh" "$F/crlf.md" gamma "$A_GAMMA"
+HELPER_UNDER_TEST="$ROOT/mh/r.sh"
+red_expect() {   # <label> <mutated helper> <expect args…> — the reader case must FAIL against the mutant
+  local label="$1" before="$FAIL" p="$PASS"; cp "$2" "$ROOT/mh/r.sh"; shift 2
+  expect "$@" >/dev/null; if [[ "$FAIL" -gt "$before" ]]; then FAIL="$before"; PASS="$p"; ok "RED as it must: $label"
+  else PASS="$p"; bad "stayed green: $label"; fi
+}
+sed '/while (e > at + 1/d' "$HELPER" > "$ROOT/mh/keep.sh"
+red_expect "the reader keeps trailing blank lines" "$ROOT/mh/keep.sh" "x" "$A_DELTA" 0 bash "$F/fx.md" delta
+sed 's/if (b\[FNR\] == want)/if (index(b[FNR], "craft:anchor " a))/' "$HELPER" > "$ROOT/mh/sub.sh"
+red_expect "the reader matches an anchor by substring" "$ROOT/mh/sub.sh" "x" "$A_ALPHA" 0 bash "$F/fx.md" alpha
+HELPER_UNDER_TEST="$HELPER"
+
+echo
+echo "reference-sections: $PASS passed, $FAIL failed"
+[[ "$FAIL" -eq 0 ]]

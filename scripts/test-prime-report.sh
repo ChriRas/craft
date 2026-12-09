@@ -722,25 +722,22 @@ lean_errs() {
   [[ -n "$want" ]] || echo "ERR no ACTION anchor read off prime-report.sh"
   for a in $want; do [[ "$(grep -cx "$a" <<<"$have")" -eq 1 ]] || echo "ERR anchor $a: printed by the script, not exactly once in references/prime.md"; done
   for a in $have; do grep -qx "$a" <<<"$want" || echo "ERR anchor $a in references/prime.md is printed by no ACTION= line"; done
-  for a in $have; do
-    awk -v a="$a" '$0 == "<!-- craft:anchor " a " -->" { getline n; exit (n ~ /^##+ /) ? 0 : 1 }' "$ref" || echo "ERR anchor $a is not directly above a heading"
-  done
   for s in $(grep -oE 'SLOT=[a-z]+' "$sc" | sort -u); do grep -qF -- "\`$s\`" "$pm" || echo "ERR commands/prime.md does not handle $s"; done
-  # prime.md's own extraction line, run per anchor: a section starts with its heading and stays under context-mode's
-  # ~4 KB output cut (design record). The abort's anchor is exempt: on exit 20 prime prints the ✗ lines, reads nothing.
-  local line prog sect abort_anchor
-  line="$(grep -E "^ *awk -v a='<anchor>' '" "$pm" | head -n 1)"
-  prog="${line#*\'<anchor>\' \'}"; prog="${prog%\' \"*}"
-  [[ -n "$line" && "$prog" != "$line" ]] || { echo "ERR commands/prime.md carries no awk extraction line"; return; }
-  abort_anchor="$(grep -oE "printf 'ACTION=abort-missing-tools ANCHOR=[a-z-]+" "$sc" | sed 's/.*ANCHOR=//')"
+  # Every section through the one reader (scripts/reference-section.sh, slice-099), which prime.md must call: a section
+  # starts with its heading (the reader refuses an anchor that is not above one) and stays under context-mode's ~4 KB
+  # output cut (design record) — in bytes, with no exemption.
+  local sect n
+  grep -qF 'scripts/reference-section.sh' "$pm" || echo "ERR commands/prime.md does not read its sections through reference-section.sh"
   for a in $have; do
-    sect="$(awk -v a="$a" "$prog" "$ref" 2>/dev/null)"
+    sect="$(bash "$r/scripts/reference-section.sh" "$ref" "$a" 2>&1)" || { echo "ERR the extraction of $a failed: $sect"; continue; }
     [[ "$sect" =~ ^\#\#+\  ]] || echo "ERR the extraction of $a does not start with its heading"
-    [[ "$a" == "$abort_anchor" || "${#sect}" -le "$LEAN_SECTION_MAX" ]] || echo "ERR the extraction of $a is ${#sect} chars, over $LEAN_SECTION_MAX"
+    n="$(printf '%s\n' "$sect" | wc -c | tr -d ' ')"
+    [[ "$n" -le "$LEAN_SECTION_MAX" ]] || echo "ERR the extraction of $a is $n bytes, over $LEAN_SECTION_MAX"
   done
 }
 lean_copy() { rm -rf "$1"; mkdir -p "$1/commands" "$1/references" "$1/scripts"
-  cp "$REPO/commands/prime.md" "$1/commands/"; cp "$REPO/references/prime.md" "$1/references/"; cp "$HELPER" "$1/scripts/"; }
+  cp "$REPO/commands/prime.md" "$1/commands/"; cp "$REPO/references/prime.md" "$1/references/"; cp "$HELPER" "$1/scripts/"
+  cp "$REPO/scripts/reference-section.sh" "$REPO/scripts/example-regions.sh" "$1/scripts/"; }
 errs="$(lean_errs "$REPO")"
 [[ -z "$errs" ]] && ok "prime.md ≤ $LEAN_MAX bytes, runs the script, handles every SLOT; every ACTION anchor once in references/prime.md, and back" \
   || while IFS= read -r l; do bad "${l#ERR }"; done <<<"$errs"
@@ -760,8 +757,10 @@ lean_copy "$LM"; sed 's/prime-report\.sh/prime-rep.sh/g' "$REPO/commands/prime.m
 lean_red "prime.md no longer runs the script" "does not run prime-report.sh"
 lean_copy "$LM"; awk '/^#### 4h\. Removing/ {next} {print}' "$REPO/references/prime.md" > "$LM/references/prime.md"
 lean_red "the statusline-tap section grown over the output cut" "the extraction of statusline-tap is"
-lean_copy "$LM"; sed "s/f \&\& \/\^##+ \/ {if (h++) exit} //" "$REPO/commands/prime.md" > "$LM/commands/prime.md"
-lean_red "prime.md's extraction no longer stops at the next heading" "the extraction of"
+lean_copy "$LM"; sed 's/reference-section\.sh/ref-sect.sh/g' "$REPO/commands/prime.md" > "$LM/commands/prime.md"
+lean_red "prime.md no longer reads through the reader" "does not read its sections through reference-section.sh"
+lean_copy "$LM"; awk '{print} /^<!-- craft:anchor delete-safe -->$/ {getline; print "plain line"; print}' "$REPO/references/prime.md" > "$LM/references/prime.md"
+lean_red "an anchor no longer directly above its heading" "the extraction of delete-safe failed"
 lean_copy "$LM"; printf '[[ -n x ]] && action offer-hidden hidden-anchor\n' >> "$LM/scripts/prime-report.sh"
 lean_red "an action call after && whose anchor has no section" "anchor hidden-anchor: printed by the script"
 

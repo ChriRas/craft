@@ -47,10 +47,11 @@ time — never the whole file.
    section of `references/prime.md`:
 
    ```
-   awk -v a='<anchor>' '$0 ~ "craft:anchor " a " " {f=1; next} f && /craft:anchor / {exit} f && /^##+ / {if (h++) exit} f' "${CLAUDE_PLUGIN_ROOT}/references/prime.md"
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/reference-section.sh" "${CLAUDE_PLUGIN_ROOT}/references/prime.md" <anchor>
    ```
 
-   (in CRAFT's own repo `<project-root>/references/prime.md` when the plugin root is unresolved) and follow it. A plugin-root
+   (in CRAFT's own repo `<project-root>/` for both when the plugin root is unresolved; `ERROR=` → `references/prime.md`
+   → Error Handling) and follow it. A plugin-root
    placeholder in that text is not filled in: use `${CLAUDE_PLUGIN_ROOT}`, and the helper path `DATA` names. An offer is
    Level 1: ask it as that section says and run the named helper's `--apply` only on a yes. `print-cleanup-hint` → print
    `CMD` as its own code block after the block.
