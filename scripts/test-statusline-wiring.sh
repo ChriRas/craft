@@ -13,7 +13,7 @@
 # other keys, indentation, a symlinked file and the file mode preserved, idempotency, the backup byte-equal;
 # every refusal writes nothing; --apply → --remove restores each original command; the written command really
 # runs — executed with a JSON on stdin, its output equal to the original command's and the tap file written;
-# and the pinned call sites in commands/prime.md and commands/onboard.md.
+# and the pinned call sites in references/prime.md (prime step 4h) and commands/onboard.md.
 
 set -uo pipefail
 
@@ -423,8 +423,8 @@ reset
 sl "ccstatusline" 30
 printf '{"statusLine":{"type":"command","command":"sh %s x"}}\n' "$TAPW" > "$PRJ/.claude/settings.json"
 expect "R2: an override with the tap but no refreshInterval is not wired" "$(val "$(run --check)" OVERRIDE_WIRED)" "no"
-expect "R2: prime 4h offers no copy after exit 6 without a backup" "$(has "$(section "$REPO_ROOT/commands/prime.md" '### 4h. ')" 'backup: -`, the file did not exist')" "yes"
-expect "R2: prime 4h says the whole statusLine key goes"  "$(has "$(section "$REPO_ROOT/commands/prime.md" '### 4h. ')" 'the whole `statusLine` key is gone')" "yes"
+expect "R2: prime 4h offers no copy after exit 6 without a backup" "$(has "$(section "$REPO_ROOT/references/prime.md" '### 4h. ')" 'backup: -`, the file did not exist')" "yes"
+expect "R2: prime 4h says the whole statusLine key goes"  "$(has "$(section "$REPO_ROOT/references/prime.md" '#### 4h. Removing')" 'the whole `statusLine` key is gone')" "yes"
 
 echo "== the written command really runs"
 # Run the original command and the wired one the way Claude Code does (sh -c, the JSON on stdin) and compare.
@@ -448,7 +448,7 @@ for f in "${FIXTURES[@]}"; do
 done
 
 echo "== pinned call sites"
-P="$REPO_ROOT/commands/prime.md"
+P="$REPO_ROOT/references/prime.md"
 O="$REPO_ROOT/commands/onboard.md"
 H4H="$(section "$P" '### 4h. ')"
 expect "prime has step 4h"                     "$(grep -c '^### 4h\. ' "$P")" "1"
@@ -460,13 +460,13 @@ expect "prime 4h never offers --remove unasked" "$(has "$H4H" 'never offer')" "y
 expect "prime 4h names TAP_CURRENT, not CURRENT, for a misroute (R1-5)" "$(has "$H4H" 'from `<TAP_CURRENT>`')" "yes"
 expect "prime 4h reads OVERRIDE_WIRED (R1-7)"   "$(has "$H4H" 'OVERRIDE_WIRED=yes')" "yes"
 expect "prime 4h offers the backup back after exit 6 (R1-8)" "$(has "$H4H" 'exits 6.*was written but did not check out')" "yes"
-expect "prime 4h maps --remove's outcomes (R1-9)" "$(has "$H4H" 'Statusline tap removed')" "yes"
+expect "prime 4h maps --remove's outcomes (R1-9)" "$(has "$(section "$P" '#### 4h. Removing')" 'Statusline tap removed')" "yes"
 expect "prime 4h reports absent as a · line (R1-11)" "$(has "$H4H" '^- \*\*`STATUS=absent`\*\* \(exit 10\) → `· ')" "yes"
 expect "prime 4d's no-tap hint points at 4h"   "$(has "$(section "$P" '### 4d. ')" 'step 4h')" "yes"
 expect "prime's Output Format has the tap line" "$(has "$(section "$P" '## Output Format')" 'Statusline tap')" "yes"
 ONB="$(section "$O" '## Statusline Tap')"
 expect "onboard has the Statusline Tap sub-procedure" "$(grep -c '^## Statusline Tap (shared sub-procedure)' "$O")" "1"
-expect "onboard runs prime's step 4h"         "$(has "$ONB" 'commands/prime\.md` → \*\*step 4h\*\*')" "yes"
+expect "onboard runs prime's step 4h"         "$(has "$ONB" 'references/prime\.md` → \*\*step 4h\*\*')" "yes"
 expect "onboard does not restate the helper"   "$(has "$ONB" 'ensure-statusline-tap')" "no"
 expect "both onboard modes run it"             "$(grep -c 'Statusline Tap sub-procedure' "$O" | awk '{print ($1 >= 2) ? "yes" : "no"}')" "yes"
 

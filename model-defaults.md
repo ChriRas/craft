@@ -248,7 +248,8 @@ The same limit applies to a **per-spawn** override, for the same reason — see 
 `fable` prohibition that applies there is about *who chooses the value*, not about what the
 parameter can carry (below).
 
-**Three commands read this section at run time** — `/craft:prime` step 4b (to resolve past an
+**Three commands read this section at run time** — `/craft:prime` (through `scripts/prime-report.sh`; the rule is
+`references/prime.md` → step 4b — to resolve past an
 unreachable override and to emit the inert line), `/craft:execute` step 5 and `/craft:review`
 Step 2 (to decide whether to pass the override with the spawn) — and, since slice-053, one skill:
 `skills/debug/SKILL.md` → Autonomous Mode step 2 (`code-reviewer`'s Protocol Freeze spawn). None of
@@ -654,7 +655,8 @@ is decided by **Spawn-Reachable Values** — an unreachable one is **dropped** a
 rather than passed to the runtime, which is why prime reports it as inert. For where a value
 written into an *agent file* actually fails, see **Allowed Model Values** above.
 
-What prime emits, and on which condition, is defined once in `commands/prime.md` → step 4b.
+What prime emits, and on which condition, is defined once in `references/prime.md` → step 4b (`scripts/prime-report.sh`
+implements it; slice-096 moved the step out of `commands/prime.md`).
 It is not restated here: this file owns the *values and the policy*, that step owns the
 *output*, and two descriptions of one contract are how the Phase-7 routing bug survived five
 reviews (`rules.md` → Tabus).

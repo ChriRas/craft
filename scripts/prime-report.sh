@@ -16,7 +16,7 @@
 # helper names it as an ACTION= line; the agent asks, and runs the named helper's --apply only on a yes.
 # It carries NO COPY of another helper's values: the model values are read from model-defaults.md, the budget
 # from usage-state.sh, the flow mode from flow-state.sh — at run time. It holds the profile's enums for prime
-# (prime.md step 4d states them in prose until epic-007's prime-md-lean removes that copy).
+# (references/prime.md step 4d states them in prose: the reference copy a human reads, slice-096).
 #
 # WHAT -----------------------------------------------------------------------
 #   prime-report.sh --project <root> --plugin-root <dir> --context-mode <version|ok|missing>
@@ -41,8 +41,8 @@
 #   recommendation — "Recommended next: …", or "Multiple active slices — …". The phase label comes from Status
 #   through commands/status.md -> Phase label (bound by the harness: `--labels` prints this script's map).
 #   ACTION=<id> ANCHOR=<anchor>
-#                    after the block: something the agent must ask or do. <anchor> names the section of prime's
-#                    rules that says how. Followed by zero or more
+#                    after the block: something the agent must ask or do. <anchor> names the section of
+#                    references/prime.md that says how (its `<!-- craft:anchor <anchor> -->` line; bound by the harness). Followed by zero or more
 #   DATA=<id> <KEY>=<value>      its data, the value running to the end of the line (it may hold spaces).
 #
 #   ACTION ids:

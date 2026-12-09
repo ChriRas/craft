@@ -331,12 +331,12 @@ case "$recap_step4" in *"Ready for Phase"*) ok "recap Step 4 still asks the ques
 case "$recap_before_q" in *"flow-state.sh"*"--mode"*) ok "recap Step 4 names flow-state.sh and --mode before its question" ;; *) bad "recap Step 4 does not name flow-state.sh and --mode before its question (under auto it would still ask)" ;; esac
 case "$recap_before_q" in *'${CLAUDE_PLUGIN_ROOT}/scripts/flow-state.sh'*) ok "recap Step 4 hands over the resolved helper path" ;; *) bad "recap Step 4 does not hand over \${CLAUDE_PLUGIN_ROOT}/scripts/flow-state.sh" ;; esac
 
-for f in prime onboard; do
-  c="$(cat "$REPO/commands/$f.md")"
-  case "$c" in *"Slice Flow"*) ok "commands/$f.md names the Slice Flow block" ;; *) bad "commands/$f.md does not name the Slice Flow block" ;; esac
+for f in references/prime commands/onboard; do   # prime's step 4d lives in references/prime.md since slice-096
+  c="$(cat "$REPO/$f.md")"
+  case "$c" in *"Slice Flow"*) ok "$f.md names the Slice Flow block" ;; *) bad "$f.md does not name the Slice Flow block" ;; esac
 done
-case "$(cat "$REPO/commands/prime.md")" in *"flow=<mode>"*) ok "prime's report line carries flow=<mode>" ;; *) bad "prime's report line has no flow=<mode> segment" ;; esac
-case "$(cat "$REPO/commands/prime.md")" in *"flow-state.sh"*) ok "prime validates through flow-state.sh" ;; *) bad "prime does not call flow-state.sh" ;; esac
+case "$(cat "$REPO/references/prime.md")" in *"flow=<mode>"*) ok "prime's report line carries flow=<mode>" ;; *) bad "prime's report line has no flow=<mode> segment" ;; esac
+case "$(cat "$REPO/references/prime.md")" in *"flow-state.sh"*) ok "prime validates through flow-state.sh" ;; *) bad "prime does not call flow-state.sh" ;; esac
 
 tpl="$(cat "$REPO/templates/craft-profile.md.template")"
 case "$tpl" in *"## Slice Flow"*"{{slice_flow_mode}}"*) ok "the profile template carries the Slice Flow block with its placeholder" ;; *) bad "the profile template lacks the Slice Flow block / {{slice_flow_mode}}" ;; esac

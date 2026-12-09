@@ -18,8 +18,8 @@ This command is a **durable-state mutation** and follows the Pre/Post-Assertion 
 
 ## Pre-flight
 
-> **Borrowed steps from `prime.md` and the plugin root.** This command follows steps of
-> `prime.md` (Pre-flight Step 1 here, step 4f in the Local-State Gitignore sub-procedure, step 4h in the
+> **Borrowed steps from `references/prime.md` and the plugin root.** This command follows steps of
+> `references/prime.md` — prime's reference, slice-096 — (Pre-flight Step 1 here, step 4f in the Local-State Gitignore sub-procedure, step 4h in the
 > Statusline Tap sub-procedure) by
 > reading that file. Claude Code fills in the plugin-root placeholder (a dollar sign and braces
 > around `CLAUDE_PLUGIN_ROOT`) only in the command it loaded, never in a file read with `Read`, and
@@ -30,7 +30,7 @@ This command is a **durable-state mutation** and follows the Pre/Post-Assertion 
 
 ### Step 1 — Tool health (strict)
 
-Read `${CLAUDE_PLUGIN_ROOT}/commands/prime.md` → **Pre-flight Step 1** and follow it exactly — probes (a) and (b), the missing-tools table and the helper outcomes (`scripts/check-toolchain.sh`): collect every missing tool first, then abort once with all messages.
+Read `${CLAUDE_PLUGIN_ROOT}/references/prime.md` → **Pre-flight Step 1** and follow it exactly — probes (a) and (b), the missing-tools table and the helper outcomes (`scripts/check-toolchain.sh`): collect every missing tool first, then abort once with all messages.
 
 ### Step 2 — Detect mode
 
@@ -595,7 +595,7 @@ already confirmed — no separate prompt.
 
 Which paths count, when a path is already covered, and how the `# CRAFT local state` block
 is written are defined once, in the helper `scripts/ensure-gitignore.sh`. Read
-`${CLAUDE_PLUGIN_ROOT}/commands/prime.md` → **step 4f** (plugin root as the Pre-flight note says)
+`${CLAUDE_PLUGIN_ROOT}/references/prime.md` → **step 4f** (plugin root as the Pre-flight note says)
 and resolve the helper exactly as it does. Run it with `--apply` directly — **without** 4f's
 confirmation offer — and map the outcome for the output block:
 
@@ -612,7 +612,7 @@ An autopilot run reads the plan's usage windows only through the statusline tap,
 onboarding offers it once — the first session a user starts with CRAFT is where a missing tap is cheapest to fix.
 Unlike the project files above, the tap goes into the user's **own** settings, which the onboarding confirmation did not
 cover: it is offered separately. Read
-`${CLAUDE_PLUGIN_ROOT}/commands/prime.md` → **step 4h** (plugin root as the Pre-flight note says) and run it as written —
+`${CLAUDE_PLUGIN_ROOT}/references/prime.md` → **step 4h** (plugin root as the Pre-flight note says) and run it as written —
 the `--check` run, the line per status, the offer and the `--apply` on a yes. Map the outcome for the output block:
 
 - **wired** (already, on a yes, or in the file that overrides the user level) → `statusline tap  (<✓ wired | wired — backup at <BACKUP> | wired — <SETTINGS> created>)`.

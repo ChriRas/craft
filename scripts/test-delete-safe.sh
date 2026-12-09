@@ -615,8 +615,8 @@ plan_rms="$(cd "$REPO" && grep -n -E '(^|[^A-Za-z_-])rm([^A-Za-z_-]|$)' commands
   | grep -v -E 'git rm|DELETE_CMD|an `rm` of your own|`rm`, `mv`, package installs' || true)"
 [[ -z "$plan_rms" ]] && ok "no command, agent or skill tells the agent to rm a file itself" \
   || bad "an agent-issued rm is left in the prose: $plan_rms"
-grep -q 'bash "<helper>" --project "<project-root>" --report' "$CMDS/prime.md" && grep -q 'scripts/delete-mode.sh' "$CMDS/prime.md" \
-  && ok "prime.md reports the mode and the hint through delete-mode.sh --report" || bad "prime.md step 4g call"
+grep -q 'bash "<helper>" --project "<project-root>" --report' "$REPO/references/prime.md" && grep -q 'scripts/delete-mode.sh' "$REPO/references/prime.md" \
+  && ok "references/prime.md reports the mode and the hint through delete-mode.sh --report" || bad "references/prime.md step 4g call"
 grep -q 'close-file.sh" --project "\$PWD" --move' "$SCRIPT_DIR/plan-landing.sh" \
   && ok "plan-landing.sh sync closes its untracked copy through close-file.sh --move" || bad "plan-landing.sh sync close"
 

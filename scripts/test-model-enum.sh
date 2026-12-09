@@ -6,7 +6,8 @@
 # one — a template exists precisely so a human reads the values where they are. So the values are
 # DECLARED once and every other site is BOUND to that declaration by a marker.
 #
-# commands/prime.md is listed with an expected count of ZERO. That zero asserts exactly one thing:
+# commands/prime.md and references/prime.md (prime's step 4b since slice-096) are listed with an expected count
+# of ZERO. That zero asserts exactly one thing:
 # prime carries no binding MARKER. It does not assert that prime names no values — the count counts
 # markers, so an unmarked value list re-grown in that file leaves this check, and every other
 # harness, green (review round 7, R7-17, reproduced). That prime reads the declaration at run time
@@ -136,6 +137,7 @@ defenced() {
 BOUND_FILES=(
   "model-defaults.md:2"
   "commands/prime.md:0"
+  "references/prime.md:0"
   "templates/craft-profile.md.template:1"
   "templates/profiles/balanced.md:1"
   "templates/profiles/careful.md:1"
@@ -687,7 +689,7 @@ else
   # left the two that read the command files reading them raw, so a fenced example could stand in
   # for the real sentence. Review round 9 reproduced both (F3) — B-R7-1 and R5-1 reinstated with
   # the run green.
-  DECLARATION_READERS="commands/review.md commands/execute.md commands/prime.md"
+  DECLARATION_READERS="commands/review.md commands/execute.md references/prime.md"
   MISSING_FALLBACK=""
   for site in $DECLARATION_READERS; do
     if [ ! -f "$site" ]; then
@@ -1006,7 +1008,7 @@ if [ -z "${CRAFT_ENUM_SELFTEST_CHILD:-}" ]; then
   seed_fixture() {
     local dst="$1"
     rm -rf "$dst"
-    mkdir -p "$dst/scripts" "$dst/agents" "$dst/commands" "$dst/templates/profiles" "$dst/docs" "$dst/.claude/project"
+    mkdir -p "$dst/scripts" "$dst/agents" "$dst/commands" "$dst/references" "$dst/templates/profiles" "$dst/docs" "$dst/.claude/project"
     cp "$ROOT/scripts/test-model-enum.sh" "$dst/scripts/"
     # defenced() calls it; without it every fixture dies at startup and the control goes red
     # (slice-047).
@@ -1017,6 +1019,7 @@ if [ -z "${CRAFT_ENUM_SELFTEST_CHILD:-}" ]; then
     # file the fixture does not carry turns the positive control red and makes every mutation
     # result below meaningless — which is how this line was found.
     cp "$ROOT/commands/prime.md" "$ROOT/commands/review.md" "$ROOT/commands/execute.md" "$dst/commands/"
+    cp "$ROOT/references/prime.md" "$dst/references/"   # prime step 4b lives here since slice-096
     cp "$ROOT/templates/craft-profile.md.template" "$dst/templates/"
     cp "$ROOT"/templates/profiles/*.md "$dst/templates/profiles/"
     # The project's own profile is a bound copy too (slice-093) — every BOUND_FILES entry must be here.
@@ -1345,7 +1348,7 @@ Allowed values: $(vlist "$CANON_COUNT")
   # spawn sites, so this mutation was green and prime went back to reporting an override as
   # effective with no signal — the R7-19 silence, reinstated by the fix against reinstating it.
   selftest_case "prime loses its own unreachable-declaration fallback" \
-    commands/prime.md 'Could not read model-defaults.md' 'REDACTED'
+    references/prime.md 'Could not read model-defaults.md' 'REDACTED'
 
   # R8-2: the pointer, deleted while the fallback stays. A spawn site without its pointer applies
   # no project override at all and nothing says so — R5-1's failure, and green until round 8.

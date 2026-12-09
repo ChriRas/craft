@@ -13,6 +13,11 @@
 # exit code <name>.rc (the real example-regions.sh is copied: it is the one definition of an example), agents/
 # and model-defaults.md fixtures, a stub bin dir for agent-browser / git / gh (fixed versions), a fixture HOME.
 # Mutated copies of the helper must go red. It writes nothing outside its own mktemp directory (removed on exit).
+#
+# The lean prime (slice-096): commands/prime.md stays at or below LEAN_MAX bytes, runs this helper and handles every
+# SLOT= name the helper's source prints; every ACTION anchor the source prints has exactly one
+# `<!-- craft:anchor <a> -->` line directly above a heading in references/prime.md, and every such anchor is printed
+# (both directions). Mutated copies of the two files go red.
 
 set -uo pipefail
 
@@ -701,6 +706,64 @@ printf '# CRAFT Profile\n\n> Preset: balanced\n\n## Agent Model Overrides\n\n- %
 OUT="$(bash "$HELPER" --project "$RP" --plugin-root "$REPO" --context-mode ok 2>&1)"; RC=$?
 count "real model-defaults.md: an inherit override reads as inert" "^  ⚠ Override '$first_agent: inherit' is inert" 1
 noline "real model-defaults.md: its declarations are readable" 'Could not read model-defaults.md'
+
+echo "== the lean prime.md and its reference (slice-096)"
+# lean_errs <root>: one ERR line per broken binding of <root>/commands/prime.md, <root>/references/prime.md and
+# <root>/scripts/prime-report.sh. The ACTION anchors and SLOT names are read off the script source, never listed here.
+LEAN_MAX=4500
+LEAN_SECTION_MAX=3900   # context-mode cuts one tool output above ~4 KB (lean-prime.md)
+lean_errs() {
+  local r="$1" pm="$1/commands/prime.md" ref="$1/references/prime.md" sc="$1/scripts/prime-report.sh" size a s want have
+  size="$(wc -c < "$pm" | tr -d ' ')"
+  [[ "$size" -le "$LEAN_MAX" ]] || echo "ERR commands/prime.md is $size bytes, the ceiling is $LEAN_MAX"
+  grep -qF 'scripts/prime-report.sh' "$pm" && grep -qF -- '--context-mode' "$pm" || echo "ERR commands/prime.md does not run prime-report.sh"
+  want="$( { grep -oE '(^ *|[;&|{(] *)action [a-z-]+ [a-z-]+' "$sc" | grep -oE 'action [a-z-]+ [a-z-]+$' | awk '{print $3}'; grep -oE "printf 'ACTION=[a-z-]+ ANCHOR=[a-z-]+" "$sc" | sed 's/.*ANCHOR=//'; } | sort -u)"
+  have="$(grep -oE '^<!-- craft:anchor [a-z-]+ -->$' "$ref" | awk '{print $3}' | sort)"
+  [[ -n "$want" ]] || echo "ERR no ACTION anchor read off prime-report.sh"
+  for a in $want; do [[ "$(grep -cx "$a" <<<"$have")" -eq 1 ]] || echo "ERR anchor $a: printed by the script, not exactly once in references/prime.md"; done
+  for a in $have; do grep -qx "$a" <<<"$want" || echo "ERR anchor $a in references/prime.md is printed by no ACTION= line"; done
+  for a in $have; do
+    awk -v a="$a" '$0 == "<!-- craft:anchor " a " -->" { getline n; exit (n ~ /^##+ /) ? 0 : 1 }' "$ref" || echo "ERR anchor $a is not directly above a heading"
+  done
+  for s in $(grep -oE 'SLOT=[a-z]+' "$sc" | sort -u); do grep -qF -- "\`$s\`" "$pm" || echo "ERR commands/prime.md does not handle $s"; done
+  # prime.md's own extraction line, run per anchor: a section starts with its heading and stays under context-mode's
+  # ~4 KB output cut (design record). The abort's anchor is exempt: on exit 20 prime prints the ✗ lines, reads nothing.
+  local line prog sect abort_anchor
+  line="$(grep -E "^ *awk -v a='<anchor>' '" "$pm" | head -n 1)"
+  prog="${line#*\'<anchor>\' \'}"; prog="${prog%\' \"*}"
+  [[ -n "$line" && "$prog" != "$line" ]] || { echo "ERR commands/prime.md carries no awk extraction line"; return; }
+  abort_anchor="$(grep -oE "printf 'ACTION=abort-missing-tools ANCHOR=[a-z-]+" "$sc" | sed 's/.*ANCHOR=//')"
+  for a in $have; do
+    sect="$(awk -v a="$a" "$prog" "$ref" 2>/dev/null)"
+    [[ "$sect" =~ ^\#\#+\  ]] || echo "ERR the extraction of $a does not start with its heading"
+    [[ "$a" == "$abort_anchor" || "${#sect}" -le "$LEAN_SECTION_MAX" ]] || echo "ERR the extraction of $a is ${#sect} chars, over $LEAN_SECTION_MAX"
+  done
+}
+lean_copy() { rm -rf "$1"; mkdir -p "$1/commands" "$1/references" "$1/scripts"
+  cp "$REPO/commands/prime.md" "$1/commands/"; cp "$REPO/references/prime.md" "$1/references/"; cp "$HELPER" "$1/scripts/"; }
+errs="$(lean_errs "$REPO")"
+[[ -z "$errs" ]] && ok "prime.md ≤ $LEAN_MAX bytes, runs the script, handles every SLOT; every ACTION anchor once in references/prime.md, and back" \
+  || while IFS= read -r l; do bad "${l#ERR }"; done <<<"$errs"
+LM="$ROOT/lean"
+lean_red() { # <what> <needle in the ERR text>
+  local e; e="$(lean_errs "$LM")"
+  grep -qF -- "$2" <<<"$e" && ok "RED as it must: $1" || bad "stayed green: $1 (${e:-no ERR})"; }
+lean_copy "$LM"; head -c "$((LEAN_MAX + 1))" /dev/zero | tr '\0' 'x' >> "$LM/commands/prime.md"
+lean_red "prime.md grown over the ceiling" "the ceiling is $LEAN_MAX"
+lean_copy "$LM"; awk '!/^<!-- craft:anchor statusline-tap -->$/' "$REPO/references/prime.md" > "$LM/references/prime.md"
+lean_red "an ACTION anchor removed from references/prime.md" "anchor statusline-tap: printed by the script"
+lean_copy "$LM"; printf '<!-- craft:anchor no-such-action -->\n### 9z. Nothing\n' >> "$LM/references/prime.md"
+lean_red "an anchor no ACTION= line prints" "anchor no-such-action in references/prime.md"
+lean_copy "$LM"; sed 's/`SLOT=drift`/`SLOT-drift`/' "$REPO/commands/prime.md" > "$LM/commands/prime.md"
+lean_red "a SLOT handler removed from prime.md" "does not handle SLOT=drift"
+lean_copy "$LM"; sed 's/prime-report\.sh/prime-rep.sh/g' "$REPO/commands/prime.md" > "$LM/commands/prime.md"
+lean_red "prime.md no longer runs the script" "does not run prime-report.sh"
+lean_copy "$LM"; awk '/^#### 4h\. Removing/ {next} {print}' "$REPO/references/prime.md" > "$LM/references/prime.md"
+lean_red "the statusline-tap section grown over the output cut" "the extraction of statusline-tap is"
+lean_copy "$LM"; sed "s/f \&\& \/\^##+ \/ {if (h++) exit} //" "$REPO/commands/prime.md" > "$LM/commands/prime.md"
+lean_red "prime.md's extraction no longer stops at the next heading" "the extraction of"
+lean_copy "$LM"; printf '[[ -n x ]] && action offer-hidden hidden-anchor\n' >> "$LM/scripts/prime-report.sh"
+lean_red "an action call after && whose anchor has no section" "anchor hidden-anchor: printed by the script"
 
 echo
 echo "prime-report: $PASS passed, $FAIL failed"

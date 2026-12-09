@@ -380,8 +380,8 @@ fi
 # /craft:prime renders the hook-bash mismatch as an informational line (slice-064, R2): nothing CRAFT ships
 # is affected by it, so it is a `·` note, never a `⚠` warning.
 echo "PRIME RENDERING:"
-PRIME="$REPO_ROOT/commands/prime.md"
-{ ! grep -q '⚠ Hook bash' "$PRIME"; } && ok "commands/prime.md has no '⚠ Hook bash' line" || bad "prime.md still renders a ⚠ Hook bash line"
+PRIME="$REPO_ROOT/references/prime.md"
+{ ! grep -q '⚠ Hook bash' "$PRIME"; } && ok "references/prime.md has no '⚠ Hook bash' line" || bad "references/prime.md still renders a ⚠ Hook bash line"
 step1="$(sed -n '/^- `HELPER_EXIT=10`/,/^- `MISSING=bash`/p' "$PRIME")"
 block="$(sed -n '/^The full status block/,/^<stack-pack line/p' "$PRIME")"
 row="$(grep -F 'check-toolchain.sh` exit 10' "$PRIME")"

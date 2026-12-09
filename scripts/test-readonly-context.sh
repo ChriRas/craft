@@ -247,7 +247,7 @@ exec_line="$(grep -F 'on `no`, add one line' "$REPO_ROOT/commands/execute.md")"
   && ok "execute's GITIGNORED=no line names the repository root's settings file and a fix that covers it" || bad "execute's GITIGNORED=no line does not name the repo-root file / still offers 4f as the only fix"
 
 # prime 4e runs a project's own copy of this helper only in CRAFT's repo (B10 / slice-035 R10)
-step4e="$(awk '/^### 4e\./{f=1} /^### 4f\./{f=0} f' "$REPO_ROOT/commands/prime.md")"
+step4e="$(awk '/^### 4e\./{f=1} /^### 4f\./{f=0} f' "$REPO_ROOT/references/prime.md")"
 { [[ -n "$step4e" ]] && grep -qF '<project-root>/scripts/' <<<"$step4e" && grep -qF 'whose `name` is `craft`' <<<"$step4e"; } \
   && ok "prime 4e falls back to <project-root>/scripts/ only behind the name == craft guard" || bad "prime 4e resolves a project script without the craft guard"
 

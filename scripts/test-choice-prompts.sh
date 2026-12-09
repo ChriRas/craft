@@ -9,7 +9,8 @@
 # harness binds those sentences (rules.md: a copy that cannot go is bound, an unbound one is the violation).
 #
 # THE CONTRACT (this header is it; the case table below was written before the sites were marked):
-#   Scope   commands/*.md and skills/debug/SKILL.md (the surface /craft:test [B] enters). Markers are read through
+#   Scope   commands/*.md, skills/debug/SKILL.md (the surface /craft:test [B] enters) and references/prime.md (prime's
+#           offers, moved there by slice-096). Markers are read through
 #           scripts/example-regions.sh `blank markdown`, so a marker inside a fence or a multi-line comment is no marker.
 #   (a)     Every `<!-- craft:choice -->` line names `AskUserQuestion` on that same line. A `<!-- craft:choice sequence -->`
 #           line (slice-077, D40 amended: a question that depends on an earlier answer is asked in a call of its own) is a
@@ -88,7 +89,7 @@ commands/intent-update.md 2 0 0
 commands/onboard.md 13 0 1
 commands/pause.md 2 0 0
 commands/plan.md 7 0 0
-commands/prime.md 4 0 0
+references/prime.md 4 0 0
 commands/recap.md 3 0 0
 commands/refactor.md 3 0 0
 commands/release.md 2 0 1
@@ -114,7 +115,7 @@ commands/execute.md 1
 commands/intent-update.md 1
 commands/onboard.md 5
 commands/plan.md 1
-commands/prime.md 2
+references/prime.md 2
 commands/recap.md 1
 commands/release.md 1
 commands/review.md 5
@@ -202,7 +203,7 @@ scan_repo() {
     shift; files=("$@")
   else
     for rel in "$root"/commands/*.md; do files+=("commands/${rel##*/}"); done
-    files+=("skills/debug/SKILL.md")
+    files+=("skills/debug/SKILL.md" "references/prime.md")
   fi
   for rel in "${files[@]}"; do
     [[ -f "$root/$rel" ]] || { echo "ERR $rel: not found"; continue; }
@@ -272,6 +273,7 @@ make_copy() {
   rm -rf "$dst"; mkdir -p "$dst/commands" "$dst/skills/debug" "$dst/skills/workflow"
   cp "$REPO"/commands/*.md "$dst/commands/"
   cp "$REPO/skills/debug/SKILL.md" "$dst/skills/debug/SKILL.md"
+  mkdir -p "$dst/references"; cp "$REPO/references/prime.md" "$dst/references/prime.md"
   cp "$REPO/skills/workflow/SKILL.md" "$dst/skills/workflow/SKILL.md"
 }
 # expect_red <name> <copy-dir>: the scan of the mutated copy must report at least one error
