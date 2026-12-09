@@ -160,7 +160,7 @@ bash scripts/test-epic-entry-link.sh
 # Example regions — scripts/example-regions.sh is the ONE answer to "is this line an example
 # rather than content?", shared by every parser of the plan files (epic-entry-link.sh, review-findings-state.sh,
 # verify-run.sh, usage-state.sh, autopilot-log.sh, autopilot-briefing.sh, epic-close-state.sh, flow-state.sh,
-# epic-digest.sh, plan-gate-state.sh) and by test-workflow-status-graph.sh, test-model-enum.sh and
+# epic-digest.sh, plan-gate-state.sh, prime-report.sh) and by test-workflow-status-graph.sh, test-model-enum.sh and
 # test-choice-prompts.sh. Four scripts used to decide it separately
 # with naive parity toggles and demonstrably disagreed. It PARSES the constructs instead of
 # counting them: fenced blocks (nested, indented, blockquoted, unclosed), multi-line HTML comment
@@ -383,17 +383,28 @@ bash scripts/test-worktree-kinds.sh
 # a Finder .DS_Store) stay green, plus a positive control. Keep green.
 bash scripts/test-stack-packs.sh
 
+# Prime report — scripts/prime-report.sh (slice-094, epic-007) runs /craft:prime's deterministic checks in one call
+# (toolchain, plugin version, runtime drift, stack-pack, agent models, language, profile + autopilot budget + slice flow,
+# read-only context, local-state gitignore, delete-safe, statusline tap) and prints their status lines in prime's Output
+# Format, SLOT= lines where the agent puts what only it can write (project, drift check, baseline, slices) and one
+# ACTION= line (with DATA= lines) per question or abort. It writes nothing and carries no copy of another helper's values
+# (the model values come from model-defaults.md at run time). Covers every status-line variant through stub helpers —
+# ✓ / · / ⚠ / incomplete, every ACTION= line when due and never when not, the one abort listing every missing tool —
+# the whole green block byte-equal, read-only by checksum, mutated copies that go red, and a real run against this repo.
+# prime.md does not call it yet: epic-007's prime-md-lean switches prime to it. Keep green.
+bash scripts/test-prime-report.sh
+
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
 # verified with Claude Code 2.1.270):
 claude --plugin-dir /path/to/this/repo
 ```
 
 This repo has no build tooling and no conventional test framework — it ships Markdown
-commands/skills, JSON manifests, and Bash hooks. The twenty-nine harnesses above are the
+commands/skills, JSON manifests, and Bash hooks. The thirty harnesses above are the
 exception: they cover the `hooks/` + `scripts/` Bash surface, the phase-transition
 graph the command Markdown encodes, the published docs-site's sync with the
 plugin surface, the plugin runtime's drift from the working tree, the required toolchain,
-the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, the statusline tap's wiring, the single declaration of the allowed model values, the
+the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the statusline tap's wiring, the single declaration of the allowed model values, the
 single definition of what counts as an example rather than content, delete-safe closing, and the autopilot's verification by command.
 
 ## Dogfooding Is Not Self-Verification
