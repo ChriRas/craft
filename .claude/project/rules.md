@@ -117,7 +117,8 @@
   (coverage, precedence pairs, `none` last).
   Plus `bash scripts/test-prime-report.sh` (slice-094, epic-007) — `/craft:prime`'s deterministic checks in one call:
   `prime-report.sh` maps the helpers' output to prime's status lines and `ACTION=` lines; every line variant is forced
-  through stub helpers, plus the block order, read-only, mutated copies and a real run against this repo.
+  through stub helpers, plus the block order, read-only, mutated copies and a real run against this repo; since
+  slice-097 also `scripts/knowledge-index.sh`, the index prime and plan load instead of the knowledge files.
 - **Lint / Format:** none enforced.
 - **Static Analysis:** n/a.
 - **Package Manager:** n/a — distributed as a Claude Code plugin.
