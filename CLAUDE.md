@@ -347,10 +347,14 @@ bash scripts/test-pause-watch.sh
 # `AskUserQuestion` itself, on one line marked `<!-- craft:choice -->`, because human test T2 showed that a pointer to
 # skills/workflow/SKILL.md -> Choice prompts is never followed. scripts/test-choice-prompts.sh binds the sentences: the tool name
 # on the marker's line, a `<!-- craft:choice sequence -->` marker (slice-077: a question that depends on an earlier answer is asked in an
-# `AskUserQuestion` call of its own - the fixed phrase on the line, a declared SEQUENCES count), a `<!-- craft:choice typed -->` marker only in commands/execute.md and in the block of a cache-guard arm
+# `AskUserQuestion` call of its own - the fixed phrase on the line, a declared SEQUENCES count), a `<!-- craft:choice content -->`
+# marker (slice-098: where the human judges content - a recap paragraph, a commit split, a decision, a finding, a diff - that
+# content goes into the question text, because an open dialog hides what was printed before it; the phrase `the content in the
+# question text` on the line, a declared CONTENTS count), a `<!-- craft:choice typed -->` marker only in commands/execute.md and in the block of a cache-guard arm
 # marker (the guard's stops stay typed), a declared site count per file (read off the run) compared in both directions, and a
 # legend scan (two or more bracketed capitals, `(Y / ...)` or a vertical one-letter-per-line menu must lie within a window below a marker; a legend that is not
-# asked carries `<!-- craft:choice none -->`). Mutation self-tests on copies (tool name removed, marker removed, the sequence phrase removed, a sequence marker turned plain, a SEQUENCES count changed, unmarked legend,
+# asked carries `<!-- craft:choice none -->`). Mutation self-tests on copies (tool name removed, marker removed, the sequence phrase removed, a sequence marker turned plain, a SEQUENCES count changed, the content phrase removed, a
+# content marker turned plain, a CONTENTS count changed, unmarked legend,
 # typed marker moved out of its arm block, tool name on a typed marker, a count changed) go red; the unchanged tree and a
 # negated mention stay green. Known limit: an open question with no legend and no marker is caught only by the count. Keep green.
 bash scripts/test-choice-prompts.sh
