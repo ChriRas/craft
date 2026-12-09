@@ -397,7 +397,9 @@ bash scripts/test-stack-packs.sh
 # ✓ / · / ⚠ / incomplete, every ACTION= line when due and never when not, the one abort listing every missing tool,
 # every recommendation branch (handoff, stale, blocked co-firing, one / several / none, an open epic's next entry) —
 # the whole green block byte-equal, read-only by checksum, mutated copies that go red, and a real run against this repo.
-# prime.md does not call it yet: epic-007's prime-md-lean switches prime to it. Keep green.
+# Since slice-096 commands/prime.md (at most 4,500 bytes, pinned) runs it and relays the block; prime's rules and offers
+# live in references/prime.md, one `<!-- craft:anchor <a> -->` section per ACTION anchor the script prints (both
+# directions), and every SLOT= name is handled in prime.md — mutated copies of both files go red. Keep green.
 bash scripts/test-prime-report.sh
 
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
@@ -420,7 +422,7 @@ copied from the GitHub marketplace), **not** the files in this repo. Command pro
 and plugin-resolved paths (`${CLAUDE_PLUGIN_ROOT}/…`) come from that installed copy, so editing them
 changes nothing about the session that makes the edit — the reviewer reads the new file while the
 runtime obeys the old one. The exception: files a command reads by a **relative** path (e.g.
-`skills/senior-developer/SKILL.md` in `/craft:prime` step 1) resolve against the project root, and in
+`skills/senior-developer/SKILL.md` in `/craft:prime` step 2) resolve against the project root, and in
 this repo that is the working tree. So:
 
 - `/craft:prime` step 5c shows `⚠ Plugin runtime ≠ working tree` with the differing files — from the
