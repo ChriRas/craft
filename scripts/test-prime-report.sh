@@ -94,7 +94,7 @@ SUT="$HELPER"
 run() {  # run [--ctx <v>] [--plugin-root <dir>] — the helper under test against the fixture
   local ctx="1.2.3" pr="$PLUG"
   while [[ $# -gt 0 ]]; do case "$1" in --ctx) ctx="$2"; shift 2 ;; --plugin-root) pr="$2"; shift 2 ;; *) shift ;; esac; done
-  OUT="$(HOME="$FHOME" PATH="$BIN:$PATH" bash "$SUT" --project "$P" --plugin-root "$pr" --context-mode "$ctx" 2>&1)"; RC=$?
+  OUT="$(HOME="$FHOME" PATH="${XBIN:+$XBIN:}$BIN:$PATH" bash "$SUT" --project "$P" --plugin-root "$pr" --context-mode "$ctx" 2>&1)"; RC=$?
 }
 line()   { if grep -qxF -- "$2" <<<"$OUT"; then ok "$1"; else bad "$1 — expected line: $2"; printf '%s\n' "$OUT" | sed 's/^/        | /'; fi; }
 noline() { if grep -qE -- "$2" <<<"$OUT"; then bad "$1 — unexpected match /$2/"; else ok "$1"; fi; }
@@ -118,7 +118,10 @@ SLOT=baseline
 ✓ Autopilot budget: 85/95/90 — five_hour 10 %, seven_day 20 %
 ✓ Local state gitignored
 ✓ Statusline tap wired
-SLOT=slices'
+
+No active slices.
+
+Recommended next: /craft:plan <feature-name> to start a new slice'
 [[ "$OUT" == "$EXPECTED" ]] && ok "green: the whole block, byte-equal, in Output Format order" \
   || { bad "green: block differs"; diff <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$OUT") | sed 's/^/        | /'; }
 noline "green: no ACTION= line" '^ACTION='
@@ -440,7 +443,7 @@ line "helper error → incomplete" "⚠ Statusline tap check incomplete: python3
 echo "ACTION lines follow the block:"
 green; printf 'ENTRY=.craft/ STATUS=absent\nSTATUS=absent\n' | stub ensure-gitignore 10
 printf 'SETTINGS=/s.json\nREFRESH=no\nSTATUS=no-refresh\n' | stub ensure-statusline-tap 10; run
-last_slot="$(grep -n '^SLOT=slices$' <<<"$OUT" | cut -d: -f1)"; first_action="$(grep -n '^ACTION=' <<<"$OUT" | head -n 1 | cut -d: -f1)"
+last_slot="$(grep -n '^Recommended next: ' <<<"$OUT" | cut -d: -f1)"; first_action="$(grep -n '^ACTION=' <<<"$OUT" | head -n 1 | cut -d: -f1)"
 [[ -n "$last_slot" && -n "$first_action" && "$first_action" -gt "$last_slot" ]] && ok "every ACTION= line comes after the block" || bad "an ACTION= line sits inside the block"
 count "two offers, two ACTION lines" '^ACTION=' 2
 noline "no stray key=value line in the block" '^(STATUS|MODE|ERROR|WARN)='
@@ -458,6 +461,177 @@ OUT="$(bash "$HELPER" --project "$P" --plugin-root "$PLUG" 2>&1)"; RC=$?
 rc "no --context-mode → usage error" 2
 OUT="$(bash "$HELPER" --project "$P" --context-mode ok 2>&1)"; RC=$?
 rc "no --plugin-root → usage error" 2
+
+# ======================================================================================================
+echo "active slices, stale slices, recommendation (prime steps 6–8):"
+export CRAFT_TEST_TODAY=2026-12-09
+# sp <slice-id> <title> <status> <started> [extra frontmatter lines] [sub-task lines] — a slice plan fixture
+sp() {
+  mkdir -p "$P/.claude/plans"
+  printf '# Slice %s — %s\n\n> Status: %s\n> Slice-ID: %s\n> Started: %s\n> Phase: %s\n%s\n## Sub-Tasks\n\n%s\n\n## Decisions\n' \
+    "${1#slice-}" "$2" "$3" "$1" "$4" "${PH:-4}" "${5:-}" "${6:-- [x] a
+- [ ] b}" > "$P/.claude/plans/$1-$2.md"
+}
+# ep <epic-id> <title> <entry lines> — an epic plan fixture
+ep() {
+  mkdir -p "$P/.claude/plans"
+  printf '# Epic %s — %s\n\n> Status: planning\n> Epic-ID: %s\n> Started: 2026-12-01\n\n## Slice Decomposition\n\n%s\n' \
+    "${1#epic-}" "$2" "$1" "$3" > "$P/.claude/plans/$1-demo.md"
+}
+landed() { mkdir -p "$P/.claude/project/slices"; printf '# Slice\n' > "$P/.claude/project/slices/$1.md"; }
+BLK='> Blocked-status: testing
+> Blocker-type: prerequisite-work'
+
+green; sp slice-001 alpha implementing 2026-12-08; run
+line "one: the header" "Active slices:"
+line "one: its line" '  → slice-001 "alpha" — Phase 4 (Build), 1/2 sub-tasks done'
+line "one: continue it" "Recommended next: continue slice-001 (Phase 4) → /craft:continue to resume"
+noline "one: SLOT=slices is gone" '^SLOT=slices$'
+
+green; sp slice-001 alpha implementing 2026-12-08; sp slice-002 beta testing 2026-12-08; run
+line "several: pick one" "Multiple active slices — pick one to focus: /craft:continue <slice-NNN>"
+noline "several: no single recommendation" '^Recommended next:'
+line "several: the second line" '  → slice-002 "beta" — Phase 5 (Test), 1/2 sub-tasks done'
+
+green; sp slice-001 alpha implementing 2026-12-08; sp slice-002 beta review 2026-12-08 '> Handoff active: yes'; run
+line "handoff: the marker" '  → slice-002 "beta" — Phase 6 (Recap), 1/2 sub-tasks done  ⊹ handoff'
+line "handoff: the warning" "⚠ Handoff waiting for slice-002 — a previous session ended with /craft:handoff."
+line "handoff: wins" "Recommended next: /craft:continue slice-002 → the handoff summary will be loaded."
+
+green; sp slice-001 alpha implementing 2026-11-20; sp slice-002 beta testing 2026-12-08; run
+line "stale: flagged" "⚠ slice-001 untouched for 19 days — resume or discard?"
+line "stale: resolve it first" "Recommended next: resolve stale slice-001 (resume or /craft:abort) before continuing"
+green; sp slice-001 alpha implementing 2026-12-01; run
+line "stale: 8 days > 7 (default)" "⚠ slice-001 untouched for 8 days — resume or discard?"
+green; sp slice-001 alpha implementing 2026-12-02; run
+noline "stale: 7 days is not older than 7" 'untouched'
+green; PH=9 sp slice-001 alpha committing 2026-11-01; run
+noline "stale: never in Phase 9 (committing)" 'untouched'
+green; PH=9 sp slice-001 alpha awaiting-approval 2026-11-01; run
+noline "stale: never in Phase 9 (fallback number)" 'untouched'
+line "label: fallback carries the raw status" '  → slice-001 "alpha" — Phase 9 (Commit) · awaiting-approval, 1/2 sub-tasks done'
+green; printf '# Rules\n\n## Self-Verification Settings (optional)\n\n- **Stale slice threshold:** 30 days\n' > "$P/.claude/project/rules.md"
+sp slice-001 alpha implementing 2026-11-20; run
+noline "stale: the threshold from rules.md (30 days)" 'untouched'
+green; printf '# Rules\n\n```\n## Self-Verification Settings\n- **Stale slice threshold:** 30 days\n```\n' > "$P/.claude/project/rules.md"
+sp slice-001 alpha implementing 2026-11-20; run
+line "stale: a threshold in a fence is an example" "⚠ slice-001 untouched for 19 days — resume or discard?"
+green; printf '# Rules\n\n## Self-Verification Settings\n\n- **Stale slice threshold:** soon\n' > "$P/.claude/project/rules.md"
+sp slice-001 alpha implementing 2026-12-01; run
+line "stale: an invalid threshold is reported" "⚠ rules.md: Stale slice threshold 'soon' is not a number of days — using 7"
+line "stale: … and the default holds" "⚠ slice-001 untouched for 8 days — resume or discard?"
+
+green; sp slice-002 beta blocked 2026-12-08 "$BLK
+> Blocked-on: slice-900"; run
+line "blocked: phase from Blocked-status, marker, orphan" '  → slice-002 "beta" — Phase 5 (Test), 1/2 sub-tasks done  ⛔ blocked → slice-900 (prerequisite-work) · ⚠ orphan'
+line "blocked: the ⛔ line" "⛔ slice-002 blocked on slice-900 (prerequisite-work) · ⚠ orphan."
+line "blocked only: unblock" "Recommended next: /craft:unblock slice-002 → resume | re-plan | abort (or resolve the prerequisite)."
+green; sp slice-001 alpha implementing 2026-12-08; sp slice-002 beta blocked 2026-12-08 "$BLK
+> Blocked-on: slice-900"; run
+line "blocked + one active: the ⛔ line" "⛔ slice-002 blocked on slice-900 (prerequisite-work) · ⚠ orphan."
+line "blocked + one active: co-fires with continue" "Recommended next: continue slice-001 (Phase 4) → /craft:continue to resume"
+green; sp slice-001 alpha implementing 2026-12-08; sp slice-002 beta blocked 2026-12-08 "$BLK
+> Blocked-on: slice-001"; run
+line "blocked: a prerequisite with a live plan is no orphan" "⛔ slice-002 blocked on slice-001 (prerequisite-work)."
+green; landed slice-900-x; sp slice-002 beta blocked 2026-12-08 "$BLK
+> Blocked-on: slice-900"; run
+line "blocked: a landed prerequisite" "⛔ slice-002 blocked on slice-900 (prerequisite-work) — the prerequisite has landed; /craft:unblock may just confirm."
+green; sp slice-002 beta blocked 2026-12-08 "$BLK
+> Blocked-on: (pending — infra slice)"; run
+noline "blocked: a pending marker is never an orphan" 'orphan'
+green; sp slice-002 beta blocked 2026-12-08 '> Blocked-status: implementing
+> Blocker-type: external
+> Blocked-on: vendor API key'; run
+line "blocked: free text, external" "⛔ slice-002 blocked on vendor API key (external)."
+
+green; PH=6 sp slice-001 alpha paused 2026-12-08; run
+line "label: paused falls back to Phase:" '  → slice-001 "alpha" — Phase 6 (Recap) · paused, 1/2 sub-tasks done'
+green; PH=12 sp slice-001 alpha weird 2026-12-08; run
+line "label: an out-of-range Phase" '  → slice-001 "alpha" — Phase 12 (?) · weird, 1/2 sub-tasks done'
+green; sp slice-001 alpha implementing 2026-12-08 '' '- [x] a
+```
+- [ ] an example
+```
+- [x] b'; run
+line "sub-tasks: a fenced checkbox is an example" '  → slice-001 "alpha" — Phase 4 (Build), 2/2 sub-tasks done'
+green; sp slice-001 alpha implementing 2026-12-08; sed -i.bak 's/$/\r/' "$P/.claude/plans/slice-001-alpha.md"; rm -f "$P/.claude/plans/"*.bak; run
+line "CRLF plan" '  → slice-001 "alpha" — Phase 4 (Build), 1/2 sub-tasks done'
+green; sp slice-001 alpha implementing 2026-12-08; printf '# Notes\n\nno frontmatter\n' > "$P/.claude/plans/junk.md"; run
+line "unreadable: named" "⚠ slice plan junk.md unreadable — skipping"
+line "unreadable: the others still count" "Recommended next: continue slice-001 (Phase 4) → /craft:continue to resume"
+
+green; for i in 01 02 03 04 05 06 07 08 09 10; do sp "slice-0$i" "s$i" implementing "2026-12-$i"; done; run
+count "collapse: eight slice lines" '^  → slice-' 8
+line "collapse: the rest in one line" "  + 2 more slices (run /craft:status for full list)"
+noline "collapse: the oldest are the ones folded" 'slice-001 "s01"|slice-002 "s02"'
+
+green; run
+line "none: no active slices" "No active slices."
+line "none: plan new work" "Recommended next: /craft:plan <feature-name> to start a new slice"
+green; cp "$SCRIPT_DIR/epic-entry-link.sh" "$PLUG/scripts/"; landed slice-001-first
+ep epic-003 Demo '- [ ] slice-001 — first — the first
+- [ ] second — the second'; run
+line "epic: its line" '  → epic-003 "Demo" — 1/2 entries landed'
+line "epic: the next entry is the recommendation" "Recommended next: /craft:plan second → plans epic-003's next entry"
+noline "epic: an epic plan is no slice" '^Active slices:'
+green; cp "$SCRIPT_DIR/epic-entry-link.sh" "$PLUG/scripts/"; landed slice-001-first; landed slice-002-second
+ep epic-003 Demo '- [ ] slice-001 — first — the first
+- [ ] slice-002 — second — the second'; run
+line "epic: every entry landed → commit closes it" "Recommended next: /craft:commit → closes epic-003 (every entry landed)"
+green; ep epic-003 Demo '- [ ] second — the second'; run
+line "epic: no epic-entry-link.sh → said so" '  → epic-003 "Demo" — entries could not be read'
+line "epic: … and the generic recommendation" "Recommended next: /craft:plan <feature-name> to start a new slice"
+green; sp slice-001 alpha implementing 2026-12-08; rm -f "$PLUG/scripts/example-regions.sh"; run
+line "no example-regions.sh: the scan says so" "⚠ Active-slice scan incomplete: scripts/example-regions.sh not found"
+noline "no example-regions.sh: no slice line" '^  → slice-'
+green; sp slice-001 alpha implementing ''; run
+line "no Started: listed, never stale" '  → slice-001 "alpha" — Phase 4 (Build), 1/2 sub-tasks done'
+noline "no Started: no stale line" 'untouched'
+green; sp slice-001 alpha implementing 2026-12-08; printf '# Slice 002 — beta\n' > "$P/.claude/plans/slice-002-beta.md"; chmod 000 "$P/.claude/plans/slice-002-beta.md"; run
+chmod 644 "$P/.claude/plans/slice-002-beta.md"
+line "unreadable file: named" "⚠ slice plan slice-002-beta.md unreadable — skipping"
+green; sp slice-001 alpha implementing 2026-12-08; sp slice-003 gamma testing 2026-12-08; sp slice-002 beta blocked 2026-12-08 "$BLK
+> Blocked-on: slice-900"; run
+line "blocked + several: the ⛔ line" "⛔ slice-002 blocked on slice-900 (prerequisite-work) · ⚠ orphan."
+line "blocked + several: co-fires with pick one" "Multiple active slices — pick one to focus: /craft:continue <slice-NNN>"
+green; printf '#!/usr/bin/env bash\nexit 1\n' > "$PLUG/scripts/epic-entry-link.sh"; ep epic-003 Demo '- [ ] second — the second'; run
+line "epic: resolve failing → said so" '  → epic-003 "Demo" — entries could not be read'
+green; cp "$SCRIPT_DIR/epic-entry-link.sh" "$PLUG/scripts/"; landed slice-001-first
+ep epic-003 Demo '- [ ] slice-001 — first — the first
+* [ ] second — the second'; run
+line "epic: a line resolve ignored is named" '  → epic-003 "Demo" — 1/1 entries landed · 1 line(s) not read as entries'
+noline "epic: … and the epic is not offered for closing" 'closes epic-003'
+green; cp "$SCRIPT_DIR/epic-entry-link.sh" "$PLUG/scripts/"; landed slice-001-first
+ep epic-003 Demo '- [ ] slice-001 — first — the first
+- [ ] second — the second'
+OUT="$(cd "$ROOT" && CLAUDE_PROJECT_DIR="$REPO" HOME="$FHOME" PATH="$BIN:$PATH" bash "$HELPER" --project "$P" --plugin-root plugin --context-mode ok 2>&1)"
+line "epic: --project wins over CLAUDE_PROJECT_DIR, a relative --plugin-root works" '  → epic-003 "Demo" — 1/2 entries landed'
+XBIN="$ROOT/xbin"; mkdir -p "$XBIN"; REAL_PY="$(command -v python3)"
+printf '#!/usr/bin/env bash\ncase "$2" in *"Status -> phase label"*) echo "Traceback: boom"; exit 3 ;; esac\nexec "%s" "$@"\n' "$REAL_PY" > "$XBIN/python3"; chmod +x "$XBIN/python3"
+green; sp slice-001 alpha implementing 2026-12-08; run; XBIN=""
+line "python step failing → said so" "⚠ Active-slice scan incomplete: the python3 step failed (exit 3)"
+noline "python step failing → no traceback in the block" 'Traceback'
+
+# the Status -> label map is bound to commands/status.md -> Phase label, both tables, both directions
+labels_of_status_md() {  # labels_of_status_md <status.md> — the tables, as --labels prints them
+  awk '/^### Phase label/{p=1;next} /^### /{p=0} p' "$1" | python3 -c '
+import re, sys
+for line in sys.stdin:
+    cells = [c.strip() for c in line.strip().strip("|").split("|")]
+    if len(cells) != 4: continue
+    for k, v in ((cells[0], cells[1]), (cells[2], cells[3])):
+        if re.fullmatch(r"`[a-z-]+`", k) and v.startswith("Phase "): print("STATUS %s=%s" % (k.strip("`"), v))
+        elif re.fullmatch(r"\d", k): print("PHASE %s=%s" % (k, v))
+' | sort
+}
+SCRIPT_LABELS="$(bash "$HELPER" --labels | sort)"
+SM_LABELS="$(labels_of_status_md "$REPO/commands/status.md")"
+[[ -n "$SM_LABELS" && "$SCRIPT_LABELS" == "$SM_LABELS" ]] && ok "labels: the map equals commands/status.md → Phase label (both directions)" \
+  || { bad "labels: the map and status.md differ"; diff <(printf '%s\n' "$SM_LABELS") <(printf '%s\n' "$SCRIPT_LABELS") | sed 's/^/        | /'; }
+[[ "$(grep -c '^STATUS ' <<<"$SM_LABELS")" -eq 8 && "$(grep -c '^PHASE ' <<<"$SM_LABELS")" -eq 9 ]] \
+  && ok "labels: status.md's tables read as 8 statuses + 9 phases" || bad "labels: status.md's tables did not parse as expected"
+sed 's/| Phase 4 (Build) |/| Phase 4 (Builder) |/' "$REPO/commands/status.md" > "$ROOT/status-mut.md"
+[[ "$(labels_of_status_md "$ROOT/status-mut.md")" != "$SCRIPT_LABELS" ]] && ok "labels: a changed status.md row goes red" || bad "labels: a changed status.md row stayed green"
 
 # ======================================================================================================
 echo "mutations (a mapping removed must go red):"
@@ -479,6 +653,18 @@ mutant "negated mapping dropped"  's/STATUS=negated/STATUS=never/' setup_neg "  
 mutant "inert line dropped"       '/is inert — it is dropped/d' setup_inert "  ⚠ Override 'alpha: inherit' is inert — it is dropped at spawn time; CRAFT asks for alpha's own model: opus instead."
 mutant "TAP_CURRENT read as CURRENT" 's/kv TAP_CURRENT/kv CURRENT/' setup_tap "⚠ Statusline tap misrouted: the tap runs from \`/c/t.sh\`, which moves or disappears — the marketplace clone's is the stable one"
 
+setup_p9()    { PH=9 sp slice-001 alpha committing 2026-11-01; }
+setup_cofire(){ sp slice-001 alpha implementing 2026-12-08; sp slice-002 beta blocked 2026-12-08 "$BLK
+> Blocked-on: slice-900"; }
+setup_fence() { sp slice-001 alpha implementing 2026-12-08 '' '- [x] a
+```
+- [ ] an example
+```
+- [x] b'; }
+mutant "Phase-9 stale exemption dropped" 's/ and n != 9$//' setup_p9 "Recommended next: continue slice-001 (Phase 9) → /craft:continue to resume"
+mutant "blocked no longer co-fires"      's/elif blocked and not workable:/elif blocked:/' setup_cofire "Recommended next: continue slice-001 (Phase 4) → /craft:continue to resume"
+mutant "plans read without example-regions" 's/bash "$SL_RG" blank markdown "$f" >/cat "$f" >/' setup_fence '  → slice-001 "alpha" — Phase 4 (Build), 2/2 sub-tasks done'
+
 # ======================================================================================================
 echo "real run against this repo (the working tree as plugin root):"
 git_before="$(git -C "$REPO" status --porcelain 2>/dev/null)"
@@ -487,7 +673,7 @@ git_after="$(git -C "$REPO" status --porcelain 2>/dev/null)"
 rc "real run: exit 0" 0
 [[ "$git_before" == "$git_after" ]] && ok "real run: git status unchanged" || bad "real run: the working tree changed"
 slots="$(grep '^SLOT=' <<<"$OUT" | paste -sd ' ' -)"
-[[ "$slots" == "SLOT=project SLOT=drift SLOT=baseline SLOT=slices" ]] && ok "real run: the four slots, in order" || bad "real run: slots are '$slots'"
+[[ "$slots" == "SLOT=project SLOT=drift SLOT=baseline" ]] && ok "real run: the three slots, in order" || bad "real run: slots are '$slots'"
 ver="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$REPO/.claude-plugin/plugin.json")"
 line "real run: the plugin version from plugin.json" "✓ CRAFT plugin v$ver"
 count "real run: one Tools line" '^✓ Tools: context-mode ✓, ' 1
@@ -500,6 +686,8 @@ missing_agents=""
 for f in "$REPO"/agents/*.md; do a="$(basename "$f" .md)"; grep -q "[ ,]$a=" <<<" ${agents_line#*: }" || missing_agents+=" $a"; done
 [[ -n "$agents_line" && -z "$missing_agents" ]] && ok "real run: the models line names every agent in agents/" || bad "real run: models line misses:$missing_agents"
 noline "real run: no incomplete check" 'incomplete'
+count "real run: one slice section" '^(Active slices:|No active slices\.)$' 1
+count "real run: one recommendation" '^(Recommended next: |Multiple active slices — )' 1
 order_ok=yes; prev=0
 for pfx in '✓ CRAFT plugin v' '✓ Tools: ' '✓ Agent models: ' '✓ Language: ' '✓ CRAFT profile: ' 'Autopilot budget' 'Statusline tap'; do
   n="$(grep -nF -- "$pfx" <<<"$OUT" | head -n 1 | cut -d: -f1)"

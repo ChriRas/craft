@@ -9,9 +9,10 @@
 # Those mapping rules are code, not judgment: this helper runs the helpers, maps their output and prints the
 # status lines in prime's Output Format, plus one ACTION= line for every question or abort the agent must
 # handle. The agent keeps what only it can do: the context-mode probe (an MCP call — passed in), the project
-# summary, the Rules <-> State drift check (a judgment over free-form rules), the baseline load and the slices.
+# summary, the Rules <-> State drift check (a judgment over free-form rules) and the baseline load. The active-slice
+# section and the recommended next action (prime steps 6–8) are deterministic too, and printed here (slice-095).
 #
-# It WRITES NOTHING (only a mktemp file of its own, removed on exit). Every offer that writes (read-only context, .gitignore, statusline) stays Level 1: this
+# It WRITES NOTHING (only a mktemp file and directory of its own, removed on exit). Every offer that writes (read-only context, .gitignore, statusline) stays Level 1: this
 # helper names it as an ACTION= line; the agent asks, and runs the named helper's --apply only on a yes.
 # It carries NO COPY of another helper's values: the model values are read from model-defaults.md, the budget
 # from usage-state.sh, the flow mode from flow-state.sh — at run time. It holds the profile's enums for prime
@@ -32,8 +33,13 @@
 #   <status line>    a line of the block, printed exactly as the agent relays it (✓ / · / ⚠, sub-lines indented
 #                    two spaces). Relay unchanged.
 #   SLOT=<name>      where the agent puts a line only it can write: project (the "✓ Project:" line), drift (the
-#                    Rules <-> State drift check), baseline ("✓ Senior-Developer baseline loaded"), slices (the
-#                    active-slice section and the recommendation). Never relayed itself.
+#                    Rules <-> State drift check), baseline ("✓ Senior-Developer baseline loaded"). Never relayed.
+#   The block ends with the slice section, relayed like the status lines: a blank line, "Active slices:" with one
+#   "  → slice-NNN …" line per slice plan (at most 8 — the rest fold into "  + N more slices …"), or "No active
+#   slices."; "Open epics:" with one line per epic plan (entries landed, via epic-entry-link.sh resolve); the ⚠ lines
+#   (unreadable plan, invalid stale threshold, stale slice, handoff) and ⛔ lines (blocked); a blank line and the
+#   recommendation — "Recommended next: …", or "Multiple active slices — …". The phase label comes from Status
+#   through commands/status.md -> Phase label (bound by the harness: `--labels` prints this script's map).
 #   ACTION=<id> ANCHOR=<anchor>
 #                    after the block: something the agent must ask or do. <anchor> names the section of prime's
 #                    rules that says how. Followed by zero or more
@@ -52,12 +58,235 @@
 # bash: scripts/ may use bash >= 5 (rules.md -> Bash baseline), but everything up to the missing-tools abort must
 # still PARSE and run under /bin/bash 3.2 — that abort is how an old bash is reported (the harness runs it under 3.2).
 #
-# Test-only override: CRAFT_TEST_MISSING — space-separated tool names (agent-browser git gh bash) treated as
-# missing from PATH. Harness: scripts/test-prime-report.sh.
+#   prime-report.sh --labels   prints the Status -> label and Phase -> name maps (STATUS <s>=… / PHASE <n>=…).
+#
+# Test-only overrides: CRAFT_TEST_MISSING — space-separated tool names (agent-browser git gh bash) treated as
+# missing from PATH; CRAFT_TEST_TODAY — the date (YYYY-MM-DD) the stale check counts from. Harness: scripts/test-prime-report.sh.
 
 set -uo pipefail
 
 usage() { echo "ERROR=usage: prime-report.sh --project <root> --plugin-root <dir> --context-mode <version|ok|missing>" >&2; exit 2; }
+
+# The slice section's python (prime steps 6–8), read like PY_SRC below — bash 3.2 must parse this file.
+IFS= read -r -d '' PY_SLICES <<'PYSL'
+import os, re, sys, datetime
+
+# Status -> phase label and Phase number -> name: bound to commands/status.md -> "Phase label" (both tables) by
+# scripts/test-prime-report.sh in both directions (`--labels` prints them). Change them there and here together.
+STATUS_LABEL = {
+    "planning": (3, "Plan"), "implementing": (4, "Build"), "testing": (5, "Test"), "review": (6, "Recap"),
+    "refactoring": (7, "Refactor"), "reviewing": (8, "Review"), "committing": (9, "Commit"),
+    "committed": (9, "Commit ✓"),
+}
+PHASE_NAME = {1: "Brainstorm", 2: "Alignment", 3: "Plan", 4: "Build", 5: "Test", 6: "Recap", 7: "Refactor",
+              8: "Review", 9: "Commit"}
+DEFAULT_STALE = 7      # prime step 7 / status.md: days, overridable in rules.md -> Self-Verification Settings
+MAX_SLICE_LINES = 8    # more slices collapse into "+ N more slices" (prime: keep the block under 20 lines)
+
+if sys.argv[1] == "labels":
+    for st, (n, name) in STATUS_LABEL.items():
+        print("STATUS %s=Phase %d (%s)" % (st, n, name))
+    for n, name in sorted(PHASE_NAME.items()):
+        print("PHASE %d=%s" % (n, name))
+    sys.exit(0)
+
+project, sl_dir, today_s, err = sys.argv[1:5]
+L = [""]
+if err:
+    print("")
+    print("⚠ Active-slice scan incomplete: %s" % err)
+    sys.exit(0)
+def iso(s):
+    return datetime.datetime.strptime(s, "%Y-%m-%d").date()   # any python3 (fromisoformat needs 3.7)
+
+try:
+    today = iso(today_s)
+except ValueError:
+    today = datetime.date.today()
+
+def read_lines(path):
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        return [l.rstrip("\r") for l in fh.read().splitlines()]
+
+def frontmatter(lines):
+    fm = {}
+    for line in lines:
+        if line.startswith("## "):
+            break
+        m = re.match(r'^>\s*([A-Za-z][A-Za-z -]*?):\s*(.*?)\s*$', line)
+        if m and m.group(1) not in fm:
+            fm[m.group(1)] = m.group(2)
+    return fm
+
+def subtasks(lines):
+    done = total = 0
+    inside = False
+    for line in lines:
+        if line.startswith("## "):
+            inside = line[3:].strip() == "Sub-Tasks"
+            continue
+        if inside:
+            m = re.match(r'^\s*[-*]\s+\[([ xX])\]', line)
+            if m:
+                total += 1
+                done += m.group(1) in "xX"
+    return done, total
+
+def label(status, phase_raw, blocked_status):
+    st = blocked_status if status == "blocked" and blocked_status in STATUS_LABEL else status
+    if st in STATUS_LABEL:
+        n, name = STATUS_LABEL[st]
+        return n, "Phase %d (%s)" % (n, name)
+    try:
+        n = int(phase_raw)
+    except (TypeError, ValueError):
+        n = None
+    return n, "Phase %s (%s) · %s" % (n if n is not None else "?", PHASE_NAME.get(n, "?"), status or "?")
+
+def exists_as(ident, sub):
+    d = os.path.join(project, sub)
+    return os.path.isdir(d) and any(f.startswith(ident + "-") and f.endswith(".md") for f in os.listdir(d))
+
+# the stale threshold (rules.md -> ## Self-Verification Settings -> Stale slice threshold)
+threshold, bad_threshold = DEFAULT_STALE, None
+rules = os.path.join(sl_dir, ".rules")
+if os.path.exists(rules):
+    inside = False
+    for line in read_lines(rules):
+        if line.startswith("## "):
+            inside = line[3:].strip().startswith("Self-Verification Settings")
+            continue
+        m = re.match(r'^\s*[-*]\s+\*{0,2}Stale slice threshold:\*{0,2}\s*(.*?)\s*$', line) if inside else None
+        if m:
+            mm = re.match(r'^(\d+)\s*days?$', m.group(1))
+            if mm:
+                threshold = int(mm.group(1))
+            else:
+                bad_threshold = m.group(1)
+
+slices, epics, unreadable = [], [], []
+for name in sorted(os.listdir(sl_dir)):
+    if name.startswith(".") or not name.endswith((".md", ".md.unreadable")):
+        continue
+    if name.endswith(".unreadable"):
+        unreadable.append(name[:-len(".unreadable")])
+        continue
+    lines = read_lines(os.path.join(sl_dir, name))
+    fm = frontmatter(lines)
+    head = next((l for l in lines if re.match(r'^#\s+(Slice|Epic)\b', l)), None)
+    sid, eid = fm.get("Slice-ID", ""), fm.get("Epic-ID", "")
+    if head is None or not (re.fullmatch(r'slice-\d+', sid) or re.fullmatch(r'epic-\d+', eid)):
+        unreadable.append(name)
+        continue
+    tm = re.match(r'^#\s+(?:Slice|Epic)\s+\S+\s+—\s+(.+?)\s*$', head)
+    title = tm.group(1) if tm else name[:-3]
+    if re.fullmatch(r'epic-\d+', eid) and not re.fullmatch(r'slice-\d+', sid):
+        entries = landed = ignored = 0
+        nxt, ok = None, False
+        res = os.path.join(sl_dir, name + ".resolve")
+        if os.path.exists(res):
+            for line in read_lines(res):
+                if line.startswith("SLICE="):
+                    entries += 1
+                    st = re.search(r'\bSTATE=(\S+)', line)
+                    en = re.search(r'\bENTRY=(.+)$', line)
+                    st = st.group(1) if st else ""
+                    landed += st == "landed"
+                    if nxt is None and st in ("unlinked", "missing") and en:
+                        nxt = en.group(1)
+                elif line.startswith("ENTRY_COUNT="):
+                    ok = True
+                elif line.startswith("IGNORED_COUNT="):
+                    v = line.split("=", 1)[1]
+                    ignored = int(v) if v.isdigit() else 1   # unreadable count: doubt means not complete
+        epics.append({"id": eid, "title": title, "ok": ok, "entries": entries, "landed": landed, "next": nxt, "ignored": ignored})
+        continue
+    status = fm.get("Status", "")
+    n, lab = label(status, fm.get("Phase"), fm.get("Blocked-status", ""))
+    done, total = subtasks(lines)
+    try:
+        days = (today - iso(fm.get("Started", ""))).days
+    except ValueError:
+        days = None
+    s = {"id": sid, "title": title, "n": n, "label": lab, "done": done, "total": total, "days": days,
+         "started": fm.get("Started", ""), "handoff": fm.get("Handoff active", "").lower() == "yes",
+         "blocked": status == "blocked"}
+    if s["blocked"]:
+        on, kind = fm.get("Blocked-on", "") or "?", fm.get("Blocker-type", "") or "?"
+        s["on"], s["kind"] = on, kind
+        resolvable = kind == "prerequisite-work" and re.fullmatch(r'(slice|epic)-\d+', on)
+        s["landed"] = bool(resolvable) and exists_as(on, ".claude/project/slices")
+        s["orphan"] = bool(resolvable) and not s["landed"] and not exists_as(on, ".claude/plans")
+    s["stale"] = days is not None and days > threshold and n != 9
+    slices.append(s)
+
+def slice_line(s):
+    line = '  → %s "%s" — %s, %d/%d sub-tasks done' % (s["id"], s["title"], s["label"], s["done"], s["total"])
+    if s["handoff"]:
+        line += "  ⊹ handoff"
+    if s["blocked"]:
+        line += "  ⛔ blocked → %s (%s)" % (s["on"], s["kind"]) + (" · ⚠ orphan" if s["orphan"] else "")
+    return line
+
+if slices:
+    L.append("Active slices:")
+    shown = slices
+    if len(slices) > MAX_SLICE_LINES:
+        newest = sorted(slices, key=lambda s: (s["started"], s["id"]), reverse=True)[:MAX_SLICE_LINES]
+        shown = [s for s in slices if s in newest]
+    L += [slice_line(s) for s in shown]
+    if len(shown) < len(slices):
+        L.append("  + %d more slices (run /craft:status for full list)" % (len(slices) - len(shown)))
+else:
+    L.append("No active slices.")
+if epics:
+    L.append("Open epics:")
+    for e in epics:
+        tail = "%d/%d entries landed" % (e["landed"], e["entries"]) if e["ok"] else "entries could not be read"
+        if e["ok"] and e["ignored"]:
+            tail += " · %d line(s) not read as entries" % e["ignored"]
+        L.append('  → %s "%s" — %s' % (e["id"], e["title"], tail))
+L += ["⚠ slice plan %s unreadable — skipping" % u for u in unreadable]
+if bad_threshold is not None:
+    L.append("⚠ rules.md: Stale slice threshold '%s' is not a number of days — using %d" % (bad_threshold, DEFAULT_STALE))
+stale = [s for s in slices if s["stale"]]
+L += ["⚠ %s untouched for %d days — resume or discard?" % (s["id"], s["days"]) for s in stale]
+blocked = [s for s in slices if s["blocked"]]
+for s in blocked:
+    tail = " · ⚠ orphan" if s["orphan"] else ""
+    if s["landed"]:
+        tail = " — the prerequisite has landed; /craft:unblock may just confirm"
+    L.append("⛔ %s blocked on %s (%s)%s." % (s["id"], s["on"], s["kind"], tail))
+
+# prime step 8: the first matching case decides; blocked (3) co-fires with one / several workable slices (4 / 5)
+handoff = [s for s in slices if s["handoff"]]
+workable = [s for s in slices if not s["blocked"]]
+if handoff:
+    L.append("⚠ Handoff waiting for %s — a previous session ended with /craft:handoff." % handoff[0]["id"])
+    rec = "/craft:continue %s → the handoff summary will be loaded." % handoff[0]["id"]
+elif stale:
+    rec = "resolve stale %s (resume or /craft:abort) before continuing" % stale[0]["id"]
+elif blocked and not workable:
+    rec = "/craft:unblock %s → resume | re-plan | abort (or resolve the prerequisite)." % blocked[0]["id"]
+elif len(workable) == 1:
+    s = workable[0]
+    rec = "continue %s (Phase %s) → /craft:continue to resume" % (s["id"], s["n"] if s["n"] is not None else "?")
+elif workable:
+    rec = None
+    L += ["", "Multiple active slices — pick one to focus: /craft:continue <slice-NNN>"]
+else:
+    rec = "/craft:plan <feature-name> to start a new slice"
+    for e in epics:
+        if e["ok"] and e["next"]:
+            rec = "/craft:plan %s → plans %s's next entry" % (e["next"], e["id"])
+            break
+        if e["ok"] and e["entries"] and e["landed"] == e["entries"] and not e["ignored"]:
+            rec = "/craft:commit → closes %s (every entry landed)" % e["id"]
+            break
+if rec is not None:
+    L += ["", "Recommended next: " + rec]
+print("\n".join(L))
+PYSL
 
 PROJECT="${CLAUDE_PROJECT_DIR:-$PWD}"
 PLUGIN_ROOT=""
@@ -68,13 +297,16 @@ while [[ $# -gt 0 ]]; do
     --project)      [[ $# -ge 2 ]] || usage; PROJECT="$2"; shift 2 ;;
     --plugin-root)  [[ $# -ge 2 ]] || usage; PLUGIN_ROOT="$2"; PLUGIN_ROOT_SET=yes; shift 2 ;;
     --context-mode) [[ $# -ge 2 ]] || usage; CTX="$2"; shift 2 ;;
+    --labels)       LABELS=yes; shift ;;
     *) usage ;;
   esac
 done
+if [[ "${LABELS:-no}" == yes ]]; then python3 -c "$PY_SLICES" labels; exit $?; fi
 [[ "$PLUGIN_ROOT_SET" == yes && -n "$CTX" ]] || usage
 [[ -d "$PROJECT" ]] || { echo "ERROR=project_not_found:$PROJECT" >&2; exit 2; }
 PROJECT="$(cd "$PROJECT" && pwd)"
 [[ -n "$PLUGIN_ROOT" && ! -d "$PLUGIN_ROOT" ]] && PLUGIN_ROOT=""
+[[ -n "$PLUGIN_ROOT" ]] && PLUGIN_ROOT="$(cd "$PLUGIN_ROOT" && pwd)"   # absolute: a helper may run after a cd
 
 kv() { printf '%s\n' "$2" | sed -n "s/^$1=//p" | head -n 1; }   # kv <KEY> <text> — the first KEY= value
 has_python=no; command -v python3 >/dev/null 2>&1 && has_python=yes
@@ -93,6 +325,10 @@ resolve() {
   if [[ "$IS_CRAFT_REPO" == yes && -e "$PROJECT/$1" ]]; then printf '%s\n' "$PROJECT/$1"; return 0; fi
   return 1
 }
+
+BLANKED=""; SL_DIR=""
+cleanup() { [[ -n "$BLANKED" ]] && rm -f "$BLANKED"; [[ -n "$SL_DIR" ]] && rm -rf "$SL_DIR"; return 0; }
+trap cleanup EXIT
 
 BLOCK=()     # the block's lines, in order
 ACTIONS=()   # ACTION= / DATA= lines, printed after the block
@@ -200,9 +436,9 @@ else FLOW_ERR="scripts/flow-state.sh not found"; fi
 
 # ---- Stack-pack (4), agent models (4b), language (4c), profile (4d items 1–3) -------------------------
 PROFILE="$PROJECT/.claude/project/craft-profile.md"
-BLANKED=""; PY_SKIP=""
+PY_SKIP=""
 if [[ -f "$PROFILE" ]]; then
-  BLANKED="$(mktemp)"; trap 'rm -f "$BLANKED"' EXIT
+  BLANKED="$(mktemp)"
   # example-regions.sh is the one answer to "is this line an example?" — without it, no answer (CLAUDE.md)
   if ! RG="$(resolve scripts/example-regions.sh)"; then PY_SKIP="scripts/example-regions.sh not found"
   elif ! bash "$RG" blank markdown "$PROFILE" > "$BLANKED" 2>/dev/null; then PY_SKIP="example-regions.sh could not read craft-profile.md"
@@ -527,7 +763,35 @@ else
   out "⚠ Statusline tap check incomplete: scripts/ensure-statusline-tap.sh not found"
 fi
 
-out "SLOT=slices"
+# ---- Active slices (6), stale slices (7), recommended next action (8) ---------------------------------
+# Every plan is read through example-regions.sh (blank mode keeps line numbers); an epic plan's entries through
+# epic-entry-link.sh resolve, run from the project root as that helper requires.
+SL_DIR="$(mktemp -d)"; SL_ERR=""
+if ! SL_RG="$(resolve scripts/example-regions.sh)"; then SL_ERR="scripts/example-regions.sh not found"
+elif [[ "$has_python" != yes ]]; then SL_ERR="python3 not found"
+else
+  SL_EL="$(resolve scripts/epic-entry-link.sh)" || SL_EL=""
+  for f in "$PROJECT"/.claude/plans/*.md; do
+    [[ -f "$f" ]] || continue
+    b="$(basename "$f")"
+    if ! bash "$SL_RG" blank markdown "$f" > "$SL_DIR/$b" 2>/dev/null; then
+      rm -f "$SL_DIR/$b"; : > "$SL_DIR/$b.unreadable"; continue
+    fi
+    if [[ -n "$SL_EL" ]] && grep -q '^> Epic-ID:' "$SL_DIR/$b"; then
+      (cd "$PROJECT" && CLAUDE_PROJECT_DIR="$PROJECT" bash "$SL_EL" resolve ".claude/plans/$b") > "$SL_DIR/$b.resolve" 2>/dev/null
+    fi
+  done
+  RULES="$PROJECT/.claude/project/rules.md"
+  [[ -f "$RULES" ]] && bash "$SL_RG" blank markdown "$RULES" > "$SL_DIR/.rules" 2>/dev/null
+fi
+TODAY="${CRAFT_TEST_TODAY:-$(date +%Y-%m-%d)}"
+if [[ -n "$SL_ERR" ]]; then
+  out ""; out "⚠ Active-slice scan incomplete: $SL_ERR"
+else
+  SL_OUT="$(python3 -c "$PY_SLICES" "$PROJECT" "$SL_DIR" "$TODAY" "" 2>/dev/null)"; SL_RC=$?
+  if [[ $SL_RC -ne 0 ]]; then out ""; out "⚠ Active-slice scan incomplete: the python3 step failed (exit $SL_RC)"
+  else while IFS= read -r line; do out "$line"; done <<<"$SL_OUT"; fi
+fi
 
 printf '%s\n' "${BLOCK[@]}"
 for a in ${ACTIONS[@]+"${ACTIONS[@]}"}; do printf '%s\n' "$a"; done
