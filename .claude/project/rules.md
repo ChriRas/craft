@@ -119,6 +119,9 @@
   `prime-report.sh` maps the helpers' output to prime's status lines and `ACTION=` lines; every line variant is forced
   through stub helpers, plus the block order, read-only, mutated copies and a real run against this repo; since
   slice-097 also `scripts/knowledge-index.sh`, the index prime and plan load instead of the knowledge files.
+  Plus `bash scripts/test-reference-sections.sh` (slice-099, epic-008) — `scripts/reference-section.sh`, the one reader
+  of an anchored section of `references/<command>.md`, and the format of every reference file: anchors unique and
+  directly above a heading, each section at most 3,900 bytes, no exemption.
 - **Lint / Format:** none enforced.
 - **Static Analysis:** n/a.
 - **Package Manager:** n/a — distributed as a Claude Code plugin.
