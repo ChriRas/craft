@@ -27,8 +27,11 @@ time — never the whole file.
    ```
 
    Exit 20 → print its output unchanged — the `✗` lines and any note below them — and stop (no marker). Exit 2 → show its `ERROR=`, stop.
-2. **Load what the slots need**, in parallel: `skills/senior-developer/SKILL.md` (the baseline; it stays active),
-   `.claude/project/intent.md`, `.claude/project/rules.md`, `.claude/project/roadmap.md` and `CLAUDE.md` if present.
+2. **Load context**, in parallel: `skills/senior-developer/SKILL.md` (baseline, stays active) and the
+   index, `bash "<helper's dir>/knowledge-index.sh" --project "<project-root>"` (fails: `references/prime.md` → Error
+   Handling). Read no knowledge file whole: keep the `HEADING=` lines; read a section by its range in pieces of ~50 lines
+   (`Read` offset / limit). `SECTION=` text (Tabus, Code Conventions) stays loaded; read each `SECTION_RANGE=` now. Slots:
+   read rules.md's `## Stack & Tools` and intent.md's title. CLAUDE.md is in the session already.
 3. **Relay the block.** Print every line before the first `ACTION=` unchanged, in order — the slice section and its
    recommendation included — and replace each `SLOT=` line:
    - `SLOT=project` → `✓ Project: <name from intent.md or the directory> (<stack tags from rules.md>)`.
@@ -54,8 +57,7 @@ time — never the whole file.
 5. **Mark the session primed** — only after a successful prime: `mkdir -p .claude/plans && touch .claude/plans/.primed`. An
    abort writes no marker, so the ensure-primed gate re-primes next time.
 
-To explain a `⚠` line, find its step's heading in `references/prime.md` (`grep -n '^### 4d\.'`) and read only that range
-(offset / limit) — never the whole file.
+To explain a `⚠` line, read only its step's section of `references/prime.md` (`grep -n '^### 4d\.'`, then offset / limit).
 
 ## What This Command Does NOT Do
 

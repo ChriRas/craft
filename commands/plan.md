@@ -20,7 +20,13 @@ This command is a **durable-state mutation** (writes a slice plan file, bumps th
 
 ### Step 1 — Hold project knowledge
 
-- `Read` `.claude/project/intent.md` and `.claude/project/rules.md`. Hold both in context for use during the dialogic phase.
+- Run the knowledge index — `bash "${CLAUDE_PLUGIN_ROOT}/scripts/knowledge-index.sh" --project "<project-root>"` (in CRAFT's
+  own source repo: `scripts/knowledge-index.sh`) — and hold its output for the dialogic phase: the `HEADING=` lines name
+  every `##` section of intent.md, rules.md and roadmap.md with its line; the `SECTION=` text (rules.md's Tabus and Code
+  Conventions) is the part every plan must respect. Read a section by its range, in pieces of about 50 lines (`Read`
+  offset / limit), when the dialog needs it — the Architectural Decisions before a design question, the Non-Goals before scoping, a `SECTION_RANGE=` at
+  once — never a knowledge file whole: context-mode cuts one output above about 4 KB. The helper not found → read
+  those sections by `grep -n '^## '` ranges instead.
 
 This step is non-fatal on read errors — the Pre-Assertions decide whether to abort. Pre-flight only loads what is needed.
 
@@ -32,7 +38,8 @@ Run all four. Any failure stops the command before any file is touched.
 
 ### A1 — Project is onboarded
 
-`Read` `.claude/project/intent.md` and `.claude/project/rules.md`. Both must exist and be non-empty.
+The index from Step 1 decides it: `ERROR=.claude/project/<intent|rules>.md missing …`, or a `KNOWLEDGE=` line for either
+with `BYTES=0`, fails A1. Any other `ERROR=`, or the helper not found: test both files with `test -s` instead.
 
 Failure → abort:
 

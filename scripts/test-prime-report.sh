@@ -765,6 +765,143 @@ lean_red "prime.md's extraction no longer stops at the next heading" "the extrac
 lean_copy "$LM"; printf '[[ -n x ]] && action offer-hidden hidden-anchor\n' >> "$LM/scripts/prime-report.sh"
 lean_red "an action call after && whose anchor has no section" "anchor hidden-anchor: printed by the script"
 
+echo "== the knowledge index (slice-097)"
+KI="$REPO/scripts/knowledge-index.sh"
+KF="$ROOT/ki"
+ki_fixture() { # <dir> — intent with decoy headings, rules with ## Stack & Tools at line 12, roadmap
+  rm -rf "$1"; mkdir -p "$1/.claude/project"
+  printf '%s\n' '# Intent' '' '## Product Vision' 'text' '```markdown' '## Not A Heading' '```' '<!--' \
+    '## Commented Heading' '-->' '### Sub heading' '## Non-Goals' 'none' > "$1/.claude/project/intent.md"
+  { printf '# Rules\n'; for n in 2 3 4 5 6 7 8 9 10 11; do printf 'line %s\n' "$n"; done
+    printf '%s\n' '## Stack & Tools' '- Shell: bash' '' '## Code Conventions' '- conv one' '- conv two' '' '' \
+      '## Tabus (Anti-Patterns)' '- no tabu one' '' '## Deployment' 'direct'; } > "$1/.claude/project/rules.md"
+  printf '%s\n' '# Roadmap' '' '## Backlog' '- x' > "$1/.claude/project/roadmap.md"
+}
+ki_big() { # <n> — n lines of filler, one line each
+  local i; for ((i = 1; i <= $1; i++)); do printf -- '- a rule line long enough to fill the budget quickly, number %s\n' "$i"; done
+}
+# ki_errs <helper> — every fixture case; one ERR line per broken case, nothing when all hold
+ki_errs() {
+  local h="$1" out rc exp f sum1 sum2
+  ki_fixture "$KF"
+  sum1="$(cd "$KF" && find . -type f -exec cksum {} + | sort)"
+  out="$(bash "$h" --project "$KF")"; rc=$?
+  sum2="$(cd "$KF" && find . -type f -exec cksum {} + | sort)"
+  [[ "$sum1" == "$sum2" ]] || echo "ERR the helper changed the fixture"
+  [[ $rc -eq 0 ]] || echo "ERR rc=$rc on the fixture"
+  exp="KNOWLEDGE=.claude/project/intent.md LINES=13 BYTES=$(wc -c < "$KF/.claude/project/intent.md" | tr -d ' ')
+HEADING=.claude/project/intent.md:3 ## Product Vision
+HEADING=.claude/project/intent.md:12 ## Non-Goals
+KNOWLEDGE=.claude/project/rules.md LINES=24 BYTES=$(wc -c < "$KF/.claude/project/rules.md" | tr -d ' ')
+HEADING=.claude/project/rules.md:12 ## Stack & Tools
+HEADING=.claude/project/rules.md:15 ## Code Conventions
+HEADING=.claude/project/rules.md:20 ## Tabus (Anti-Patterns)
+HEADING=.claude/project/rules.md:23 ## Deployment
+KNOWLEDGE=.claude/project/roadmap.md LINES=4 BYTES=$(wc -c < "$KF/.claude/project/roadmap.md" | tr -d ' ')
+HEADING=.claude/project/roadmap.md:3 ## Backlog
+SECTION=.claude/project/rules.md:20-21 ## Tabus (Anti-Patterns)
+$(sed -n '20,21p' "$KF/.claude/project/rules.md")
+END_SECTION=## Tabus (Anti-Patterns)
+SECTION=.claude/project/rules.md:15-17 ## Code Conventions
+$(sed -n '15,17p' "$KF/.claude/project/rules.md")
+END_SECTION=## Code Conventions"
+  [[ "$out" == "$exp" ]] || echo "ERR the index differs from the expected block (decoy headings, ###, order, sections)"
+  grep -qx 'HEADING=.claude/project/rules.md:12 ## Stack & Tools' <<<"$out" && [[ ${#out} -lt 4000 ]] || echo "ERR the plan's one-line assertion fails"
+  # roadmap missing → no line
+  mv "$KF/.claude/project/roadmap.md" "$KF/roadmap.bak"
+  out="$(bash "$h" --project "$KF")"
+  grep -q 'roadmap' <<<"$out" && echo "ERR a missing roadmap.md still gets a line"
+  # a missing section → its ⚠ line
+  sed -i.bak '20,22d' "$KF/.claude/project/rules.md"
+  out="$(bash "$h" --project "$KF")"
+  grep -qxF '⚠ .claude/project/rules.md has no `## Tabus (Anti-Patterns)` section' <<<"$out" || echo "ERR a missing Tabus section has no ⚠ line"
+  grep -q '^SECTION=.*Code Conventions' <<<"$out" || echo "ERR Code Conventions lost with Tabus missing"
+  # intent.md / rules.md missing → ERROR=, exit 1
+  for f in intent rules; do
+    ki_fixture "$KF"; mv "$KF/.claude/project/$f.md" "$KF/$f.bak"
+    out="$(bash "$h" --project "$KF")"; rc=$?
+    [[ $rc -eq 1 ]] && grep -q "^ERROR=.claude/project/$f.md missing" <<<"$out" || echo "ERR $f.md missing: rc=$rc"
+  done
+  # CRLF
+  ki_fixture "$KF"; for f in intent rules roadmap; do sed -i.bak 's/$/'$'\r''/' "$KF/.claude/project/$f.md"; rm -f "$KF/.claude/project/$f.md.bak"; done
+  out="$(bash "$h" --project "$KF")"
+  { grep -qx 'HEADING=.claude/project/rules.md:12 ## Stack & Tools' <<<"$out" && grep -q '^SECTION=.claude/project/rules.md:20-21 ## Tabus' <<<"$out" \
+    && ! grep -q 'Not A Heading' <<<"$out"; } || echo "ERR CRLF files are not indexed alike"
+  # the budget: an oversized Code Conventions is a range, the Tabus stay in full
+  ki_fixture "$KF"
+  { head -n 17 "$KF/.claude/project/rules.md"; ki_big 80; tail -n +18 "$KF/.claude/project/rules.md"; } > "$KF/r.tmp" && mv "$KF/r.tmp" "$KF/.claude/project/rules.md"
+  out="$(bash "$h" --project "$KF")"
+  { [[ $(printf '%s\n' "$out" | wc -c) -le 3900 ]] && grep -q '^SECTION=.*Tabus' <<<"$out" \
+    && grep -qx 'SECTION_RANGE=.claude/project/rules.md:15-97 ## Code Conventions' <<<"$out" \
+    && grep -qxF '⚠ Code Conventions exceed the index budget — read .claude/project/rules.md lines 15-97' <<<"$out"; } \
+    || echo "ERR an oversized Code Conventions is not given as a range within the budget"
+  # both oversized → both ranges, one ⚠ naming both
+  { head -n 101 "$KF/.claude/project/rules.md"; ki_big 80; tail -n +102 "$KF/.claude/project/rules.md"; } > "$KF/r.tmp" && mv "$KF/r.tmp" "$KF/.claude/project/rules.md"
+  out="$(bash "$h" --project "$KF")"
+  { [[ $(printf '%s\n' "$out" | wc -c) -le 3900 ]] && ! grep -q '^SECTION=' <<<"$out" \
+    && grep -qxF '⚠ Tabus (Anti-Patterns) / Code Conventions exceed the index budget — read .claude/project/rules.md lines 100-181, 15-97' <<<"$out"; } \
+    || echo "ERR two oversized sections are not both ranges within the budget"
+  # the wanted section is the last of rules.md, trailing blank lines after it
+  ki_fixture "$KF"; head -n 19 "$KF/.claude/project/rules.md" > "$KF/r.tmp"
+  printf '%s\n' '## Tabus (Anti-Patterns)' '- last tabu' '' '' >> "$KF/r.tmp"; mv "$KF/r.tmp" "$KF/.claude/project/rules.md"
+  out="$(bash "$h" --project "$KF")"
+  [[ "$out" == *"SECTION=.claude/project/rules.md:20-21 ## Tabus (Anti-Patterns)"$'\n'"$(sed -n '20,21p' "$KF/.claude/project/rules.md")"$'\n'"END_SECTION=## Tabus (Anti-Patterns)"* ]] \
+    || echo "ERR a wanted section that is the last of rules.md is not printed byte-equal"
+  # trailing blanks on a wanted heading
+  ki_fixture "$KF"; sed -i.bak 's/^## Code Conventions$/## Code Conventions   /' "$KF/.claude/project/rules.md"; rm -f "$KF/.claude/project/rules.md.bak"
+  out="$(bash "$h" --project "$KF")"
+  { grep -q '^SECTION=.claude/project/rules.md:15-17 ## Code Conventions$' <<<"$out" && ! grep -q '^⚠' <<<"$out"; } \
+    || echo "ERR a wanted heading with trailing blanks is not found"
+  # an unclosed fence before the Tabus is named
+  ki_fixture "$KF"; sed -i.bak '19s/^$/```/' "$KF/.claude/project/rules.md"; rm -f "$KF/.claude/project/rules.md.bak"
+  out="$(bash "$h" --project "$KF")"
+  grep -qxF '⚠ .claude/project/rules.md:19 opens a fence that never closes — no heading after it is indexed' <<<"$out" \
+    || echo "ERR an unclosed fence is not named"
+  # an oversized index: the output stays within the budget, the Tabus in full, the headings left out counted
+  ki_fixture "$KF"; for ((i = 1; i <= 150; i++)); do printf '## Goal heading number %s\n' "$i"; done >> "$KF/.claude/project/intent.md"
+  out="$(bash "$h" --project "$KF")"
+  { [[ $(printf '%s\n' "$out" | wc -c) -le 3900 ]] && grep -q '^SECTION=.claude/project/rules.md:20-21 ## Tabus' <<<"$out" \
+    && grep -q "^⚠ [0-9]* more headings exceed the index budget — grep -n '^## ' .claude/project/intent.md" <<<"$out" \
+    && grep -q '^KNOWLEDGE=.claude/project/roadmap.md' <<<"$out"; } \
+    || echo "ERR an oversized index is not cut to the budget (Tabus kept, headings counted)"
+}
+errs="$(ki_errs "$KI")"
+[[ -z "$errs" ]] && ok "knowledge-index.sh: headings byte-exact (fence / comment block / ### not indexed), sections byte-equal (the last one too), missing file / section, trailing blanks, unclosed fence, CRLF, budget (sections and an oversized index), read-only" \
+  || bad "knowledge-index.sh fixture cases: $errs"
+if [[ -x /bin/bash ]]; then
+  ki_fixture "$KF"
+  [[ "$(/bin/bash "$KI" --project "$KF")" == "$(bash "$KI" --project "$KF")" ]] && ok "knowledge-index.sh: /bin/bash ($(/bin/bash -c 'echo $BASH_VERSION')) prints the same index" \
+    || bad "knowledge-index.sh differs under /bin/bash"
+fi
+out="$(bash "$KI" --project "$REPO")"; rc=$?
+{ [[ $rc -eq 0 ]] && [[ $(printf '%s\n' "$out" | wc -c) -le 3900 ]] && grep -q '^HEADING=.claude/project/rules.md:[0-9]* ## Stack & Tools$' <<<"$out" \
+  && grep -q '^SECTION=.claude/project/rules.md:[0-9-]* ## Tabus (Anti-Patterns)$' <<<"$out"; } \
+  && ok "knowledge-index.sh on this repo: $(printf '%s\n' "$out" | wc -c | tr -d ' ') bytes, the Tabus in full" || bad "knowledge-index.sh on this repo (rc=$rc)"
+# pins: prime.md and plan.md use the index and read no knowledge file whole
+pin_errs() { # <prime.md> <plan.md>
+  grep -q 'knowledge-index\.sh' "$1" || echo "ERR prime.md does not run knowledge-index.sh"
+  grep -qE '`\.claude/project/(intent|rules|roadmap)\.md`,|and `CLAUDE\.md` if present' "$1" && echo "ERR prime.md still loads the knowledge files whole"
+  grep -q 'CLAUDE.md is in the session already' "$1" || echo "ERR prime.md does not say CLAUDE.md is not read"
+  grep -q 'knowledge-index\.sh' "$2" || echo "ERR plan.md does not run knowledge-index.sh"
+  grep -qF '`Read` `.claude/project/intent.md` and `.claude/project/rules.md`' "$2" && echo "ERR plan.md still reads intent.md and rules.md whole"
+}
+errs="$(pin_errs "$REPO/commands/prime.md" "$REPO/commands/plan.md")"
+[[ -z "$errs" ]] && ok "prime.md and plan.md run the index and read no knowledge file whole" || bad "pins: $errs"
+KM="$ROOT/ki-mut"; mkdir -p "$KM"
+ki_red() { # <what> <mutated helper>
+  local e; e="$(ki_errs "$2")"
+  [[ -n "$e" ]] && ok "RED as it must: $1" || bad "stayed green: $1"
+}
+cp "$KI" "$KM/knowledge-index.sh"; cp "$REPO/scripts/example-regions.sh" "$KM/"
+sed 's/bash "\$RG" blank markdown "\$PROJECT\/\$f"/cat "$PROJECT\/$f"/' "$KI" > "$KM/knowledge-index.sh"
+ki_red "the helper ignores example regions (a fenced ## counted)" "$KM/knowledge-index.sh"
+sed 's/-le "\$BUDGET"/-le 999999/' "$KI" > "$KM/knowledge-index.sh"
+ki_red "the helper's budget check removed" "$KM/knowledge-index.sh"
+sed 's/\/\^## \//\/\^##\//' "$KI" > "$KM/knowledge-index.sh"
+ki_red "the helper indexes ### headings too" "$KM/knowledge-index.sh"
+cp "$REPO/commands/prime.md" "$KM/prime.md"; printf '2. Load `.claude/project/intent.md`, `.claude/project/rules.md` and `CLAUDE.md` if present.\n' >> "$KM/prime.md"
+[[ -n "$(pin_errs "$KM/prime.md" "$REPO/commands/plan.md")" ]] && ok "RED as it must: prime.md reads the knowledge files whole again" || bad "stayed green: prime.md full read"
+
 echo
 echo "prime-report: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

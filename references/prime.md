@@ -5,8 +5,8 @@
 `ACTION=` line the script prints. **Read only the section an `ACTION=` line names** — its `ANCHOR=` is the
 `craft:anchor` marker above the section — never the whole file. The sections keep their prime step numbers, so "prime step
 4f / 4h / 5c" anywhere in CRAFT means the section of that number here. Steps 1–4, 4c, 5, 5b and 6–9 are not here: the
-script does them, or `commands/prime.md` says them (the project line, the drift check, the baseline, the session language,
-the `.primed` marker).
+script does them, or `commands/prime.md` says them (the project line, the drift check, the baseline and the knowledge index
+— `scripts/knowledge-index.sh`, slice-097 —, the session language, the `.primed` marker).
 
 The script is the one implementation of the checks. Where a section below describes a check, it describes what the script
 does; a change to a check is a change to the script first, and this text follows.
@@ -449,6 +449,7 @@ After emitting the block, prime prints step 4g's cleanup command as its own code
 | `.claude/project/intent.md` missing | Emit onboarding nudge, do not proceed. |
 | Declared stack-pack file missing | Emit the `⚠ Stack-pack …` status line; continue priming. Never a blocker. |
 | `rules.md` missing but `intent.md` present | Treat as inconsistent onboarding. Tell user: *"intent.md exists but rules.md is missing. Run `/craft:onboard` to repair the setup."* and stop. |
+| `knowledge-index.sh` (slice-097) not found, or it prints `ERROR=` | Emit `⚠ Knowledge index unavailable: <reason>`. Find `## Stack & Tools`, `## Tabus (Anti-Patterns)` and `## Code Conventions` in `rules.md` with `grep -n '^## '` and read those ranges (offset / limit) — still never a knowledge file whole. Continue. |
 | Slice plan file unreadable or malformed | Log it as `⚠ slice plan <file> unreadable — skipping`. Continue with other slices. |
 | Drift check sub-command itself errors out (e.g., grep on missing manifest) | Report `⚠ drift check incomplete: <reason>`. Continue. Do not abort the whole prime. |
 | `## Agent Model Overrides` section absent | Skip overrides; report defaults only. Not an error. |
