@@ -84,7 +84,7 @@ The agent proposes a **verification command + expected result + negative check**
 - **Frozen at:** <ISO date>
 ```
 
-The agent presents this draft, the user confirms or adjusts. <!-- craft:choice --> Ask the confirmation with `AskUserQuestion` (options: confirm and freeze / adjust — the adjustment is typed); where the tool is not available, ask as text. Once confirmed, the protocol is frozen.
+The agent presents this draft, the user confirms or adjusts. <!-- craft:choice content --> Ask the confirmation with `AskUserQuestion` — the content in the question text — (options: confirm and freeze / adjust — the adjustment is typed); where the tool is not available, ask as text. Once confirmed, the protocol is frozen.
 
 ### Step 3 — AUTONOMOUS LOOP (Autonomy Level 2, token brake tightened to 15k)
 
@@ -149,7 +149,7 @@ Suggested options:
  d) Take it manually — disable /craft:debug mode and continue in regular Phase 4
 ```
 
-<!-- craft:choice --> The user picks, with `AskUserQuestion` (the four options above, a to d, in one question; the agent does not pre-pick); where the tool is not available, print them as text.
+<!-- craft:choice content --> The user picks, with `AskUserQuestion` — the content in the question text — (the four options above, a to d, in one question; the agent does not pre-pick); where the tool is not available, print them as text.
 
 ---
 
@@ -244,7 +244,7 @@ When the loop exits successfully, the agent proposes:
 
 > "The verification command worked. Should I promote it to a permanent test in the regression suite? This converts the ad-hoc check into a test that runs every CI build."
 
-<!-- craft:choice --> The user confirms with `AskUserQuestion` (two options, yes / no); where the tool is not available, ask as text. On `yes`, the agent:
+<!-- craft:choice content --> The user confirms with `AskUserQuestion` — the content in the question text — (two options, yes / no); where the tool is not available, ask as text. On `yes`, the agent:
 
 1. Writes a new test in the project's test suite using the verification command and expected output.
 2. Adds the test path to the slice plan under `## Sub-Tasks` as a check-marked item (so Phase 9 commit includes it).

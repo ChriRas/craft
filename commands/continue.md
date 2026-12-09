@@ -67,7 +67,7 @@ Pull `Status`, `Phase`, `Slice-ID`, and any pause/handoff notes.
 ### 4. Handle pause and handoff
 
 - If the slice plan has a `## Handoff` section that was filled (i.e., this is a fresh-context restart) → show its summary to the user and route based on `Phase`.
-- If the slice is at `Status: paused`, surface its `## Pause Note` and ask whether the user wants to continue from that point (<!-- craft:choice --> with `AskUserQuestion`, two options: resume / leave it paused; where the tool is not available, as text). A Pause Note on a slice at any other status is history (marked `> Resumed:` or `> Superseded by block:`) — never a reason to resume.
+- If the slice is at `Status: paused`, surface its `## Pause Note` and ask whether the user wants to continue from that point (<!-- craft:choice content --> with `AskUserQuestion` — the content in the question text — two options: resume / leave it paused; where the tool is not available, as text). A Pause Note on a slice at any other status is history (marked `> Resumed:` or `> Superseded by block:`) — never a reason to resume.
 - If the slice is `blocked`, surface its `## Blocker` section (what's missing / resume acceptance) and route to `/craft:unblock` — do not mutate here; unblocking is that command's job.
 
 ### 4a. Resume a paused slice

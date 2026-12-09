@@ -238,7 +238,7 @@ This is a **durable-state mutation on user settings** — never silent. Follow t
 
 3. **If `STATUS=present`** → already trusted (idempotent no-op on every subsequent run). Note it in one line and continue to step 3.
 
-4. **If `STATUS=absent`** → announce the exact change and confirm once (Level 0; <!-- craft:choice --> ask the confirmation with `AskUserQuestion`, two options, `[Y]` first — where the tool is not available, print it as text):
+4. **If `STATUS=absent`** → announce the exact change and confirm once (Level 0; <!-- craft:choice content --> ask the confirmation with `AskUserQuestion` — the content in the question text — two options, `[Y]` first — where the tool is not available, print it as text):
 
    ```
    CRAFT will add the worktree base directory to permissions.additionalDirectories

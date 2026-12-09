@@ -79,7 +79,7 @@ Failure → abort: *"Expected to be on branch `<branch>` (the in-place slice bra
 `Bash` `git status --short` and `git diff --stat` — surface the uncommitted in-place changes
 so the release is an informed one.
 
-<!-- craft:choice --> Ask the confirmation at the end of the block with `AskUserQuestion` (two options: release / cancel); where the tool is not available, print the block as text:
+<!-- craft:choice content --> Ask the confirmation at the end of the block with `AskUserQuestion` — the content in the question text — (two options: release / cancel); where the tool is not available, print the block as text:
 
 ```
 Releasing slice-<NNN> "<title>" (branch <branch>):

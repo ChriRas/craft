@@ -52,7 +52,7 @@ If the change is large (>10 lines), surface a high-level summary first, then off
 
 ### 3. Confirm
 
-Ask. <!-- craft:choice --> Ask it with `AskUserQuestion` (three options: apply / revise / cancel); where the tool is not available, print the question below as text:
+Ask. <!-- craft:choice content --> Ask it with `AskUserQuestion` — the content in the question text — (three options: apply / revise / cancel); where the tool is not available, print the question below as text:
 
 ```
 Apply this diff to intent.md? (Y / revise / cancel)

@@ -209,11 +209,11 @@ Found <N> assets in .claude/. Proposed actions:
   - .claude/settings.local.json
 ```
 
-<!-- craft:choice --> Ask the confirmation with `AskUserQuestion` (three options: accept as classified / override by item / cancel); where the tool is not available, print it as text: `Confirm by class? (Y / override-by-item / cancel)`
+<!-- craft:choice content --> Ask the confirmation with `AskUserQuestion` — the content in the question text — (three options: accept as classified / override by item / cancel); where the tool is not available, print it as text: `Confirm by class? (Y / override-by-item / cancel)`
 
 ### 2.5 Resolve plugin-already-provides collisions
 
-For each asset in the **Plugin-already-provides** class, ask explicitly. <!-- craft:choice --> Ask the `[P]/[U]/[D]` menu below with `AskUserQuestion` (three options: label = the letter and its meaning, description = its consequence); where the tool is not available, render it as text with its full legend:
+For each asset in the **Plugin-already-provides** class, ask explicitly. <!-- craft:choice content --> Ask the `[P]/[U]/[D]` menu below with `AskUserQuestion` — the content in the question text — (three options: label = the letter and its meaning, description = its consequence); where the tool is not available, render it as text with its full legend:
 
 ```
 Skill collision: <name>
@@ -265,7 +265,7 @@ Final preview — about to execute:
 Type `apply` to proceed, or anything else to abort cleanly.
 ```
 
-<!-- craft:choice --> Ask it with `AskUserQuestion` (two options: apply / abort); where the tool is not available, only proceed if the user types `apply` exactly. Anything else → abort with no file changes.
+<!-- craft:choice content --> Ask it with `AskUserQuestion` — the content in the question text — (two options: apply / abort); where the tool is not available, only proceed if the user types `apply` exactly. Anything else → abort with no file changes.
 
 ### 4. Execute
 
@@ -301,7 +301,7 @@ Parse the source file. Identify sections that map to:
 
 ##### Notes-section dialog (Gap #5)
 
-If the source contains a "Notes" / "Working Notes" / free-form section that mixes still-relevant decisions with dated working-notes, ask the user to triage **each bullet** one at a time. <!-- craft:choice --> Ask the `[I]/[R]/[O]/[K]/[D]` menu below each time with `AskUserQuestion` (five options, split into two steps of at most four if need be); where the tool is not available, render it as text with its full legend:
+If the source contains a "Notes" / "Working Notes" / free-form section that mixes still-relevant decisions with dated working-notes, ask the user to triage **each bullet** one at a time. <!-- craft:choice content --> Ask the `[I]/[R]/[O]/[K]/[D]` menu below each time with `AskUserQuestion` — the content in the question text — (five options, split into two steps of at most four if need be); where the tool is not available, render it as text with its full legend:
 
 ```
 Notes entry <N>/<M>:
@@ -386,7 +386,7 @@ declared pack is missing.
 
 ### Proposal (Level 0 — propose, never silently mutate)
 
-Present the candidate and let the user decide. <!-- craft:choice --> Ask the `[C]/[O]/[N]` menu below with `AskUserQuestion` (three options); where the tool is not available, render it as text with its full legend:
+Present the candidate and let the user decide. <!-- craft:choice content --> Ask the `[C]/[O]/[N]` menu below with `AskUserQuestion` — the content in the question text — (three options); where the tool is not available, render it as text with its full legend:
 
 ```
 Detected stack-pack candidate: <name>

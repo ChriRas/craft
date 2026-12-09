@@ -143,7 +143,7 @@ must **always** hold an execution `Status` token — one of `implementing`, `tes
 ### 5. Write the blocked state
 
 Before writing, echo the assembled block back to the user — the four frontmatter fields and
-the `## Blocker` prose — and get a one-word go-ahead (<!-- craft:choice --> ask it with `AskUserQuestion`,
+the `## Blocker` prose — and get a one-word go-ahead (<!-- craft:choice content --> ask it with `AskUserQuestion` — the content in the question text —
 two options: write it / do not; where the tool is not available, as text). The agent proposes, never silently
 mutates (rules.md). On confirmation, edit the active slice plan:
 

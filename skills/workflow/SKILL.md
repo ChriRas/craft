@@ -523,7 +523,7 @@ together with the no-click fallback ("where the tool is not available, the full 
 the sentence cannot be a pointer: no session ever read this section, so the sites that only pointed here never clicked.
 That sentence is the one deliberate copy — an agent that needs it is by definition one that did not read this file — and
 `scripts/test-choice-prompts.sh` binds it (the marker, the tool name on the same line, the declared site count per file,
-the sequence sites as `<!-- craft:choice sequence -->`, and the cache-guard stops below as `<!-- craft:choice typed -->`). The full rule stays here: the limits,
+the sequence sites as `<!-- craft:choice sequence -->`, the content sites as `<!-- craft:choice content -->`, and the cache-guard stops below as `<!-- craft:choice typed -->`). The full rule stays here: the limits,
 splitting, follow-ups, the fallback and the cache-guard exception. A site sentence may add its own option list; it restates no
 rule.
 
@@ -548,6 +548,13 @@ printing a menu to type into:
   `AskUserQuestion` call of its own, the next one only after the answer; a No ends the chain before any further question.
   Only independent questions share a call. A site that is such a chain carries `<!-- craft:choice sequence -->` and the
   phrase ``in an `AskUserQuestion` call of its own`` on that line, bound by `scripts/test-choice-prompts.sh`.
+- **The content the human judges goes into the question text** (slice-098). An open `AskUserQuestion` dialog hides
+  what the session printed before it, so a question about a text — a recap paragraph, a commit split with its files and
+  messages, a decision, a review finding, a diff or a proposed change — carries that text in its own question text,
+  above short options; several items get one question each. Text printed above the dialog is never relied on, and a
+  typed answer is no substitute: the human wants both, the content and the click. A site where the human judges content
+  carries `<!-- craft:choice content -->` and the phrase `the content in the question text` on that line, bound by
+  `scripts/test-choice-prompts.sh`.
 - **A vague answer to a menu** (text under "Other" that picks no option — "kind of works, but…") is not interpreted: ask
   the question again.
 

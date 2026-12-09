@@ -112,7 +112,7 @@ it does. Resume now only to override."*
 - **[A] Abort** — do not mutate; recommend `/craft:abort`.
 
 Before any write (Resume path), echo the change and get a one-word go-ahead — propose, never
-silently mutate (rules.md). <!-- craft:choice --> Ask it with `AskUserQuestion` (two options: write it / do not); where the tool is not available, as text.
+silently mutate (rules.md). <!-- craft:choice content --> Ask it with `AskUserQuestion` — the content in the question text — (two options: write it / do not); where the tool is not available, as text.
 
 ### 4. Confirm
 

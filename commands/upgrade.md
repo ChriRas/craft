@@ -152,7 +152,7 @@ Version: <installedVersion> → <newVersion>
 
 ### 4. Human confirmation (required)
 
-Pause and ask explicitly. <!-- craft:choice --> Ask it with `AskUserQuestion` (two options: pull / do not); where the tool is not available, print the question below as text:
+Pause and ask explicitly. <!-- craft:choice content --> Ask it with `AskUserQuestion` — the content in the question text — (two options: pull / do not); where the tool is not available, print the question below as text:
 
 ```
 Pull these N commits into the marketplace clone? (yes / no)

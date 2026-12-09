@@ -37,7 +37,7 @@ Then the agent narrates, **without code**, in 3 short paragraphs:
 2. **Why** — What product / architectural decisions drove the implementation?
 3. **Walk-through** — How does the flow work from the trigger to the observable effect?
 
-After each paragraph, pause and let the user confirm or correct. <!-- craft:choice --> Ask it with `AskUserQuestion` (options: confirm / correct — the correction itself is typed); where the tool is not available, ask as text.
+After each paragraph, pause and let the user confirm or correct. <!-- craft:choice content --> Ask it with `AskUserQuestion` — the content in the question text — (options: confirm / correct — the correction itself is typed); where the tool is not available, ask as text.
 
 ### 2. Complexity check — offer a diagram
 

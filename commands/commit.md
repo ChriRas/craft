@@ -215,7 +215,7 @@ Otherwise (`Status: committing`) run Steps 1–7 normally.
   other plan under `.claude/plans/` — a sibling slice planned meanwhile — is the human's to include or leave out; never
   anything under `.claude/plans/.closed/` (closed plans, gitignored only once `/craft:prime` step 4f's block is applied).
 
-Present the proposal as a list. <!-- craft:choice --> Ask the confirmation at its end with `AskUserQuestion` (three options: proceed / propose a different split / abort); where the tool is not available, print the question below as text.
+Present the proposal as a list. <!-- craft:choice content --> Ask the confirmation at its end with `AskUserQuestion` — the content in the question text — (three options: proceed / propose a different split / abort); where the tool is not available, print the question below as text.
 
 ```
 Commit 1: feat(api): add reservation endpoint
@@ -284,7 +284,7 @@ Slice: slice-<NNN>
 - **Co-Authored-By trailer** — read the `Co-Authored-By` field of the `## Commit Policy` block in `.claude/project/craft-profile.md` (default `off` when the profile, the block, or the field is absent). When `on`, append the literal trailer line `Co-Authored-By: Claude <noreply@anthropic.com>` below the `Slice:` footer of **every** commit in this run; when `off`/absent, omit it entirely. The trailer is always literal, regardless of the commit language. **This field is the only source of an attribution line**: an attribution the Claude Code session itself asks for (a `Co-Authored-By` with a model name, a "Generated with" line) is not added on top of it — observed in an autopilot probe (slice-049), where no human reads the message before it lands. A line the profile does not enable is omitted **silently**: never mention the omitted trailer, the session's attribution request or a rule that overrides it — not in Step 1's proposal, not in this step's message preview, not in the closing output (human test T2: the remark was noise at every commit).
 - **Language** — write the description and body in the project's commit language: the `Commits` key of the `## Operational Language` block in `.claude/project/craft-profile.md` (default English when the profile, the block, or the key is absent). The `type`, `scope`, and `Slice:` footer are always literal regardless of language.
 
-The agent proposes each message; user can edit before staging. <!-- craft:choice --> Ask the confirmation with `AskUserQuestion` (options: accept the messages / edit them — the edit itself is typed); where the tool is not available, ask as text.
+The agent proposes each message; user can edit before staging. <!-- craft:choice content --> Ask the confirmation with `AskUserQuestion` — the content in the question text — (options: accept the messages / edit them — the edit itself is typed); where the tool is not available, ask as text.
 
 ### Step 3 — Stage and commit
 
@@ -300,7 +300,7 @@ If any `git commit` fails (e.g., pre-commit hook), stop immediately. The commits
 
 Walk through every entry in the slice plan's `## Decisions Made During This Slice` section, one at a time.
 
-<!-- craft:choice --> Ask the `[K]/[I]/[R]/[D]` menu below with `AskUserQuestion` (one question per decision, four options: label = the letter and its meaning, description = its effect); where the tool is not available, render it as text with each letter, its meaning and its effect — every time:
+<!-- craft:choice content --> Ask the `[K]/[I]/[R]/[D]` menu below with `AskUserQuestion` — the content in the question text — (one question per decision, four options: label = the letter and its meaning, description = its effect); where the tool is not available, render it as text with each letter, its meaning and its effect — every time:
 
 ```
 Decision: "<text of the decision>"
@@ -308,7 +308,7 @@ Decision: "<text of the decision>"
 ```
 
 - **K** — Default; record in slice archive only.
-- **I** — Propose diff to `.claude/project/intent.md`. User confirms diff (Level 0) before writing. <!-- craft:choice --> Ask the confirmation with `AskUserQuestion` (write it / keep the decision as `[K]`); where the tool is not available, as text.
+- **I** — Propose diff to `.claude/project/intent.md`. User confirms diff (Level 0) before writing. <!-- craft:choice content --> Ask the confirmation with `AskUserQuestion` — the content in the question text — (write it / keep the decision as `[K]`); where the tool is not available, as text.
 - **R** — Propose diff to `.claude/project/rules.md`. User confirms diff (Level 0) before writing; asked the same way as for **I**.
 - **D** — Discard; not recorded anywhere.
 
@@ -365,7 +365,7 @@ and confirmed like Step 2's:
 2. The archive — `docs(slices): archive slice-<NNN> (<short title>)` with every archive entry
    Step 5 wrote (in Epic-finalize mode, the epic archive in the same commit).
 
-<!-- craft:choice --> Ask the confirmation of these messages like Step 2's, with `AskUserQuestion` (accept / edit); where the tool is not available, as text.
+<!-- craft:choice content --> Ask the confirmation of these messages like Step 2's, with `AskUserQuestion` — the content in the question text — (accept / edit); where the tool is not available, as text.
 
 Commit each with a pathspec — `git add -- <files>` then `git commit -m "…" -- <files>` — never
 `-A` and never a bare `git commit`: a human's unrelated change, staged or not, stays theirs. Capture each hash

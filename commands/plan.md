@@ -127,7 +127,7 @@ Ask the user, or propose draft sub-tasks based on the trigger / effect / test an
 
 Each sub-task is a single bullet under `## Sub-Tasks`. Use `- [ ]` for unchecked.
 
-<!-- craft:choice --> Confirm a proposed list with `AskUserQuestion` (accept as it stands / change it — the change is asked as text); where the tool is not available, ask as text.
+<!-- craft:choice content --> Confirm a proposed list with `AskUserQuestion` — the content in the question text — (accept as it stands / change it — the change is asked as text); where the tool is not available, ask as text.
 
 ### 5. Optional: rough UI / interaction sketch
 
