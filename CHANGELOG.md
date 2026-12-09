@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 ## [Unreleased]
 
 ### Added
-- **`scripts/prime-report.sh`, `/craft:prime`'s deterministic checks in one call** (slice-094, epic-007) — runs the toolchain, plugin-version, runtime-drift, stack-pack, agent-model, language, profile, autopilot-budget, slice-flow, read-only-context, gitignore, delete-safe and statusline checks and prints their status lines in prime's Output Format, `SLOT=` lines for what only the agent writes and one `ACTION=` line (with `DATA=` lines) per question or abort; it writes nothing. New harness `scripts/test-prime-report.sh` covers every status-line variant. `/craft:prime` does not call it yet — the first step of epic-007, a leaner prime.
+- **`scripts/prime-report.sh`, `/craft:prime`'s deterministic checks in one call** (slice-094, epic-007) — runs the toolchain, plugin-version, runtime-drift, stack-pack, agent-model, language, profile, autopilot-budget, slice-flow, read-only-context, gitignore, delete-safe and statusline checks and prints their status lines in prime's Output Format, `SLOT=` lines for what only the agent writes and one `ACTION=` line (with `DATA=` lines) per question or abort; it writes nothing. Since slice-095 it also prints the active-slice section — phase labels bound to `/craft:status`'s table, the handoff / blocked / orphan / stale markers, one line per open epic and the recommended next action (with no active slice, an open epic's next entry). New harness `scripts/test-prime-report.sh` covers every status-line variant. `/craft:prime` does not call it yet — the first steps of epic-007, a leaner prime.
 
 ## [2.2.0] - 2026-11-12
 

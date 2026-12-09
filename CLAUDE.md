@@ -386,10 +386,12 @@ bash scripts/test-stack-packs.sh
 # Prime report — scripts/prime-report.sh (slice-094, epic-007) runs /craft:prime's deterministic checks in one call
 # (toolchain, plugin version, runtime drift, stack-pack, agent models, language, profile + autopilot budget + slice flow,
 # read-only context, local-state gitignore, delete-safe, statusline tap) and prints their status lines in prime's Output
-# Format, SLOT= lines where the agent puts what only it can write (project, drift check, baseline, slices) and one
+# Format, SLOT= lines where the agent puts what only it can write (project, drift check, baseline), the active-slice
+# section with the recommended next action (slice-095: phase labels bound to commands/status.md, both directions) and one
 # ACTION= line (with DATA= lines) per question or abort. It writes nothing and carries no copy of another helper's values
 # (the model values come from model-defaults.md at run time). Covers every status-line variant through stub helpers —
-# ✓ / · / ⚠ / incomplete, every ACTION= line when due and never when not, the one abort listing every missing tool —
+# ✓ / · / ⚠ / incomplete, every ACTION= line when due and never when not, the one abort listing every missing tool,
+# every recommendation branch (handoff, stale, blocked co-firing, one / several / none, an open epic's next entry) —
 # the whole green block byte-equal, read-only by checksum, mutated copies that go red, and a real run against this repo.
 # prime.md does not call it yet: epic-007's prime-md-lean switches prime to it. Keep green.
 bash scripts/test-prime-report.sh
