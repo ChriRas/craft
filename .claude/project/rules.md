@@ -23,6 +23,9 @@
   `/bin/bash` 3.2 runs that fail on shell error text. `bash -n` is no evidence — it accepts
   bash-4 constructs, and a 3.2 run skips a failing command and carries on green.
   `scripts/statusline-tap.sh` is POSIX `sh` (the user's statusline runs it, like a hook).
+  `scripts/prime-report.sh` may use bash ≥ 5, but it must still parse under `/bin/bash` 3.2 and run there up to its
+  missing-tools abort — that abort is how prime reports an old bash; `scripts/test-prime-report.sh` runs both under a
+  real `/bin/bash` 3.2 (slice-094).
 - **Test Framework:** none conventional — plugin integrity is checked with
   `claude plugin validate .`. Thirty standalone Bash harnesses cover what is
   mechanically checkable; keep all green:
