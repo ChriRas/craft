@@ -62,6 +62,11 @@ Expected saving per session start: ≈ 12k tokens from prime.md, plus part of th
 - The Rules ↔ State drift check (step 3) is the agent's judgment against free-form rules — it stays
   in the prompt, compact, and is not scripted.
 
+- context-mode's hooks cut any single tool output above about 4 KB (measured 2026-12-09: a 4,234-byte Bash
+  output and the 4,960-byte baseline Read were cut, 3,900 bytes were not). Whatever prime must see in full —
+  the report block, the knowledge index with Tabus / Code Conventions — stays below it, or names line ranges
+  to read in pieces (slice-097).
+
 ## Acceptance (epic level)
 
 - `wc -c commands/prime.md` ≤ ~4 KB.
