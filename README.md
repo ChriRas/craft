@@ -160,7 +160,9 @@ another session refreshes it, this one's guard cannot judge and passes your prom
 
 In a Craft-onboarded project, the SessionStart hook fires `/craft:prime` automatically. Its checks run in one script
 (`scripts/prime-report.sh`), so the command itself stays small; the rules behind each line and every offer live in
-`references/prime.md`, which prime reads one section at a time, only when a line asks for it. You'll see a status block:
+`references/prime.md`, which prime reads one section at a time, only when a line asks for it. The project knowledge is loaded as an index
+(`scripts/knowledge-index.sh`): the headings of `intent.md`, `rules.md` and `roadmap.md` with line numbers, the tabus and
+code conventions in full — every other section is read when a phase needs it. You'll see a status block:
 
 ```
 ✓ Project: <name> (<stack summary>)

@@ -160,7 +160,7 @@ bash scripts/test-epic-entry-link.sh
 # Example regions — scripts/example-regions.sh is the ONE answer to "is this line an example
 # rather than content?", shared by every parser of the plan files (epic-entry-link.sh, review-findings-state.sh,
 # verify-run.sh, usage-state.sh, autopilot-log.sh, autopilot-briefing.sh, epic-close-state.sh, flow-state.sh,
-# epic-digest.sh, plan-gate-state.sh, prime-report.sh) and by test-workflow-status-graph.sh, test-model-enum.sh and
+# epic-digest.sh, plan-gate-state.sh, prime-report.sh, knowledge-index.sh) and by test-workflow-status-graph.sh, test-model-enum.sh and
 # test-choice-prompts.sh. Four scripts used to decide it separately
 # with naive parity toggles and demonstrably disagreed. It PARSES the constructs instead of
 # counting them: fenced blocks (nested, indented, blockquoted, unclosed), multi-line HTML comment
@@ -399,7 +399,12 @@ bash scripts/test-stack-packs.sh
 # the whole green block byte-equal, read-only by checksum, mutated copies that go red, and a real run against this repo.
 # Since slice-096 commands/prime.md (at most 4,500 bytes, pinned) runs it and relays the block; prime's rules and offers
 # live in references/prime.md, one `<!-- craft:anchor <a> -->` section per ACTION anchor the script prints (both
-# directions), and every SLOT= name is handled in prime.md — mutated copies of both files go red. Keep green.
+# directions), and every SLOT= name is handled in prime.md — mutated copies of both files go red. Since slice-097 it also
+# covers scripts/knowledge-index.sh, which /craft:prime and /craft:plan run instead of reading intent.md, rules.md and
+# roadmap.md whole: the `##` headings with line numbers (example regions are no headings, ### is not indexed), rules.md's
+# Tabus and Code Conventions in full while the output stays under 3,900 bytes (else their line range and a ⚠), a missing
+# file or section, CRLF, /bin/bash 3.2, read-only, a real run against this repo, the pins on prime.md / plan.md and
+# mutated copies that go red. Keep green.
 bash scripts/test-prime-report.sh
 
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
