@@ -103,7 +103,9 @@
   Plus `bash scripts/test-choice-prompts.sh` (slice-076, D40 amended) — the click rule's sites: every human-choice site in
   `commands/*.md` and `skills/debug/SKILL.md` names `AskUserQuestion` on a `<!-- craft:choice -->` line, the cache-guard stops
   carry `<!-- craft:choice typed -->` in the block of their arm marker, the dependent-question sites carry
-  `<!-- craft:choice sequence -->` with a fixed phrase (slice-077; their count is declared too), the site count per file is declared, and the legend
+  `<!-- craft:choice sequence -->` with a fixed phrase (slice-077; their count is declared too), the content-judging sites
+  carry `<!-- craft:choice content -->` with the phrase `the content in the question text` (slice-098; their count is declared
+  too), the site count per file is declared, and the legend
   scan holds an unmarked `[A]/[B]` menu out.
   Plus `bash scripts/test-worktree-kinds.sh` (slice-078, B33) — which linked worktrees are CRAFT's (`worktree-kinds.sh`:
   a `slice-<NNN>` / `epic-<NNN>` token on the branch); `/craft:commit` steps 0–2 and `/craft:execute` P5–P7 read it; A6 (slice-079) and In-place-finalize (slice-080, with the start branch Mode Detection holds) read the detected mode.
