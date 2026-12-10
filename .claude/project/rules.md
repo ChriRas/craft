@@ -121,7 +121,9 @@
   slice-097 also `scripts/knowledge-index.sh`, the index prime and plan load instead of the knowledge files.
   Plus `bash scripts/test-reference-sections.sh` (slice-099, epic-008) — `scripts/reference-section.sh`, the one reader
   of an anchored section of `references/<command>.md`, and the format of every reference file: anchors unique and
-  directly above a heading, each section at most 3,900 bytes, no exemption.
+  directly above a heading, each section at most 3,900 bytes, no exemption. Since slice-100 a lean router lists its
+  sections under `## Sections`; the map must name every anchor of its reference and no other, and the router stays
+  within the size `ROUTER_MAX` declares.
 - **Lint / Format:** none enforced.
 - **Static Analysis:** n/a.
 - **Package Manager:** n/a — distributed as a Claude Code plugin.
