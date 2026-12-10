@@ -13,7 +13,10 @@
 #   - the pins: commands/prime.md reads its sections through the reader (no awk extraction line of its own), and
 #     scripts/test-prime-report.sh measures them through it with no size exemption;
 #   - mutated copies that must go red, and the unchanged tree as a positive control.
-# Which anchors a command must have is NOT checked here — that is each command's own harness (prime: test-prime-report).
+#   - the section map of a lean router (slice-100): a command with a `## Sections` heading names every anchor of its
+#     references/<command>.md there as a list item "- `<anchor>` — …", and every such item is an anchor (both
+#     directions); and each router stays at or below the size declared in ROUTER_MAX;
+# Which anchors a command without a map must have is that command's own harness (prime: test-prime-report).
 # It writes nothing outside its own mktemp directory (removed on exit).
 
 set -u
@@ -160,6 +163,44 @@ else
   bad "the reference files break the format"; printf '%s\n' "$errs" | sed 's/^/        | /'
 fi
 
+# ---------------------------------------------------------------------------------------- the routers' maps
+# The size each lean router may have, "<command> <bytes>" — set per slice in its plan (design record lean-commands.md).
+ROUTER_MAX='
+review 8000
+'
+# map_errs <repo-like root>: one ERR line per broken map or router size.
+map_errs() {
+  local root="$1" ref c cmd map anchors a max n
+  for ref in "$root"/references/*.md; do
+    c="${ref##*/}"; c="${c%.md}"; cmd="$root/commands/$c.md"
+    [[ -f "$cmd" ]] && grep -q '^## Sections$' "$cmd" || continue
+    map="$(bash "$RG" blank markdown "$cmd" 2>/dev/null | sed 's/\r$//' \
+      | awk '/^## Sections$/ {f=1; next} f && /^## / {exit} f' | sed -nE 's/^- `([a-z0-9-]+)` — .*/\1/p' | sort)"
+    anchors="$(bash "$RG" blank markdown "$ref" 2>/dev/null | sed 's/\r$//' | sed -nE 's/^<!-- craft:anchor ([a-z0-9-]+) -->$/\1/p' | sort)"
+    for a in $anchors; do grep -qx "$a" <<<"$map" || echo "ERR commands/$c.md: anchor $a is missing from its ## Sections map"; done
+    for a in $map; do grep -qx "$a" <<<"$anchors" || echo "ERR commands/$c.md: map item $a is no anchor of references/$c.md"; done
+    [[ "$(printf '%s\n' "$map" | sort | uniq -d)" == "" ]] || echo "ERR commands/$c.md: a map item twice"
+    max="$(awk -v c="$c" '$1 == c {print $2}' <<<"$ROUTER_MAX")"
+    [[ -n "$max" ]] || { echo "ERR commands/$c.md: a router with no ROUTER_MAX entry"; continue; }
+    n="$(wc -c < "$cmd" | tr -d ' ')"
+    [[ "$n" -le "$max" ]] || echo "ERR commands/$c.md is $n bytes, over its $max"
+  done
+  # A router ROUTER_MAX names must carry the map, or the loop above would skip it and check nothing (review R1-5).
+  for c in $(awk 'NF {print $1}' <<<"$ROUTER_MAX"); do
+    [[ -f "$root/references/$c.md" ]] || { echo "ERR references/$c.md: ROUTER_MAX names $c, it has no reference"; continue; }
+    grep -q '^## Sections$' "$root/commands/$c.md" 2>/dev/null || echo "ERR commands/$c.md: ROUTER_MAX names it, it has no ## Sections map"
+  done
+}
+echo "== the routers' section maps"
+errs="$(map_errs "$REPO")"
+if [[ -z "$errs" ]]; then
+  for c in $(awk 'NF {print $1}' <<<"$ROUTER_MAX"); do
+    ok "commands/$c.md: its ## Sections map names every anchor of references/$c.md and no other; $(wc -c < "$REPO/commands/$c.md" | tr -d ' ') bytes ≤ $(awk -v c="$c" '$1 == c {print $2}' <<<"$ROUTER_MAX")"
+  done
+else
+  bad "the routers' maps"; printf '%s\n' "$errs" | sed 's/^/        | /'
+fi
+
 # --------------------------------------------------------------------------------------------------- pins
 echo "== pins"
 pin_errs() {   # <prime.md> <test-prime-report.sh>
@@ -200,6 +241,17 @@ ref_red "a section over $MAX bytes"
 fresh; printf '\n<!-- craft:anchor Bad_Name -->\n## Bad\n' >> "$M/references/prime.md"; ref_red "a malformed anchor line"
 fresh; printf '\n```bash\nnever closed\n' >> "$M/references/prime.md"; ref_red "an unclosed fence"
 fresh; printf '# Notes\nno anchor at all\n' > "$M/references/empty.md"; ref_red "a reference file without an anchor"
+
+map_red() {   # <label> — the mutated copy is in $M
+  [[ -n "$(map_errs "$M")" ]] && ok "RED as it must: $1" || bad "stayed green: $1"
+  rm -rf "$M"
+}
+mfresh() { mkdir -p "$M/commands"; cp -R "$REPO/references" "$M/references"; cp "$REPO/commands/review.md" "$M/commands/"; }
+mfresh; sed '/^- `step-3-present` — /d' "$REPO/commands/review.md" > "$M/commands/review.md"; map_red "an anchor missing from the review map"
+mfresh; sed 's/^- `step-3-present` — /- `step-3-gone` — /' "$REPO/commands/review.md" > "$M/commands/review.md"; map_red "a map item that is no anchor"
+mfresh; head -c 9000 /dev/zero | tr '\0' 'x' >> "$M/commands/review.md"; map_red "the review router over its size"
+mfresh; sed 's/^## Sections$/## Sections (in order)/' "$REPO/commands/review.md" > "$M/commands/review.md"; map_red "the review router's ## Sections heading renamed"
+mfresh; printf '<!-- craft:anchor extra-step -->\n### Extra\ntext\n' >> "$M/references/review.md"; map_red "a new anchor the map does not name"
 
 cp "$REPO/commands/prime.md" "$ROOT/prime.md"
 printf "   awk -v a='<anchor>' '\$0 ~ \"craft:anchor \" a \" \" {f=1; next}' references/prime.md\n" >> "$ROOT/prime.md"
