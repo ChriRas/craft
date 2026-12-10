@@ -353,7 +353,9 @@ after="$(cd "$P" && git status --porcelain --untracked-files=all; git for-each-r
 [[ "$before" == "$after" ]] && ok "writes nothing" || bad "the helper changed the fixture"
 
 echo "pinned sites"
-COMMIT_MD="$REPO/commands/commit.md"
+COMMIT_MD="$ROOT/commit-text.md"
+# /craft:commit's text is its router followed by its reference (slice-101, epic-008): the pins read both.
+cat "$REPO/commands/commit.md" "$REPO/references/commit.md" > "$COMMIT_MD"
 EXECUTE_MD="$REPO/commands/execute.md"
 grep -qF 'scripts/epic-close-state.sh' "$COMMIT_MD" && ok "commit.md calls epic-close-state.sh" || bad "commit.md does not call epic-close-state.sh"
 for s in closable not-signed-off not-merged pr-path entries-open branch-unmerged malformed; do
@@ -386,7 +388,7 @@ grep -qF 'Recommended next: /craft:commit' <<<"$s5" && ok "execute.md s5 hands o
 if grep -qF 'closing an epic is not part of an autopilot run' "$EXECUTE_MD"; then bad "execute.md still says closing is not part of the run"
 else ok "execute.md no longer says closing is not part of the run"; fi
 # the mode was renamed (slice-062, D38): no shipped file may still name the old one
-old="$(grep -rlF 'Autopilot-epic-close' "$REPO/commands" "$REPO/skills" "$REPO/agents" "$REPO/templates" "$REPO/docs" "$REPO/README.md" "$REPO/CLAUDE.md" "$REPO/scripts/epic-close-state.sh" 2>/dev/null)"
+old="$(grep -rlF 'Autopilot-epic-close' "$REPO/commands" "$REPO/references" "$REPO/skills" "$REPO/agents" "$REPO/templates" "$REPO/docs" "$REPO/README.md" "$REPO/CLAUDE.md" "$REPO/scripts/epic-close-state.sh" 2>/dev/null)"
 [[ -z "$old" ]] && ok "no shipped file names the old Autopilot-epic-close mode" || bad "the old mode name remains in: $(tr '\n' ' ' <<<"$old")"
 
 echo "the epic archive template"

@@ -80,7 +80,8 @@ commands/abort.md 5 0 0
 commands/block.md 6 0 0
 commands/build.md 3 0 0
 commands/checkout.md 1 0 0
-commands/commit.md 12 0 3
+commands/commit.md 1 0 1
+references/commit.md 11 0 3
 commands/continue.md 3 0 0
 commands/epic.md 1 0 0
 commands/execute.md 2 3 5
@@ -110,7 +111,7 @@ SEQ_PHRASE='in an `AskUserQuestion` call of its own'
 # the `content` sites among them (slice-098), "<file> <n>" (a file not listed declares 0); read off the run's INFO lines
 CONTENTS='
 commands/block.md 1
-commands/commit.md 5
+references/commit.md 5
 commands/continue.md 1
 commands/execute.md 1
 commands/intent-update.md 1
@@ -336,8 +337,8 @@ else
 
   make_copy "$M"
   saved_cont="$CONTENTS"
-  CONTENTS="$(printf '%s\n' "$CONTENTS" | awk '$1 == "commands/commit.md" { $2 = $2 + 1 } { print }')"
-  expect_red "a declared content count changed (commands/commit.md)" "$M" "(rule c: contents)"
+  CONTENTS="$(printf '%s\n' "$CONTENTS" | awk '$1 == "references/commit.md" { $2 = $2 + 1 } { print }')"
+  expect_red "a declared content count changed (references/commit.md)" "$M" "(rule c: contents)"
   CONTENTS="$saved_cont"
 
   make_copy "$M"

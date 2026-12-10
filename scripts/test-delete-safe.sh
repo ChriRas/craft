@@ -487,7 +487,7 @@ after="$(scan)"; [[ -n "${SHOW_SCAN:-}" ]] && printf "%s\n" "$before"
   && [[ "$before" == *"SLICE=slice-001 "*"ACTION="* ]] && [[ "$before" == *"ERROR=plan_not_found:slice-002"* ]]; } \
   && ok "execute-resume-state, epic-entry-link (candidates, resolve), handoff-marker-state and tree-dirt-state read the same with closed copies planted" \
   || bad "a scanner changed its answer: $(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") | tr '\n' '|')"
-recursive="$(cd "$REPO" && grep -rn -E 'plans/\*\*|find [^|`]*\.claude/plans|ls -R[^|`]*plans' commands agents skills || true)"
+recursive="$(cd "$REPO" && grep -rn -E 'plans/\*\*|find [^|`]*\.claude/plans|ls -R[^|`]*plans' commands references agents skills || true)"
 [[ -z "$recursive" ]] && ok "no command, agent or skill enumerates .claude/plans/ recursively (prime, status, continue use .claude/plans/*.md)" \
   || bad "a recursive plan scan: $recursive"
 
@@ -562,7 +562,7 @@ out="$(HOME="$F/home" CRAFT_TEST_MANAGED_DIR="$F/managed" PATH="$NOPY" /bin/bash
 echo "== 6. binding: the command prose closes files only through the helpers"
 
 CMDS="$REPO/commands"
-lock_removals="$(grep -rn -E '(rm|[Dd]elete|[Rr]emove)[^|]{0,12}`?\.claude/plans/\.execute\.lock|execute\.lock` must not exist' "$CMDS" \
+lock_removals="$(grep -rn -E '(rm|[Dd]elete|[Rr]emove)[^|]{0,12}`?\.claude/plans/\.execute\.lock|execute\.lock` must not exist' "$CMDS" "$REPO/references" \
   | grep -v -E 'never removed|Never delete|is never removed' || true)"
 [[ -z "$lock_removals" ]] && ok "no command removes the execute lock or requires it to be absent" \
   || bad "a command still removes the lock or reads its absence: $lock_removals"
@@ -600,8 +600,8 @@ step9_verbs="$(grep -n -i -E '(delet|remov|unlink|\brm\b)([^.]|\.[A-Za-z_/]){0,6
   || bad "execute.md step 9 keeps the checkpoint record as state — old clause, a removal verb near checkpoints.md ($step9_verbs) or no 'append-only state'"
 
 # The pinned set of close sites: a new one is added here deliberately.
-EXPECTED_SITES="commands/abort.md commands/commit.md"
-sites="$(cd "$REPO" && grep -rl 'craft:close-file' commands agents skills 2>/dev/null | sort | tr '\n' ' ' | sed 's/ $//')"
+EXPECTED_SITES="commands/abort.md references/commit.md"   # commit.md's Step 7 lives in its reference since slice-101
+sites="$(cd "$REPO" && grep -rl 'craft:close-file' commands references agents skills 2>/dev/null | sort | tr '\n' ' ' | sed 's/ $//')"
 [[ "$sites" == "$EXPECTED_SITES" ]] && ok "the close sites are exactly: $EXPECTED_SITES" \
   || bad "close-site set drifted: '$sites' (expected '$EXPECTED_SITES')"
 for f in $EXPECTED_SITES; do
@@ -611,7 +611,7 @@ for f in $EXPECTED_SITES; do
     && ok "$f: one close-file marker, with the close-file.sh call right below it" \
     || bad "$f: markers=$n_marker, calls near the marker=$near"
 done
-plan_rms="$(cd "$REPO" && grep -n -E '(^|[^A-Za-z_-])rm([^A-Za-z_-]|$)' commands/*.md agents/*.md skills/*/SKILL.md \
+plan_rms="$(cd "$REPO" && grep -n -E '(^|[^A-Za-z_-])rm([^A-Za-z_-]|$)' commands/*.md references/*.md agents/*.md skills/*/SKILL.md \
   | grep -v -E 'git rm|DELETE_CMD|an `rm` of your own|`rm`, `mv`, package installs' || true)"
 [[ -z "$plan_rms" ]] && ok "no command, agent or skill tells the agent to rm a file itself" \
   || bad "an agent-issued rm is left in the prose: $plan_rms"

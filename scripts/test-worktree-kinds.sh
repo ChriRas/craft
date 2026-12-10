@@ -34,6 +34,9 @@ bad() { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); }
 
 FIX="$(cd "$(mktemp -d)" && pwd -P)"   # physical path: git prints worktree paths resolved (/var → /private/var on macOS)
 trap 'rm -rf "$FIX"' EXIT
+# /craft:commit's text is its router followed by its reference (slice-101, epic-008): the pins read both.
+cat "$COMMIT_MD" "$REPO_ROOT/references/commit.md" > "$FIX/commit-text.md" || { echo "FATAL: references/commit.md not readable" >&2; exit 2; }
+COMMIT_MD="$FIX/commit-text.md"
 
 g() { git -c user.name=t -c user.email=t@t "$@"; }
 
@@ -159,7 +162,7 @@ section() { # <file> <start-regex> <end-regex> — the lines from the first star
 old_predicate() { sed -E 's/^> ?//' "$1" | tr '\n' ' ' | tr -s ' ' | grep -qiE 'only the (main|primary) worktree'; }
 check_pins() {
   local f="$1" a6 step0 step1 step2 inplace intro modedet
-  modedet="$(section "$f" '^## Mode Detection' '^## Procedure')"
+  modedet="$(section "$f" '^## Mode Detection' '^## Post-Assertions')"   # the router's next section (slice-101)
   intro="$(section "$f" '^## Pre-Assertions' '^### A0 ')"
   a6="$(section "$f" '^### A6 ' '^(### |---)')"
   step0="$(section "$f" '^0\. \*\*A finished epic\.\*\*' '^1\. ')"
@@ -240,7 +243,7 @@ mutate old-predicate-restored old-predicate '1 s/^/shows only the main worktree\
 mutate inplace-reads-count    inplace       '/^> \*\*In-place-finalize/,/^> - `direct`/ s/Mode Detection found \*\*Standard mode\*\*/`worktree-kinds.sh` reported `CRAFT_COUNT=0`/'
 mutate inplace-count-added    inplace       '/^> \*\*In-place-finalize/,/^> - `direct`/ s/whatever other worktrees exist/whatever other worktrees exist and `CRAFT_COUNT=0`/'
 mutate inplace-current-branch inplace       '/^> \*\*In-place-finalize/,/^> - `direct`/ s/`<start-branch>`/the current branch/g'
-mutate start-branch-removed   start-branch  '/^## Mode Detection/,/^## Procedure/ s/as `<start-branch>`/somewhere/'
+mutate start-branch-removed   start-branch  '/^## Mode Detection/,/^## Post-Assertions/ s/as `<start-branch>`/somewhere/'
 mutate old-predicate-wrapped  old-predicate '1 s/^/> i.e. only the primary\
 > worktree exists\
 /'

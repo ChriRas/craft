@@ -654,13 +654,15 @@ out="$(run --mode sequential --landing pull-request slice-001 "$S2")"
 expect "post-s0 under protected main, tracked plan deletion staged → no run-wide conflict" "$out" "" RESULT_REASON -
 expect "  … DIRTY no"                             "$out" "" DIRTY no
 
-grep -qF '### Step 5b — Commit the record' "$REPO_ROOT/commands/commit.md" \
-  && awk '/^### Step 5b/{f=1} /^### Step 6/{f=0} f' "$REPO_ROOT/commands/commit.md" | grep -qF 'docs(slices): archive slice-<NNN>' \
+# /craft:commit's text is its router followed by its reference (slice-101, epic-008): the pins read both.
+cat "$REPO_ROOT/commands/commit.md" "$REPO_ROOT/references/commit.md" > "$TMP/commit-text.md"
+grep -qF '### Step 5b — Commit the record' "$TMP/commit-text.md" \
+  && awk '/^### Step 5b/{f=1} /^### Step 6/{f=0} f' "$TMP/commit-text.md" | grep -qF 'docs(slices): archive slice-<NNN>' \
   && ok "commands/commit.md commits the archive in Step 5b, before Step 6 lands" \
   || bad "commands/commit.md has no Step 5b committing the archive before Step 6"
-step5b="$(awk '/^### Step 5b/{f=1} /^### Step 6/{f=0} f' "$REPO_ROOT/commands/commit.md")"
+step5b="$(awk '/^### Step 5b/{f=1} /^### Step 6/{f=0} f' "$TMP/commit-text.md")"
 grep -qF 'git commit -m "…" -- <files>' <<<"$step5b" && ok "  … with a pathspec, so nothing the human staged goes along" || bad "  … Step 5b commits without a pathspec"
-step7="$(awk '/^### Step 7 /{f=1} /^### Step 7b/{f=0} f' "$REPO_ROOT/commands/commit.md")"
+step7="$(awk '/^### Step 7 /{f=1} /^### Step 7b/{f=0} f' "$TMP/commit-text.md")"
 { grep -qF 'git rm -f' <<<"$step7" && grep -qF '"chore(plans): close slice-<NNN>" -- <plan paths>' <<<"$step7"; } \
   && ok "commands/commit.md Step 7 removes a tracked plan with git rm -f and commits it with a pathspec" || bad "commands/commit.md Step 7: tracked plan removal lacks -f or the pathspec commit"
 
@@ -672,6 +674,7 @@ step1c_pin="$(awk '/^### 1c\./{f=1} /^### 2\./{f=0} f' "$EXECUTE")"
 # the commands judge "clean" through the helper, never by a porcelain call of their own
 for cmd in execute commit release; do
   f="$REPO_ROOT/commands/$cmd.md"
+  [[ "$cmd" == commit ]] && f="$TMP/commit-text.md"   # router + reference (slice-101)
   grep -qF 'scripts/tree-dirt-state.sh' "$f" && ok "commands/$cmd.md judges the tree through tree-dirt-state.sh" || bad "commands/$cmd.md never calls tree-dirt-state.sh"
   if grep -qF 'git status --porcelain' "$f"; then bad "commands/$cmd.md still prescribes git status --porcelain"; else ok "  … and no porcelain call of its own"; fi
 done

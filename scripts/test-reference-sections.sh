@@ -167,6 +167,7 @@ fi
 # The size each lean router may have, "<command> <bytes>" — set per slice in its plan (design record lean-commands.md).
 ROUTER_MAX='
 review 8000
+commit 15000
 '
 # map_errs <repo-like root>: one ERR line per broken map or router size.
 map_errs() {
@@ -231,7 +232,8 @@ ref_red() {   # <label> — the mutated copy is in $M/references
   [[ -n "$(check_refs "$M/references")" ]] && ok "RED as it must: $1" || bad "stayed green: $1"
   rm -rf "$M"
 }
-fresh() { mkdir -p "$M"; cp -R "$REPO/references" "$M/references"; }
+# Only the file each mutation changes: every anchor of every reference costs two example-regions runs (slice-101).
+fresh() { mkdir -p "$M/references"; cp "$REPO/references/prime.md" "$M/references/"; }
 first="$(grep -m1 -oE '^<!-- craft:anchor [a-z0-9-]+ -->$' "$REPO/references/prime.md")"
 
 fresh; printf '\n%s\n## Again\ntext\n' "$first" >> "$M/references/prime.md"; ref_red "a doubled anchor"
@@ -246,7 +248,11 @@ map_red() {   # <label> — the mutated copy is in $M
   [[ -n "$(map_errs "$M")" ]] && ok "RED as it must: $1" || bad "stayed green: $1"
   rm -rf "$M"
 }
-mfresh() { mkdir -p "$M/commands"; cp -R "$REPO/references" "$M/references"; cp "$REPO/commands/review.md" "$M/commands/"; }
+mfresh() {   # every router ROUTER_MAX names, with its reference: a copy missing one would go red for that alone
+  mkdir -p "$M/commands" "$M/references"
+  for c in $(awk 'NF {print $1}' <<<"$ROUTER_MAX"); do cp "$REPO/commands/$c.md" "$M/commands/"; cp "$REPO/references/$c.md" "$M/references/"; done
+}
+mfresh; [[ -z "$(map_errs "$M")" ]] && ok "control: an unmutated copy of the routers is green" || bad "control: an unmutated copy went red — every map mutation below is meaningless"; rm -rf "$M"
 mfresh; sed '/^- `step-3-present` — /d' "$REPO/commands/review.md" > "$M/commands/review.md"; map_red "an anchor missing from the review map"
 mfresh; sed 's/^- `step-3-present` — /- `step-3-gone` — /' "$REPO/commands/review.md" > "$M/commands/review.md"; map_red "a map item that is no anchor"
 mfresh; head -c 9000 /dev/zero | tr '\0' 'x' >> "$M/commands/review.md"; map_red "the review router over its size"

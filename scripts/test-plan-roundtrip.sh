@@ -45,6 +45,8 @@ bad() { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); }
 TMP="$(mktemp -d)"
 TMP="$(cd -P "$TMP" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
+# /craft:commit's text is its router followed by its reference (slice-101, epic-008): the pins read both.
+cat "$COMMIT" "$REPO_ROOT/references/commit.md" > "$TMP/commit-text.md" && COMMIT="$TMP/commit-text.md"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset CLAUDE_PROJECT_DIR
