@@ -18,7 +18,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 HELPER="$SCRIPT_DIR/review-findings-state.sh"
-REVIEW="$REPO_ROOT/commands/review.md"
+REVIEW="$REPO_ROOT/references/review.md"   # /craft:review's steps (slice-100: the lean router reads them from here)
 for f in "$HELPER" "$REVIEW"; do
   [[ -f "$f" ]] || { echo "FATAL: not found: $f" >&2; exit 2; }
 done
@@ -521,14 +521,14 @@ run >/dev/null; rc=$?; [[ $rc -eq 2 ]] && ok "missing plan argument → exit 2" 
 run "$ROOT/nope.md" >/dev/null; rc=$?; [[ $rc -eq 4 ]] && ok "unreadable plan → exit 4" || bad "unreadable (rc=$rc)"
 run --bogus >/dev/null; rc=$?; [[ $rc -eq 2 ]] && ok "unknown argument → exit 2" || bad "unknown argument (rc=$rc)"
 
-# --- commands/review.md Step 6 shows the helper's resolutions -------------------------------------------------------
+# --- references/review.md Step 6 shows the helper's resolutions -------------------------------------------------------
 # The format block in Step 6 is the readable copy of RESOLUTIONS; legacy-only values are
 # described in prose there, not listed. This binds the two.
 step6="$(awk '/^### Step 6/{s=1} s&&/^```/{c++; next} s&&c==1&&/^- /{print} c>=2{exit}' "$REVIEW" \
   | grep -v '^- note' | sed -E 's/.* · //' | sed -E 's/[[:space:]]+$//' | sort -u)"
 helper_res="$(bash "$HELPER" --print-resolutions | awk -F'|' '$2=="no"{print substr($0, index($0,$3))}' | sort -u)"
 { [[ -n "$step6" ]] && [[ "$step6" == "$helper_res" ]]; } \
-  && ok "commands/review.md Step 6 format block lists exactly the helper's resolutions" \
+  && ok "references/review.md Step 6 format block lists exactly the helper's resolutions" \
   || bad "Step 6 ↔ helper drift: step6=[$(printf '%s' "$step6" | tr '\n' ';')] helper=[$(printf '%s' "$helper_res" | tr '\n' ';')]"
 
 # --- the fix cap as a guide value (slice-073, D41): a round of fixes over the cap ------------------------------------------
@@ -574,7 +574,7 @@ grep -qF 'fixed in-phase: over the guide value — <why small>' "$REVIEW" && gre
 # --- the example-regions helper is unavailable (slice-047) -----------------------------------------------------------
 # This parser no longer decides what a fenced example is; scripts/example-regions.sh does. Without
 # it the script cannot tell a finding line from one parked in an example, so it FAILS rather than
-# answering. That is what its two callers are built for: commands/review.md Step 6 reads a
+# answering. That is what its two callers are built for: references/review.md Step 6 reads a
 # non-zero exit as "nothing about the record is known" and keeps Commit blocked, and
 # handoff-marker-state.sh turns it into `unknown`, which doubt-means-live keeps live. An earlier
 # draft fell back to the raw file and said nothing, which is the one outcome neither caller can

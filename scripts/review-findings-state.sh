@@ -26,7 +26,7 @@
 # above; `- note · …` lines and prose paragraphs are not findings.
 #
 # The resolutions and whether each keeps a line open are defined once, in RESOLUTIONS
-# below; `commands/review.md` Step 6 shows them, and scripts/test-review-findings-state.sh
+# below; `references/review.md` Step 6 (read by /craft:review) shows them, and scripts/test-review-findings-state.sh
 # fails when the two disagree. Lines in an advisory round are never open. Doubt blocks:
 # reported MALFORMED and counted open (in a Phase-8 round) are a finding line with a bad
 # severity or fix-nature, fewer than four fields or an unknown resolution; an ID that repeats
@@ -122,7 +122,7 @@ UNCLOSED_LINE=""
 
 # FAIL CLOSED, never degrade quietly. Without the helper this script cannot tell a finding line
 # from one parked in a fenced example, and an answer built on that would be wrong rather than
-# missing. Its two callers are built for exactly this: commands/review.md Step 6 reads "the helper
+# missing. Its two callers are built for exactly this: references/review.md Step 6 reads "the helper
 # cannot run" as "nothing about the record is known" and blocks Commit, and
 # handoff-marker-state.sh turns a non-zero exit into `unknown`, which doubt-means-live keeps live.
 # An earlier draft here fell back to the raw file and said nothing — silently the wrong answer.

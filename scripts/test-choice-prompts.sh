@@ -9,8 +9,8 @@
 # harness binds those sentences (rules.md: a copy that cannot go is bound, an unbound one is the violation).
 #
 # THE CONTRACT (this header is it; the case table below was written before the sites were marked):
-#   Scope   commands/*.md, skills/debug/SKILL.md (the surface /craft:test [B] enters) and references/prime.md (prime's
-#           offers, moved there by slice-096). Markers are read through
+#   Scope   commands/*.md, skills/debug/SKILL.md (the surface /craft:test [B] enters) and every references/*.md (a
+#           lean command's steps and offers — prime's since slice-096, epic-008's routers since slice-100). Markers are read through
 #           scripts/example-regions.sh `blank markdown`, so a marker inside a fence or a multi-line comment is no marker.
 #   (a)     Every `<!-- craft:choice -->` line names `AskUserQuestion` on that same line. A `<!-- craft:choice sequence -->`
 #           line (slice-077, D40 amended: a question that depends on an earlier answer is asked in a call of its own) is a
@@ -93,7 +93,8 @@ references/prime.md 4 0 0
 commands/recap.md 3 0 0
 commands/refactor.md 3 0 0
 commands/release.md 2 0 1
-commands/review.md 7 0 0
+commands/review.md 1 0 0
+references/review.md 6 0 0
 commands/test.md 3 0 1
 commands/unblock.md 4 0 2
 commands/upgrade.md 2 0 0
@@ -118,7 +119,7 @@ commands/plan.md 1
 references/prime.md 2
 commands/recap.md 1
 commands/release.md 1
-commands/review.md 5
+references/review.md 5
 commands/unblock.md 1
 commands/upgrade.md 1
 skills/debug/SKILL.md 3
@@ -203,7 +204,8 @@ scan_repo() {
     shift; files=("$@")
   else
     for rel in "$root"/commands/*.md; do files+=("commands/${rel##*/}"); done
-    files+=("skills/debug/SKILL.md" "references/prime.md")
+    files+=("skills/debug/SKILL.md")
+    for rel in "$root"/references/*.md; do [[ -f "$rel" ]] && files+=("references/${rel##*/}"); done
   fi
   for rel in "${files[@]}"; do
     [[ -f "$root/$rel" ]] || { echo "ERR $rel: not found"; continue; }
@@ -273,7 +275,7 @@ make_copy() {
   rm -rf "$dst"; mkdir -p "$dst/commands" "$dst/skills/debug" "$dst/skills/workflow"
   cp "$REPO"/commands/*.md "$dst/commands/"
   cp "$REPO/skills/debug/SKILL.md" "$dst/skills/debug/SKILL.md"
-  mkdir -p "$dst/references"; cp "$REPO/references/prime.md" "$dst/references/prime.md"
+  mkdir -p "$dst/references"; cp "$REPO"/references/*.md "$dst/references/"
   cp "$REPO/skills/workflow/SKILL.md" "$dst/skills/workflow/SKILL.md"
 }
 # expect_red <name> <copy-dir>: the scan of the mutated copy must report at least one error

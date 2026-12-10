@@ -515,7 +515,7 @@ section to its `.claude/project/craft-profile.md`:
 
 **Source 2 only exists where a spawn site applies it.** A project override is read by
 `/craft:prime` but *used* by the command that starts the agent, so each spawn site carries the
-instruction: `commands/review.md` and `skills/debug/SKILL.md` → Autonomous Mode (the Protocol
+instruction: `references/review.md` (Step 2, read by `/craft:review`) and `skills/debug/SKILL.md` → Autonomous Mode (the Protocol
 Freeze spawn) for `code-reviewer`, `commands/execute.md` step 5 for `slice-builder`. A new agent whose spawn site omits it gets an override that prime reports and
 nothing honours — which is exactly what happened to `slice-builder` until review round 5 found
 it.

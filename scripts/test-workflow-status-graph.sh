@@ -146,6 +146,15 @@ for _f in "$COMMANDS"/*.md; do
   # hole and no way to know; the helper does, so ask it (slice-047).
   _rep="$("${BASH:-bash}" "$EXAMPLE_REGIONS" report markdown "$_f" 2>/dev/null)"
   [ -n "$_rep" ] && UNCLOSED_IN="$UNCLOSED_IN $(basename "$_f"):${_rep#UNCLOSED=}"
+  # A lean command's steps live in references/<command>.md (epic-008, design record lean-commands.md): its markers
+  # moved there with their sentences, so the reference is read as PART of the command — appended to its blanked copy.
+  _ref="$ROOT/references/$(basename "$_f")"
+  if [ -f "$_ref" ]; then
+    { echo; "${BASH:-bash}" "$EXAMPLE_REGIONS" blank markdown "$_ref"; } >> "$BLANKED_COMMANDS/$(basename "$_f")" \
+      || { echo "ERROR: example-regions.sh failed on $_ref" >&2; exit 4; }
+    _rep="$("${BASH:-bash}" "$EXAMPLE_REGIONS" report markdown "$_ref" 2>/dev/null)"
+    [ -n "$_rep" ] && UNCLOSED_IN="$UNCLOSED_IN references/$(basename "$_f"):${_rep#UNCLOSED=}"
+  fi
 done
 
 for f in "$SKILL" "$TEMPLATE" "$PLAN_CMD"; do

@@ -36,7 +36,7 @@ and `/craft:execute` lands your slice on it with `/craft:commit` once you report
 
 ## Procedure
 
-**Phase commands you `Read`** (`commands/build.md`, `test.md`, `recap.md`, `refactor.md`, `review.md`) and the skill they send you to (`skills/debug/SKILL.md` → Autonomous Mode) are files, so Claude Code does not fill in their plugin-root placeholder (a dollar sign and braces around `CLAUDE_PLUGIN_ROOT`) and the Bash tool does not export it. Wherever their text shows it — e.g. the review's `review-findings-state.sh` call — or writes `<plugin-root>`, use the plugin root **`${CLAUDE_PLUGIN_ROOT}`** from this agent's own text instead.
+**Phase commands you `Read`** (`commands/build.md`, `test.md`, `recap.md`, `refactor.md`, `review.md`), the reference sections they read (`references/review.md`, through `scripts/reference-section.sh`) and the skill they send you to (`skills/debug/SKILL.md` → Autonomous Mode) are files, so Claude Code does not fill in their plugin-root placeholder (a dollar sign and braces around `CLAUDE_PLUGIN_ROOT`) and the Bash tool does not export it. Wherever their text shows it — e.g. the review's `review-findings-state.sh` call — or writes `<plugin-root>`, use the plugin root **`${CLAUDE_PLUGIN_ROOT}`** from this agent's own text instead.
 
 Run the following in order. After each phase, check the slice plan's `Status:` and the handoff marker. If a handoff marker has been written, stop immediately — do not advance to the next phase. Step 0 guarantees that any marker you find after it was written in this run.
 
@@ -138,9 +138,9 @@ If the slice plan is already at `Status: reviewing` on a subsequent run (refacto
 
 ### 5. Phase 8 — Review (subagent mode)
 
-`Read` `commands/review.md` and follow its `## Subagent Mode` section end to end — it is the one definition of the autonomous review outcome: which fixes apply, how findings are recorded, when the review writes a handoff (and what the plan status stays at), and when it clears. Do not decide "open" or the plan status yourself.
+`Read` `commands/review.md` — the router: its Pre-flight and its `## Sections` list — then read its `subagent-mode` section, `bash "${CLAUDE_PLUGIN_ROOT}/scripts/reference-section.sh" "${CLAUDE_PLUGIN_ROOT}/references/review.md" subagent-mode`, and follow it end to end, each step it runs read the same way (slice-100) — it is the one definition of the autonomous review outcome: which fixes apply, how findings are recorded, when the review writes a handoff (and what the plan status stays at), and when it clears. Do not decide "open" or the plan status yourself.
 
-**In an autopilot run** that section runs the ping-pong breaker (`commands/review.md` → Step 9). When it loops the
+**In an autopilot run** that section runs the ping-pong breaker (`references/review.md` → Step 9, `step-9-breaker`). When it loops the
 slice back (`Status: implementing`), do not stop: go back to step 1 and walk the phases forward again — Phase 5 is
 verified by command again, and the next review round judges the loop-back. When it trips, it has written the `blocked`
 state and the handoff through **Blocker detection & escalation** below; stop there.
@@ -155,7 +155,7 @@ slice-builder done: slice-NNN status=committing branch=<slice-id>-<slug> finding
 
 The orchestrator picks this up and, in its step 6, commits your worktree's work on the slice branch, reads your plan back into the main checkout, then merges your slice-branch into the epic-branch (or stashes for the final commit in lone-slice mode), and continues. In an autopilot run `branch=` names the epic branch, and the orchestrator commits your slice onto it.
 
-If at any step you wrote `.craft/handoff.md` and stopped (paused, blocked, or — for a review handoff — left at the status `commands/review.md` Subagent Mode defines), emit instead (the `paused` token is the orchestrator's parse key for every handoff):
+If at any step you wrote `.craft/handoff.md` and stopped (paused, blocked, or — for a review handoff — left at the status `references/review.md` → Subagent Mode defines), emit instead (the `paused` token is the orchestrator's parse key for every handoff):
 
 ```
 slice-builder paused: slice-NNN status=<awaiting-...|plan status> phase=<N> handoff=<.craft/handoff.md|none> [reason=<REASON>]
@@ -172,7 +172,7 @@ the guard's `REASON=` (or `budget check failed: …`) verbatim after the dash. O
 
 ## Blocker detection & escalation
 
-In an autopilot run the review's ping-pong breaker (`commands/review.md` → Step 9) also writes its `decision` block
+In an autopilot run the review's ping-pong breaker (`references/review.md` → Step 9) also writes its `decision` block
 through this section's **Write the blocked state** and **Write the handoff and halt** — with `Blocked-status: reviewing`
 and the escalation package as `## Blocker`; the classification below does not apply to it (the breaker's trip is the
 reason).

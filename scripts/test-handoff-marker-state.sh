@@ -273,7 +273,7 @@ EOF
 # place that writes a handoff marker carries `<!-- craft:handoff status=<s> plan=<p> -->`
 # (`plan=-` for failure). This binds the markers' presence and declared plan status to the
 # helper — not the meaning of the prose beneath them (the slice-031 residual, disclosed).
-writer_markers="$(grep -rhoE '<!-- craft:handoff status=[a-z-]+ plan=[a-z-]+ -->' "$REPO_ROOT/commands" "$REPO_ROOT/agents" "$REPO_ROOT/skills" \
+writer_markers="$(grep -rhoE '<!-- craft:handoff status=[a-z-]+ plan=[a-z-]+ -->' "$REPO_ROOT/commands" "$REPO_ROOT/references" "$REPO_ROOT/agents" "$REPO_ROOT/skills" \
   | sed -E 's/<!-- craft:handoff status=([a-z-]+) plan=([a-z-]+) -->/\1=\2/' | sed 's/=-$/=/' | sort -u)"
 mismatch=""
 while IFS= read -r m; do
@@ -301,10 +301,10 @@ agents/slice-builder.md failure
 commands/build.md awaiting-protocol
 commands/build.md awaiting-scope-decision
 commands/refactor.md awaiting-refactor-decision
-commands/review.md awaiting-rethink-decision
 commands/test.md awaiting-test
-commands/test.md failure"
-actual_writers="$(cd "$REPO_ROOT" && grep -roE '<!-- craft:handoff status=[a-z-]+ plan=[a-z-]+ -->' commands agents skills \
+commands/test.md failure
+references/review.md awaiting-rethink-decision"
+actual_writers="$(cd "$REPO_ROOT" && grep -roE '<!-- craft:handoff status=[a-z-]+ plan=[a-z-]+ -->' commands references agents skills \
   | sed -E 's/^([^:]+):<!-- craft:handoff status=([a-z-]+) plan=.*$/\1 \2/' | sort)"
 [[ "$actual_writers" == "$EXPECTED_WRITERS" ]] && ok "the craft:handoff writer markers are exactly the 8 expected (file, status) pairs" \
   || bad "writer marker set changed: got [$(printf '%s' "$actual_writers" | tr '\n' ';')]"
@@ -322,7 +322,7 @@ while IFS=: read -r f l rest; do
   [[ "$rest" == *"status=failure "* ]] && continue
   near "$f" "$l" 'Episode:' 15 || no_episode="$no_episode $f:$l"
 done <<EOF
-$(cd "$REPO_ROOT" && grep -rnoE '<!-- craft:handoff status=[a-z-]+ plan=[a-z-]+ -->' commands agents skills)
+$(cd "$REPO_ROOT" && grep -rnoE '<!-- craft:handoff status=[a-z-]+ plan=[a-z-]+ -->' commands references agents skills)
 EOF
 [[ -z "$no_episode" ]] && ok "every non-failure craft:handoff writer names the marker's Episode: next to its write" \
   || bad "handoff writer without an Episode: nearby:$no_episode"
@@ -331,7 +331,7 @@ while IFS=: read -r f l rest; do
   [[ -z "$f" ]] && continue
   near "$f" "$l" 'ause record' 3 || no_record="$no_record $f:$l"
 done <<EOF
-$(cd "$REPO_ROOT" && grep -rnoE '<!-- craft:writes status=paused -->' commands agents skills)
+$(cd "$REPO_ROOT" && grep -rnoE '<!-- craft:writes status=paused -->' commands references agents skills)
 EOF
 [[ -z "$no_record" ]] && ok "every craft:writes status=paused writer names the pause record next to its write" \
   || bad "paused writer without the pause record nearby:$no_record"

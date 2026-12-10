@@ -689,7 +689,7 @@ else
   # left the two that read the command files reading them raw, so a fenced example could stand in
   # for the real sentence. Review round 9 reproduced both (F3) — B-R7-1 and R5-1 reinstated with
   # the run green.
-  DECLARATION_READERS="commands/review.md commands/execute.md references/prime.md"
+  DECLARATION_READERS="references/review.md commands/execute.md references/prime.md"
   MISSING_FALLBACK=""
   for site in $DECLARATION_READERS; do
     if [ ! -f "$site" ]; then
@@ -708,7 +708,7 @@ else
   # exception TO was not: deleting a spawn site's pointer paragraph, or renaming the sub-heading both
   # sites resolve by, left the run green — and a spawn site without its pointer silently ignores
   # every project override, which is R5-1 reinstated (R8-2, reproduced three ways).
-  SPAWN_SITES="commands/review.md commands/execute.md"
+  SPAWN_SITES="references/review.md commands/execute.md"
   SPAWN_HEADING_SUB='### What a spawn site must do'
   MISSING_POINTER=""
   for site in $SPAWN_SITES; do
@@ -1014,12 +1014,13 @@ if [ -z "${CRAFT_ENUM_SELFTEST_CHILD:-}" ]; then
     # (slice-047).
     cp "$ROOT/scripts/example-regions.sh" "$dst/scripts/"
     cp "$ROOT/model-defaults.md" "$dst/"
-    # prime.md is the declared-zero binding site; review.md and execute.md are the two spawn
+    # prime.md is the declared-zero binding site; references/review.md (Step 2, since slice-100) and execute.md are the two spawn
     # sites whose unreachable-declaration fallback check (2d/e) reads them. A check that reads a
     # file the fixture does not carry turns the positive control red and makes every mutation
     # result below meaningless — which is how this line was found.
     cp "$ROOT/commands/prime.md" "$ROOT/commands/review.md" "$ROOT/commands/execute.md" "$dst/commands/"
     cp "$ROOT/references/prime.md" "$dst/references/"   # prime step 4b lives here since slice-096
+    cp "$ROOT/references/review.md" "$dst/references/" # the reviewer's spawn site (Step 2) lives here since slice-100
     cp "$ROOT/templates/craft-profile.md.template" "$dst/templates/"
     cp "$ROOT"/templates/profiles/*.md "$dst/templates/profiles/"
     # The project's own profile is a bound copy too (slice-093) — every BOUND_FILES entry must be here.
@@ -1342,7 +1343,7 @@ Allowed values: $(vlist "$CANON_COUNT")
   # exact edit a reader applying R7-10 ("the rule is never described twice") would make, which is
   # why the check exists at all.
   selftest_case "a spawn site loses the unreachable-declaration fallback" \
-    commands/review.md 'Could not read model-defaults.md' 'REDACTED'
+    references/review.md 'Could not read model-defaults.md' 'REDACTED'
 
   # R8-3: the same edit on the THIRD reader. The round-8 version of the check named only the two
   # spawn sites, so this mutation was green and prime went back to reporting an override as
@@ -1353,7 +1354,7 @@ Allowed values: $(vlist "$CANON_COUNT")
   # R8-2: the pointer, deleted while the fallback stays. A spawn site without its pointer applies
   # no project override at all and nothing says so — R5-1's failure, and green until round 8.
   selftest_case "a spawn site loses its pointer to the procedure" \
-    commands/review.md 'What a spawn site must do' 'REDACTED'
+    references/review.md 'What a spawn site must do' 'REDACTED'
 
   # R8-2: the target both pointers resolve by, renamed. Changes no value anywhere.
   selftest_case "the procedure sub-heading is renamed" \
@@ -1426,7 +1427,7 @@ Allowed values: $(vlist "$CANON_COUNT")
   # F3: the two checks that read the COMMAND files used to read them raw, so a fenced example
   # could stand in for the real sentence — B-R7-1 and R5-1 reinstated with the run green.
   selftest_case "the unreachable-declaration fallback survives only inside a fence" \
-    commands/review.md 'Could not read model-defaults.md' 'REDACTED
+    references/review.md 'Could not read model-defaults.md' 'REDACTED
 
 ```text
 Could not read model-defaults.md
@@ -1434,7 +1435,7 @@ Could not read model-defaults.md
 '
 
   selftest_case "a spawn site pointer survives only inside a fence" \
-    commands/review.md 'What a spawn site must do' 'the reviewer default
+    references/review.md 'What a spawn site must do' 'the reviewer default
 
 ```text
 What a spawn site must do

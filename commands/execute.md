@@ -915,7 +915,7 @@ seeded: this checkout is already primed.
   print and log `⛔ · <slice-id> · stopped: <marker Status or plan Status> — <what the human does>`, release the lock and
   emit *Autopilot — stopped*. What the human does is what step 8 says for a stopped slice, run in the main checkout
   (no `/craft:checkout`: the slice is built here). A slice stopped at `blocked` shows its plan's `## Blocker` below the
-  `⛔` line, as written — for a review the ping-pong breaker tripped (`commands/review.md` → Step 9) that is the
+  `⛔` line, as written — for a review the ping-pong breaker tripped (`references/review.md` → Step 9) that is the
   escalation package, at most 15 lines. Name a file for the human to remove or edit only after checking,
   in this invocation, that it exists — slice-049's human test was sent to remove a file that was already gone — and
   never the lock: its only human path is A4's `release --force` line; afterwards `/craft:execute <epic-NNN> --autopilot` resumes it —
