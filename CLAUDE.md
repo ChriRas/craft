@@ -42,7 +42,8 @@ bash scripts/test-readonly-context.sh
 # BOTH directions, and /craft:continue must route each status to the graph's consumer.
 # The markers are the contract — prose is deliberately NOT checked, because a grep cannot
 # tell a prescription from a prohibition. Mark any new Status write, or the graph goes
-# blind. Run after touching any command's Status handling. Keep green.
+# blind. A lean command's references/<command>.md (epic-008) is read as part of that command — its markers moved
+# there with their sentences. Run after touching any command's Status handling. Keep green.
 bash scripts/test-workflow-status-graph.sh
 
 # Docs-site consistency — docs/index.html (the bilingual GitHub Pages site) must stay
@@ -343,7 +344,7 @@ bash scripts/test-flow-state.sh
 # word is NOT shown by this harness - the interactive re-test is. Keep green.
 bash scripts/test-pause-watch.sh
 
-# Choice-prompt sites — D40 amended / slice-076: every human-choice site in commands/*.md and skills/debug/SKILL.md names
+# Choice-prompt sites — D40 amended / slice-076: every human-choice site in commands/*.md, references/*.md and skills/debug/SKILL.md names
 # `AskUserQuestion` itself, on one line marked `<!-- craft:choice -->`, because human test T2 showed that a pointer to
 # skills/workflow/SKILL.md -> Choice prompts is never followed. scripts/test-choice-prompts.sh binds the sentences: the tool name
 # on the marker's line, a `<!-- craft:choice sequence -->` marker (slice-077: a question that depends on an earlier answer is asked in an
@@ -414,7 +415,9 @@ bash scripts/test-prime-report.sh
 # boundary, anchors in a fence or a comment block (none), CRLF, every ERROR= reason, read-only and /bin/bash 3.2, then holds
 # EVERY references/*.md to the format — anchors well-formed, unique, directly above a heading, each section at most 3,900
 # bytes (context-mode's ~4 KB cut), no exemption — plus the pins on prime.md and test-prime-report.sh and mutated copies
-# that go red. Which anchors a command must have stays that command's harness. Keep green.
+# that go red. Since slice-100 a lean router (commands/review.md first) lists its sections under `## Sections` as
+# "- `<anchor>` — …": the map must name every anchor of its reference and no other, and the router stays at or below the
+# size ROUTER_MAX declares. Which anchors prime must have stays test-prime-report.sh's. Keep green.
 bash scripts/test-reference-sections.sh
 
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
