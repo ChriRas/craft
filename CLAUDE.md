@@ -278,7 +278,7 @@ bash scripts/test-statusline-wiring.sh
 # override and invalid values, hand-back and task-notification prompts, /clear, malformed payload / marker / tap, no
 # python3) under BOTH the running bash and a real /bin/bash 3.2 (any stderr text fails), the helper's round trip with the
 # hook, the profile key's warning, the copies bound to usage-state.sh / statusline-tap.sh (tap path, default threshold,
-# stale age), the hooks.json registration, and the sites in commands/execute.md that arm and disarm (markers). Keep green.
+# stale age), the hooks.json registration, and the sites in /craft:execute (router + references/execute.md) that arm and disarm (markers). Keep green.
 bash scripts/test-cache-guard.sh
 
 # Epic close — scripts/epic-close-state.sh (slice-061 / 062 / 068, B24 / B26 / B25, D37 / D38 / D39) decides whether
@@ -315,7 +315,7 @@ bash scripts/test-autopilot-log.sh
 # fixtures for the exact block, reordering, a landed dependency, [landed: …], resume / held marks, the Stops text byte-equal,
 # the title with and without " — ", CRLF, example regions, every ERROR= with an empty stdout (usage, an unreadable plan,
 # missing frontmatter, a missing helper or python3, RESULT=conflict, a Depends-On cycle), read-only, and the pins on
-# commands/execute.md (a1 runs the helper and relays unchanged, the ⛔ stop, ap step 5's ⚠ line, s1's tie-break, no
+# /craft:execute (router + references/execute.md: a1 runs the helper and relays unchanged, the ⛔ stop, ap step 5's ⚠ line, s1's tie-break, no
 # "Stops for you at:" line left in execute.md). Keep green.
 bash scripts/test-autopilot-briefing.sh
 
@@ -351,7 +351,7 @@ bash scripts/test-pause-watch.sh
 # `AskUserQuestion` call of its own - the fixed phrase on the line, a declared SEQUENCES count), a `<!-- craft:choice content -->`
 # marker (slice-098: where the human judges content - a recap paragraph, a commit split, a decision, a finding, a diff - that
 # content goes into the question text, because an open dialog hides what was printed before it; the phrase `the content in the
-# question text` on the line, a declared CONTENTS count), a `<!-- craft:choice typed -->` marker only in commands/execute.md and in the block of a cache-guard arm
+# question text` on the line, a declared CONTENTS count), a `<!-- craft:choice typed -->` marker only in commands/execute.md or references/execute.md and in the block of a cache-guard arm
 # marker (the guard's stops stay typed), a declared site count per file (read off the run) compared in both directions, and a
 # legend scan (two or more bracketed capitals, `(Y / ...)` or a vertical one-letter-per-line menu must lie within a window below a marker; a legend that is not
 # asked carries `<!-- craft:choice none -->`). Mutation self-tests on copies (tool name removed, marker removed, the sequence phrase removed, a sequence marker turned plain, a SEQUENCES count changed, the content phrase removed, a
@@ -415,7 +415,7 @@ bash scripts/test-prime-report.sh
 # boundary, anchors in a fence or a comment block (none), CRLF, every ERROR= reason, read-only and /bin/bash 3.2, then holds
 # EVERY references/*.md to the format — anchors well-formed, unique, directly above a heading, each section at most 3,900
 # bytes (context-mode's ~4 KB cut), no exemption — plus the pins on prime.md and test-prime-report.sh and mutated copies
-# that go red. Since slice-100 a lean router (commands/review.md first, commands/commit.md since slice-101, commands/execute.md since slice-102) lists its sections under `## Sections` as
+# that go red. Since slice-100 a lean router (commands/review.md first, commands/commit.md since slice-101, commands/execute.md since slice-102, its autopilot path since slice-103) lists its sections under `## Sections` as
 # "- `<anchor>` — …": the map must name every anchor of its reference and no other, and the router stays at or below the
 # size ROUTER_MAX declares. Which anchors prime must have stays test-prime-report.sh's. Keep green.
 bash scripts/test-reference-sections.sh
