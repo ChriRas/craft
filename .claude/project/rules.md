@@ -27,7 +27,7 @@
   missing-tools abort — that abort is how prime reports an old bash; `scripts/test-prime-report.sh` runs both under a
   real `/bin/bash` 3.2 (slice-094).
 - **Test Framework:** none conventional — plugin integrity is checked with
-  `claude plugin validate .`. Thirty standalone Bash harnesses cover what is
+  `claude plugin validate .`. Thirty-one standalone Bash harnesses cover what is
   mechanically checkable; keep all green:
   `bash scripts/test-readonly-context.sh` (read-only guard + sync helper, incl.
   the guard↔helper normalizer agreement and the settings helpers' `GITIGNORED=` verdict for the
@@ -123,8 +123,9 @@
   of an anchored section of `references/<command>.md`, and the format of every reference file: anchors unique and
   directly above a heading, each section at most 3,900 bytes, no exemption. Since slice-100 a lean router lists its
   sections under `## Sections`; the map must name every anchor of its reference and no other, and the router stays
-  within the size `ROUTER_MAX` declares. Since slice-101 `/craft:commit` too (`ROUTER_MAX` 15000); the mutation copies
-  hold only the file they change.
+  within the size `ROUTER_MAX` declares. Since slice-101 `/craft:commit` too (`ROUTER_MAX` 15000); since slice-102
+  `/craft:execute` (`ROUTER_MAX` 56000, interim until the autopilot path moves); the mutation copies hold only the file
+  they change.
 - **Lint / Format:** none enforced.
 - **Static Analysis:** n/a.
 - **Package Manager:** n/a — distributed as a Claude Code plugin.
