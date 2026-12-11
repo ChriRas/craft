@@ -9,7 +9,7 @@
 # slice-builder ran, merged slices would have been spawned again, and a sequential re-run
 # after a mid-slice stop tripped over its own dirty tree or branch and restarted Phase 4.
 # Whether a slice is to be created, reused, skipped or resumed is decided here, once;
-# commands/execute.md reads only ACTION= and REASON=.
+# /craft:execute (references/execute.md, step 1c) reads only ACTION= and REASON=.
 #
 # WHAT -----------------------------------------------------------------------
 # Run from the main checkout. The project dir is CLAUDE_PROJECT_DIR (else the cwd) and may sit below

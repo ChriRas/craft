@@ -39,6 +39,8 @@ command -v python3 >/dev/null 2>&1 || { echo "FATAL: python3 is required" >&2; e
 
 ROOT="$(mktemp -d)"
 trap 'chmod -R u+w "$ROOT" 2>/dev/null; rm -rf "$ROOT"' EXIT
+# /craft:execute's text is its router followed by its reference (slice-102, epic-008): the pins read both.
+cat "$EXECUTE" "$(dirname "$EXECUTE")/../references/execute.md" > "$ROOT/execute-text.md" && EXECUTE="$ROOT/execute-text.md"
 P="$ROOT/proj"
 mkdir -p "$P/.claude/project" "$P/.claude/plans"
 TAP="$ROOT/tap.json"

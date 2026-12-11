@@ -875,7 +875,7 @@ tool from the subagent).
 
 The orchestrator therefore **seeds the marker per worktree**: immediately after
 `git worktree add`, `/craft:execute` writes `.claude/plans/.primed` into the new worktree
-(see `commands/execute.md` → *Spawn slice-builders*). The context those subagents need is
+(see `references/execute.md` → *Spawn slice-builders*, read by `/craft:execute`). The context those subagents need is
 already guaranteed — the orchestrator primed on `main` and briefs each slice-builder with
 `intent.md` / `rules.md` — so the seeded marker is a truthful "this execution context is
 primed" signal and the gate is a silent no-op for every slice-builder. In-place execution

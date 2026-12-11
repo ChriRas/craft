@@ -37,6 +37,8 @@ trap 'rm -rf "$FIX"' EXIT
 # /craft:commit's text is its router followed by its reference (slice-101, epic-008): the pins read both.
 cat "$COMMIT_MD" "$REPO_ROOT/references/commit.md" > "$FIX/commit-text.md" || { echo "FATAL: references/commit.md not readable" >&2; exit 2; }
 COMMIT_MD="$FIX/commit-text.md"
+# /craft:execute's text is its router followed by its reference (slice-102, epic-008): the pins read both.
+cat "$EXECUTE_MD" "$(dirname "$EXECUTE_MD")/../references/execute.md" > "$FIX/execute-text.md" && EXECUTE_MD="$FIX/execute-text.md"
 
 g() { git -c user.name=t -c user.email=t@t "$@"; }
 

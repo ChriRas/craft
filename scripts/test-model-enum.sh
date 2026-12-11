@@ -689,7 +689,7 @@ else
   # left the two that read the command files reading them raw, so a fenced example could stand in
   # for the real sentence. Review round 9 reproduced both (F3) — B-R7-1 and R5-1 reinstated with
   # the run green.
-  DECLARATION_READERS="references/review.md commands/execute.md references/prime.md"
+  DECLARATION_READERS="references/review.md commands/execute.md references/execute.md references/prime.md"
   MISSING_FALLBACK=""
   for site in $DECLARATION_READERS; do
     if [ ! -f "$site" ]; then
@@ -708,7 +708,7 @@ else
   # exception TO was not: deleting a spawn site's pointer paragraph, or renaming the sub-heading both
   # sites resolve by, left the run green — and a spawn site without its pointer silently ignores
   # every project override, which is R5-1 reinstated (R8-2, reproduced three ways).
-  SPAWN_SITES="references/review.md commands/execute.md"
+  SPAWN_SITES="references/review.md commands/execute.md references/execute.md"
   SPAWN_HEADING_SUB='### What a spawn site must do'
   MISSING_POINTER=""
   for site in $SPAWN_SITES; do
@@ -1021,6 +1021,7 @@ if [ -z "${CRAFT_ENUM_SELFTEST_CHILD:-}" ]; then
     cp "$ROOT/commands/prime.md" "$ROOT/commands/review.md" "$ROOT/commands/execute.md" "$dst/commands/"
     cp "$ROOT/references/prime.md" "$dst/references/"   # prime step 4b lives here since slice-096
     cp "$ROOT/references/review.md" "$dst/references/" # the reviewer's spawn site (Step 2) lives here since slice-100
+    cp "$ROOT/references/execute.md" "$dst/references/" # execute step 5's slice-builder spawn lives here since slice-102
     cp "$ROOT/templates/craft-profile.md.template" "$dst/templates/"
     cp "$ROOT"/templates/profiles/*.md "$dst/templates/profiles/"
     # The project's own profile is a bound copy too (slice-093) — every BOUND_FILES entry must be here.

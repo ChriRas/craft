@@ -32,6 +32,8 @@ bad() { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); }
 TMP="$(mktemp -d)"
 TMP="$(cd -P "$TMP" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
+# /craft:execute's text is its router followed by its reference (slice-102, epic-008): the pins read both.
+cat "$EXECUTE" "$(dirname "$EXECUTE")/../references/execute.md" > "$TMP/execute-text.md" && EXECUTE="$TMP/execute-text.md"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset CLAUDE_PROJECT_DIR   # the helper prefers it over the cwd; each case sets it where it tests it
@@ -532,7 +534,7 @@ expect_err "--slices-from: an unreadable epic plan → exit 4" "$(errof "${AP[@]
 expect_err "--slices-from with a slice as well → exit 2" "$(errof "${AP[@]}" --slices-from "$EPIC" "$S2")" "slices_from_with_slices" 2
 
 # the autopilot reads its slice list through --slices-from at step 1c and at a4's re-run, and stops on a conflict there
-EXEC="$(cd "$(dirname "$HELPER")/.." && pwd)/commands/execute.md"
+EXEC="$EXECUTE"   # router + reference (slice-102)
 c1="$(awk '/^### 1c\./{f=1; next} f && /^### /{exit} f' "$EXEC")"
 a4="$(awk '/^### a4 /{f=1; next} f && /^### /{exit} f' "$EXEC")"
 [[ "$c1" == *'- autopilot run — `--mode sequential --landing direct --trunk <epic-branch> --slices-from <epic-plan>` and **no**'* ]] \

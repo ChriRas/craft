@@ -31,6 +31,8 @@ bad() { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); }
 
 ROOT="$(mktemp -d)"
 trap 'rm -rf "$ROOT"' EXIT
+# /craft:execute's text is its router followed by its reference (slice-102, epic-008): the scans read both.
+cat "$EXECUTE" "$REPO_ROOT/references/execute.md" > "$ROOT/execute-text.md"; EXECUTE="$ROOT/execute-text.md"
 P="$ROOT/proj"
 EPIC=".claude/plans/epic-009-fixture.md"
 

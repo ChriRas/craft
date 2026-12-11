@@ -39,6 +39,8 @@ refute() { local n="$1"; shift; if "$@" >/dev/null 2>&1; then bad "$n"; else ok 
 TMP="$(mktemp -d)"
 TMP="$(cd -P "$TMP" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
+# /craft:execute's text is its router followed by its reference (slice-102, epic-008): the pins read both.
+cat "$EXECUTE" "$(dirname "$EXECUTE")/../references/execute.md" > "$TMP/execute-text.md" && EXECUTE="$TMP/execute-text.md"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset CLAUDE_PROJECT_DIR

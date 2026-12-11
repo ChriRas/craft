@@ -310,6 +310,8 @@ expect_error "an unreachable project dir" 3 "project_dir_unreachable"
 #     and never the test clock
 EX="$REPO/commands/execute.md"
 if [[ -f "$EX" ]]; then
+  # /craft:execute's text is its router followed by its reference (slice-102, epic-008): the scans read both.
+  cat "$EX" "$REPO/references/execute.md" > "$ROOT/execute-text.md"; EX="$ROOT/execute-text.md"
   grep -q 'scripts/autopilot-log.sh" append' "$EX" && ok "execute.md writes the log through autopilot-log.sh" \
     || bad "execute.md does not call autopilot-log.sh append"
   n="$(grep -c 'date -u +%Y' "$EX")"

@@ -84,7 +84,8 @@ commands/commit.md 1 0 1
 references/commit.md 11 0 3
 commands/continue.md 3 0 0
 commands/epic.md 1 0 0
-commands/execute.md 2 3 5
+commands/execute.md 0 3 1
+references/execute.md 2 0 5
 commands/handoff.md 2 0 0
 commands/intent-update.md 2 0 0
 commands/onboard.md 13 0 1
@@ -113,7 +114,7 @@ CONTENTS='
 commands/block.md 1
 references/commit.md 5
 commands/continue.md 1
-commands/execute.md 1
+references/execute.md 1
 commands/intent-update.md 1
 commands/onboard.md 5
 commands/plan.md 1

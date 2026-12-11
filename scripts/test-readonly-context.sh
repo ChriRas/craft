@@ -241,7 +241,7 @@ done
 
 # execute's GITIGNORED=no line names the repository root's settings file and a fix that covers it
 # in both layouts — 4f alone would write a project-anchored block that cannot cover it (B17)
-exec_line="$(grep -F 'on `no`, add one line' "$REPO_ROOT/commands/execute.md")"
+exec_line="$(cat "$REPO_ROOT/commands/execute.md" "$REPO_ROOT/references/execute.md" | grep -F 'on `no`, add one line')"   # router + reference (slice-102)
 { [[ -n "$exec_line" ]] && grep -qF "<repo-root>/.claude/settings.local.json is not gitignored" <<<"$exec_line" \
   && grep -qF "repository root's .gitignore" <<<"$exec_line" && ! grep -qF "settings.local.json is not gitignored — /craft:prime offers" <<<"$exec_line"; } \
   && ok "execute's GITIGNORED=no line names the repository root's settings file and a fix that covers it" || bad "execute's GITIGNORED=no line does not name the repo-root file / still offers 4f as the only fix"

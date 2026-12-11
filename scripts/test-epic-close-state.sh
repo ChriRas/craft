@@ -357,6 +357,8 @@ COMMIT_MD="$ROOT/commit-text.md"
 # /craft:commit's text is its router followed by its reference (slice-101, epic-008): the pins read both.
 cat "$REPO/commands/commit.md" "$REPO/references/commit.md" > "$COMMIT_MD"
 EXECUTE_MD="$REPO/commands/execute.md"
+# /craft:execute's text is its router followed by its reference (slice-102, epic-008): the pins read both.
+cat "$EXECUTE_MD" "$(dirname "$EXECUTE_MD")/../references/execute.md" > "$ROOT/execute-text.md" && EXECUTE_MD="$ROOT/execute-text.md"
 grep -qF 'scripts/epic-close-state.sh' "$COMMIT_MD" && ok "commit.md calls epic-close-state.sh" || bad "commit.md does not call epic-close-state.sh"
 for s in closable not-signed-off not-merged pr-path entries-open branch-unmerged malformed; do
   grep -qF "STATE=$s" "$COMMIT_MD" && ok "commit.md handles STATE=$s" || bad "commit.md does not handle STATE=$s"

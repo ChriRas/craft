@@ -561,7 +561,12 @@ out="$(HOME="$F/home" CRAFT_TEST_MANAGED_DIR="$F/managed" PATH="$NOPY" /bin/bash
 
 echo "== 6. binding: the command prose closes files only through the helpers"
 
-CMDS="$REPO/commands"
+# A lean command's text is its router followed by its reference (epic-008): read each command as both.
+CMDS="$ROOT/command-text"; mkdir -p "$CMDS"
+for _f in "$REPO"/commands/*.md; do
+  _r="$REPO/references/${_f##*/}"; [[ -f "$_r" ]] || _r=/dev/null
+  cat "$_f" "$_r" > "$CMDS/${_f##*/}"
+done
 lock_removals="$(grep -rn -E '(rm|[Dd]elete|[Rr]emove)[^|]{0,12}`?\.claude/plans/\.execute\.lock|execute\.lock` must not exist' "$CMDS" "$REPO/references" \
   | grep -v -E 'never removed|Never delete|is never removed' || true)"
 [[ -z "$lock_removals" ]] && ok "no command removes the execute lock or requires it to be absent" \

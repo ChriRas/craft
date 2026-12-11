@@ -338,7 +338,8 @@ EOF
 # Writers without a status marker (refactor's Subagent Mode may not declare a write; slice-builder's
 # restatements and failure path) are pinned by name: each file must point at the pause record.
 for f in commands/refactor.md agents/slice-builder.md commands/execute.md; do
-  grep -qF 'Pause record' "$REPO_ROOT/$f" && ok "$f points its pauses at the Pause record" || bad "$f pauses without the Pause record"
+  ref="$REPO_ROOT/references/$(basename "$f")"; [[ "$f" == commands/* && -f "$ref" ]] || ref=/dev/null   # a lean command reads on in its reference (epic-008)
+  cat "$REPO_ROOT/$f" "$ref" | grep -qF 'Pause record' && ok "$f points its pauses at the Pause record" || bad "$f pauses without the Pause record"
 done
 grep -qF '4a. Resume a paused slice' "$REPO_ROOT/commands/continue.md" && grep -qF 'Paused-status' "$REPO_ROOT/commands/continue.md" \
   && ok "commands/continue.md defines the resume (4a) that restores Paused-status" || bad "commands/continue.md lost its resume step"
@@ -351,7 +352,8 @@ EXPECTED_READERS="abort
 execute
 worktree-clean
 worktree-status"
-actual_readers="$(cd "$REPO_ROOT/commands" && grep -lF 'scripts/handoff-marker-state.sh' *.md | sed 's/\.md$//' | sort)"
+# a lean command's reference counts as the command (epic-008): references/<c>.md reads for /craft:<c>
+actual_readers="$(cd "$REPO_ROOT" && grep -lF 'scripts/handoff-marker-state.sh' commands/*.md references/*.md | sed 's|^[a-z]*/||; s/\.md$//' | sort -u)"
 [[ "$actual_readers" == "$EXPECTED_READERS" ]] && ok "the commands reading a handoff marker are exactly abort, execute, worktree-clean, worktree-status" \
   || bad "reader command set changed: got [$(printf '%s' "$actual_readers" | tr '\n' ';')]"
 readers_bullet="$(awk '/^- \*\*Readers\*\*/{f=1; print; next} f && /^- \*\*/{f=0} f' "$SKILL")"

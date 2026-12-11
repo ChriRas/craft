@@ -501,6 +501,8 @@ expect "no last reading: UNKNOWN as before"    "$(val "$(run --gate after)" UNKN
 
 echo "== the sites that act on the verdict"
 EXECUTE="$REPO_ROOT/commands/execute.md"; BUILD="$REPO_ROOT/commands/build.md"
+# /craft:execute's text is its router followed by its reference (slice-102, epic-008): the pins read both.
+cat "$EXECUTE" "$(dirname "$EXECUTE")/../references/execute.md" > "$ROOT/execute-text.md" && EXECUTE="$ROOT/execute-text.md"
 BUILDER="$REPO_ROOT/agents/slice-builder.md"; PRIME="$REPO_ROOT/references/prime.md"
 pin() { # <file> <needle> <what>
   if [[ -f "$1" ]] && grep -qF -- "$2" "$1"; then ok "$(basename "$1"): $3"; else bad "$(basename "$1") no longer $3 ('$2')"; fi

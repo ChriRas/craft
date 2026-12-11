@@ -45,6 +45,8 @@ bad() { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); }
 TMP="$(mktemp -d)"
 TMP="$(cd -P "$TMP" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
+# /craft:execute's text is its router followed by its reference (slice-102, epic-008): the pins read both.
+cat "$EXECUTE" "$(dirname "$EXECUTE")/../references/execute.md" > "$TMP/execute-text.md" && EXECUTE="$TMP/execute-text.md"
 # /craft:commit's text is its router followed by its reference (slice-101, epic-008): the pins read both.
 cat "$COMMIT" "$REPO_ROOT/references/commit.md" > "$TMP/commit-text.md" && COMMIT="$TMP/commit-text.md"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -475,7 +477,7 @@ fi
 
 step5="$(awk '/^### 5\./{f=1} /^### 6\./{f=0} f' "$EXECUTE")"
 step6="$(awk '/^### 6\./{f=1} /^### 7\./{f=0} f' "$EXECUTE")"
-step1b="$(awk '/^### 1b\./{f=1} /^### 1c\./{f=0} f' "$EXECUTE")"
+step1b="$(awk '/^### 1b\./{f=1; print; next} f && /^#{2,3} /{exit} f' "$EXECUTE")"   # to the next heading: on router + reference 1c lies in another file
 step1c="$(awk '/^### 1c\./{f=1} /^### 2\./{f=0} f' "$EXECUTE")"
 [[ "$step5" == *'plan-roundtrip.sh" in'* ]] && ok "commands/execute.md calls plan-roundtrip.sh \" in\" in step 5" || bad "commands/execute.md step 5 does not call plan-roundtrip.sh \" in"
 a="${step6%%--scope slice-worktree*}"; b="${step6%%plan-roundtrip.sh\" back*}"

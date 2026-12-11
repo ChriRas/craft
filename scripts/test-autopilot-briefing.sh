@@ -296,6 +296,8 @@ expect "read-only: no stray file in the project" "$(ls -A "$P/.claude/plans" | t
 # elsewhere in the file never counts, because each pin reads one section.
 
 EXEC="$REPO/commands/execute.md"
+# /craft:execute's text is its router followed by its reference (slice-102, epic-008): the pins read both.
+cat "$EXEC" "$(dirname "$EXEC")/../references/execute.md" > "$ROOT/execute-text.md" && EXEC="$ROOT/execute-text.md"
 [[ -f "$EXEC" ]] || { echo "FATAL: not found: $EXEC" >&2; exit 2; }
 section() { # <start-regex> <end-regex> — the lines from the first start match up to (not including) the next end match
   awk -v s="$1" -v e="$2" '

@@ -168,6 +168,7 @@ fi
 ROUTER_MAX='
 review 8000
 commit 15000
+execute 56000
 '
 # map_errs <repo-like root>: one ERR line per broken map or router size.
 map_errs() {
