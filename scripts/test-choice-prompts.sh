@@ -22,7 +22,8 @@
 #           text, because an open dialog hides what was printed before it) is a choice site too — counted in the `choice`
 #           column, it names `AskUserQuestion` and carries the fixed phrase `the content in the question text`. Like
 #           (a'), the phrase binds text, not behavior.
-#   (b)     Every `<!-- craft:choice typed -->` sits in commands/execute.md, in the same BLOCK as a
+#   (b)     Every `<!-- craft:choice typed -->` sits in commands/execute.md or its reference references/execute.md
+#           (where the autopilot path lives since slice-103), in the same BLOCK as a
 #           `<!-- craft:cache-guard arm -->` marker, and its own line does not contain `AskUserQuestion`. A block is a
 #           run of non-blank lines, cut where a line opens a list item (`N.`, `-`, `*`) at an indent no deeper than the
 #           block's first line. Only the marker's own line is read for the tool name: a negated mention elsewhere
@@ -84,8 +85,8 @@ commands/commit.md 1 0 1
 references/commit.md 11 0 3
 commands/continue.md 3 0 0
 commands/epic.md 1 0 0
-commands/execute.md 0 3 1
-references/execute.md 2 0 5
+commands/execute.md 0 0 0
+references/execute.md 2 3 6
 commands/handoff.md 2 0 0
 commands/intent-update.md 2 0 0
 commands/onboard.md 13 0 1
@@ -151,7 +152,7 @@ scan_file() {
         if (line ~ /(^|[^`])<!-- craft:choice typed -->/) {
           t++; mark[i] = 1; typed[i] = 1
           if (index(line, "AskUserQuestion")) print "ERR " REL ":" i ": a typed marker line names AskUserQuestion (rule b)"
-          if (REL != "commands/execute.md") print "ERR " REL ":" i ": a typed marker outside commands/execute.md (rule b)"
+          if (REL != "commands/execute.md" && REL != "references/execute.md") print "ERR " REL ":" i ": a typed marker outside commands/execute.md and references/execute.md (rule b)"
         } else if (line ~ /(^|[^`])<!-- craft:choice none -->/) {
           z++; mark[i] = 1
         } else if (line ~ /(^|[^`])<!-- craft:choice sequence -->/) {
@@ -359,12 +360,16 @@ else
     /<!-- craft:choice typed -->/ && !moved { sub(/ ?<!-- craft:choice typed -->/, ""); print; held = 1; moved = 1; next }
     held && /^1\. / { print; print "   <!-- craft:choice typed -->"; held = 0; next }
     { print }
-  ' "$M/commands/execute.md" > "$M/x" && mv "$M/x" "$M/commands/execute.md"
+  ' "$M/references/execute.md" > "$M/x" && mv "$M/x" "$M/references/execute.md"
   expect_red "a typed marker moved into the next ap step (out of its arm block)" "$M" "(rule b)"
 
   make_copy "$M"
-  awk '!d && /<!-- craft:choice typed -->/ { sub(/<!-- craft:choice typed -->/, "<!-- craft:choice typed --> AskUserQuestion"); d = 1 } { print }' "$M/commands/execute.md" > "$M/x" && mv "$M/x" "$M/commands/execute.md"
+  awk '!d && /<!-- craft:choice typed -->/ { sub(/<!-- craft:choice typed -->/, "<!-- craft:choice typed --> AskUserQuestion"); d = 1 } { print }' "$M/references/execute.md" > "$M/x" && mv "$M/x" "$M/references/execute.md"
   expect_red "AskUserQuestion added to a typed marker line" "$M" "(rule b)"
+
+  make_copy "$M"
+  printf '\nAsk it typed. <!-- craft:cache-guard arm --> <!-- craft:choice typed -->\n' >> "$M/commands/review.md"
+  expect_red "a typed marker in a file other than execute's router and reference (commands/review.md)" "$M" "(rule b)"
 
   make_copy "$M"
   saved="$COUNTS"
@@ -376,7 +381,7 @@ else
   awk '
     /<!-- craft:choice typed -->/ && !d { print; print "   Never as an `AskUserQuestion` click: the guard sees a prompt, not a click."; d = 1; next }
     { print }
-  ' "$M/commands/execute.md" > "$M/x" && mv "$M/x" "$M/commands/execute.md"
+  ' "$M/references/execute.md" > "$M/x" && mv "$M/x" "$M/references/execute.md"
   expect_green "a typed block that says \"never as an AskUserQuestion click\" on another line" "$M"
 fi
 

@@ -677,6 +677,7 @@ step1c_pin="$(awk '/^### 1c\./{f=1} /^### 2\./{f=0} f' "$EXECUTE")"
 for cmd in execute commit release; do
   f="$REPO_ROOT/commands/$cmd.md"
   [[ "$cmd" == commit ]] && f="$TMP/commit-text.md"   # router + reference (slice-101)
+  [[ "$cmd" == execute ]] && f="$EXECUTE"           # router + reference (slice-102/103)
   grep -qF 'scripts/tree-dirt-state.sh' "$f" && ok "commands/$cmd.md judges the tree through tree-dirt-state.sh" || bad "commands/$cmd.md never calls tree-dirt-state.sh"
   if grep -qF 'git status --porcelain' "$f"; then bad "commands/$cmd.md still prescribes git status --porcelain"; else ok "  … and no porcelain call of its own"; fi
 done

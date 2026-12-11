@@ -689,7 +689,9 @@ else
   # left the two that read the command files reading them raw, so a fenced example could stand in
   # for the real sentence. Review round 9 reproduced both (F3) — B-R7-1 and R5-1 reinstated with
   # the run green.
-  DECLARATION_READERS="references/review.md commands/execute.md references/execute.md references/prime.md"
+  # commands/execute.md left both lists in slice-103: its last spawn sites (ap's planners, a2's builder) moved into
+  # references/execute.md with their sentences.
+  DECLARATION_READERS="references/review.md references/execute.md references/prime.md"
   MISSING_FALLBACK=""
   for site in $DECLARATION_READERS; do
     if [ ! -f "$site" ]; then
@@ -708,7 +710,7 @@ else
   # exception TO was not: deleting a spawn site's pointer paragraph, or renaming the sub-heading both
   # sites resolve by, left the run green — and a spawn site without its pointer silently ignores
   # every project override, which is R5-1 reinstated (R8-2, reproduced three ways).
-  SPAWN_SITES="references/review.md commands/execute.md references/execute.md"
+  SPAWN_SITES="references/review.md references/execute.md"
   SPAWN_HEADING_SUB='### What a spawn site must do'
   MISSING_POINTER=""
   for site in $SPAWN_SITES; do
@@ -718,6 +720,19 @@ else
       MISSING_POINTER="$MISSING_POINTER $site"
     fi
   done
+  # references/execute.md holds THREE spawn sites since slice-103 (step 5's slice-builder, ap's slice-planner and
+  # plan-architect): one site's pointer or fallback could go while another's still satisfied the greps above, so each is
+  # counted on the joined text (the planner's pointer wraps across a line).
+  EXEC_REF_SPAWN_SITES=3
+  exec_joined="$(tr '\n' ' ' < "$(defenced references/execute.md)")"
+  n_ptr="$(printf '%s' "$exec_joined" | grep -o 'What a spawn site *must do' | wc -l | tr -d ' ')"
+  n_fb="$(printf '%s' "$exec_joined" | grep -o 'Could not read *model-defaults\.md' | wc -l | tr -d ' ')"
+  [ "$n_ptr" -ge "$EXEC_REF_SPAWN_SITES" ] || MISSING_POINTER="$MISSING_POINTER references/execute.md(${n_ptr}/${EXEC_REF_SPAWN_SITES} sites)"
+  if [ "$n_fb" -lt "$EXEC_REF_SPAWN_SITES" ]; then
+    fail "references/execute.md states the unreachable-declaration fallback at ${n_fb} of its ${EXEC_REF_SPAWN_SITES} spawn sites (B-R7-1 for the site that lost it)."
+  else
+    pass "references/execute.md states the fallback at each of its ${EXEC_REF_SPAWN_SITES} spawn sites"
+  fi
   if [ -n "$MISSING_POINTER" ]; then
     fail "spawn site(s) that no longer point at the procedure:${MISSING_POINTER}. Without the pointer the site applies no project override at all, and nothing else says so (R5-1's failure, R8-2)."
   else

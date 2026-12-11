@@ -20,7 +20,7 @@
 #   <id>     the plan's own Epic-ID (`epic-<NNN>`) or a slice-ID (`slice-<NNN>`)
 #   <text>   one line, no CR — the event, e.g. `run started`, `merged into main`
 #
-# The line written — the one format of a log line; commands/execute.md does not restate it:
+# The line written — the one format of a log line; /craft:execute (references/execute.md) does not restate it:
 #   - <YYYY-MM-DDTHH:MM:SSZ> · <glyph> · <id> · <text>
 # with the datetime read off the clock (UTC) at the write. CRAFT_LOG_TEST_NOW replaces the clock for
 # scripts/test-autopilot-log.sh only; no command names it.

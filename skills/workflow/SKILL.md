@@ -559,8 +559,8 @@ printing a menu to type into:
   the question again.
 
 **A stop that arms the autopilot cache guard stays text.** Every question asked at a stop that arms the guard — the
-orphan question, the plan gate, the a5 sign-off, and any question a run stops to ask (`commands/execute.md` → *The cache
-guard*) — ends the turn so that the human's answer arrives as the next **prompt**: the `UserPromptSubmit` hook
+orphan question, the plan gate, the a5 sign-off, and any question a run stops to ask (`references/execute.md` →
+`cache-guard`, *The cache guard*) — ends the turn so that the human's answer arrives as the next **prompt**: the `UserPromptSubmit` hook
 `hooks/cache-guard.sh` blocks a prompt that comes after the prompt cache expired, and a click is a tool result the hook
 never sees (and `AskUserQuestion` after the arm would be the tool call after the arm that lets the answer pass
 unguarded). Those questions are rendered as text with their full legend, as below, and answered by typing; every question

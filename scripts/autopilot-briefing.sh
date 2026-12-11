@@ -10,7 +10,7 @@
 # "Stops for you at" lines and the order were its own wording, and prose does not bind it (rules.md → "What an
 # agent must carry or read out verbatim is checked by command"). This helper prints the whole block; a1 and the
 # plan gate only relay it, the way a5 relays epic-digest.sh. THIS HEADER is the one place that defines the
-# block — commands/execute.md points here and does not restate it.
+# block — /craft:execute (references/execute.md → a1) points here and does not restate it.
 #
 # WHAT -----------------------------------------------------------------------
 #   autopilot-briefing.sh --trunk <trunk> <epic-plan>

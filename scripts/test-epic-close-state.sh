@@ -383,9 +383,9 @@ a5pr="$(awk '/^### a5 /{f=1} f&&/^- \*\*\[Y\], `pull-request`/{g=1;next} g&&/^- 
 grep -qF 'Recommended next: /craft:commit' <<<"$a5pr" && ok "execute.md a5's PR bullet hands over to /craft:commit" || bad "execute.md a5's PR bullet lacks 'Recommended next: /craft:commit'"
 grep -qF 'STATE=not-autopilot' "$COMMIT_MD" && bad "commit.md still handles the removed STATE=not-autopilot" || ok "commit.md no longer names STATE=not-autopilot"
 grep -qF '## Epic-close Mode' "$COMMIT_MD" && ok "commit.md has the Epic-close mode" || bad "commit.md lacks '## Epic-close Mode'"
-a5="$(awk '/^### a5 /{f=1} f&&/^## /{exit} f' "$EXECUTE_MD")"
+a5="$(awk '/^### a5 /{f=1; print; next} f&&/^(##|###) /{exit} f' "$EXECUTE_MD")"   # a5 + its #### continuation, up to the next ##/### (slice-103)
 grep -qF 'Recommended next: /craft:commit' <<<"$a5" && ok "execute.md a5 hands over to /craft:commit" || bad "execute.md a5 lacks 'Recommended next: /craft:commit'"
-s5="$(awk '/^### s5 /{f=1;next} f&&/^#{2,3} /{exit} f' "$EXECUTE_MD")"
+s5="$(awk '/^### s5 /{f=1;next} f&&/^(##|###) /{exit} f' "$EXECUTE_MD")"
 grep -qF 'Recommended next: /craft:commit' <<<"$s5" && ok "execute.md s5 hands over to /craft:commit" || bad "execute.md s5 lacks 'Recommended next: /craft:commit'"
 if grep -qF 'closing an epic is not part of an autopilot run' "$EXECUTE_MD"; then bad "execute.md still says closing is not part of the run"
 else ok "execute.md no longer says closing is not part of the run"; fi
