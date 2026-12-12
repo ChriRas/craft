@@ -415,7 +415,7 @@ bash scripts/test-prime-report.sh
 # boundary, anchors in a fence or a comment block (none), CRLF, every ERROR= reason, read-only and /bin/bash 3.2, then holds
 # EVERY references/*.md to the format — anchors well-formed, unique, directly above a heading, each section at most 3,900
 # bytes (context-mode's ~4 KB cut), no exemption — plus the pins on prime.md and test-prime-report.sh and mutated copies
-# that go red. Since slice-100 a lean router (commands/review.md first, commands/commit.md since slice-101, commands/execute.md since slice-102, its autopilot path since slice-103) lists its sections under `## Sections` as
+# that go red. Since slice-100 a lean router (commands/review.md first, commands/commit.md since slice-101, commands/execute.md since slice-102, its autopilot path since slice-103, commands/onboard.md since slice-104) lists its sections under `## Sections` as
 # "- `<anchor>` — …": the map must name every anchor of its reference and no other, and the router stays at or below the
 # size ROUTER_MAX declares. Which anchors prime must have stays test-prime-report.sh's. Keep green.
 bash scripts/test-reference-sections.sh

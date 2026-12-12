@@ -45,7 +45,11 @@ craft/                                    # Plugin repository root
 │   ├── intent-update.md
 │   └── status.md
 ├── references/                           # Reference text a command reads one section at a time (slice-096)
-│   └── prime.md                          # /craft:prime's rules and offers, behind scripts/prime-report.sh
+│   ├── prime.md                          # /craft:prime's rules and offers, behind scripts/prime-report.sh
+│   ├── review.md                         # /craft:review's steps (slice-100)
+│   ├── commit.md                         # /craft:commit's steps, assertions and modes (slice-101)
+│   ├── execute.md                        # /craft:execute's paths, the autopilot run included (slice-102/103)
+│   └── onboard.md                        # /craft:onboard's procedures and shared sub-procedures (slice-104)
 ├── skills/                               # Plugin-shipped universal skills
 │   ├── workflow/SKILL.md                 # The 8-phase loop methodology
 │   ├── debug/SKILL.md                    # Bug verification protocol — slash-invocable as /craft:debug

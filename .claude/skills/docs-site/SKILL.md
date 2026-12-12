@@ -54,7 +54,7 @@ the harness asserts it. Never add prose in one language only.
 | `#turns` | Status graph & branch-offs | status-graph SVG + branch-off table (pause/handoff/block/unblock/abort/debug/release/approval) | `skills/workflow/SKILL.md` §Phase Transition Rules, `commands/{block,unblock,pause,handoff,abort,release,commit,continue}.md`, `skills/debug/SKILL.md` |
 | `#autonomy` | Autonomy taxonomy | L0–L3 cards, action-type override table, bend/override/repeal | `skills/workflow/SKILL.md` |
 | `#execution` | The three execution modes | 3-panel SVG (parallel worktrees / in-place / sequential epic) + orchestrator guarantees | `commands/execute.md`, `commands/release.md` |
-| `#config` | Configuration reference | profile presets table, every block/field/enum/default, rules.md optional blocks, 3 personality tiers | `craft-profile-defaults.md`, `model-defaults.md`, `templates/`, `commands/onboard.md` |
+| `#config` | Configuration reference | profile presets table, every block/field/enum/default, rules.md optional blocks, 3 personality tiers | `craft-profile-defaults.md`, `model-defaults.md`, `templates/`, `commands/onboard.md` + `references/onboard.md` |
 | `#knowledge` | Knowledge model | State/Intent/Rules table, durable-capture routing, file-tree `<pre>` | `skills/workflow/SKILL.md`, `templates/` |
 | `#commands` | Command reference | grouped table of all commands + user-facing skills | `commands/*.md` (count them!) |
 | `#architecture` | Under the hood | anatomy cards (counts!), hooks, agents, self-test harnesses, companion tools, upgrade/cache caveat | `.claude-plugin/*.json`, `hooks/`, `agents/`, `scripts/` |
@@ -83,7 +83,7 @@ Map what changed since docs were last touched
 | `commands/*.md` | `#commands` row + the section that explains that command's phase |
 | `skills/workflow/SKILL.md` | `#loop`, `#turns`, `#autonomy`, `#knowledge` |
 | `skills/debug/SKILL.md` | debug row in `#turns` |
-| `templates/`, `craft-profile-defaults.md`, `model-defaults.md`, `commands/onboard.md` | `#config` |
+| `templates/`, `craft-profile-defaults.md`, `model-defaults.md`, `commands/onboard.md` + `references/onboard.md` | `#config` |
 | `hooks/`, `scripts/`, `agents/`, `.claude-plugin/` | `#architecture` + badge counts |
 | `plugin.json` version bump | badge line + footer version |
 | new status token / transition row | status-graph SVG + branch-off table |
