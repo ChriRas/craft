@@ -13,7 +13,7 @@
 # other keys, indentation, a symlinked file and the file mode preserved, idempotency, the backup byte-equal;
 # every refusal writes nothing; --apply → --remove restores each original command; the written command really
 # runs — executed with a JSON on stdin, its output equal to the original command's and the tap file written;
-# and the pinned call sites in references/prime.md (prime step 4h) and commands/onboard.md.
+# and the pinned call sites in references/prime.md (prime step 4h) and references/onboard.md (slice-104).
 
 set -uo pipefail
 
@@ -449,7 +449,7 @@ done
 
 echo "== pinned call sites"
 P="$REPO_ROOT/references/prime.md"
-O="$REPO_ROOT/commands/onboard.md"
+O="$REPO_ROOT/references/onboard.md"   # onboard's sub-procedures live in its reference since slice-104
 H4H="$(section "$P" '### 4h. ')"
 expect "prime has step 4h"                     "$(grep -c '^### 4h\. ' "$P")" "1"
 expect "prime 4h names the helper"            "$(has "$H4H" 'scripts/ensure-statusline-tap\.sh')" "yes"

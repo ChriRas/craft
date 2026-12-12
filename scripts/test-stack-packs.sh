@@ -38,7 +38,8 @@
 #   B1  toolchain rule exactly one content line carries `<!-- craft:existing-toolchain -->`: a project's
 #                      existing toolchain wins over a pack's default. Stated once there, never in a pack.
 #
-# The /craft:onboard detection table (commands/onboard.md → ### Detection table):
+# The /craft:onboard detection table (references/onboard.md → the stack-pack-detection section's **Detection table**
+# line, slice-104):
 #
 #   D1  coverage       every shipped pack has a row naming it as the candidate.
 #   D2  precedence     a more specific signal is checked before the one it builds on — the pairs in
@@ -244,15 +245,15 @@ else:
         bad(f"B1 the baseline carries {len(marked)} lines marked {MARKER} — exactly one is required")
 
 # detection table
-ob = content(os.path.join(root, "commands", "onboard.md"))
+ob = content(os.path.join(root, "references", "onboard.md"))
 try:
-    start = next(i for i, l in enumerate(ob) if l.strip() == "### Detection table")
+    start = next(i for i, l in enumerate(ob) if l.strip() == "**Detection table**")
 except StopIteration:
-    bad("D0 commands/onboard.md has no '### Detection table'"); start = None
+    bad("D0 references/onboard.md has no '**Detection table**'"); start = None
 rows = []
 if start is not None:
     for l in ob[start + 1:]:
-        if l.startswith("#"):
+        if l.startswith("#") or l.startswith("**"):
             break
         if l.startswith("|") and not re.fullmatch(r"\|[\s|:-]+\|", l.strip()):
             m = re.search(r"`([^`]+)`\s*\|\s*$", l)
@@ -301,10 +302,10 @@ trap 'rm -rf "$TMP"' EXIT
 fixture() {
   local f
   f="$(mktemp -d "$TMP/f.XXXXXX")"
-  mkdir -p "$f/skills" "$f/templates" "$f/commands"
+  mkdir -p "$f/skills" "$f/templates" "$f/references"
   cp -R "$REPO"/skills/stack-* "$REPO/skills/senior-developer" "$f/skills/"
   cp -R "$REPO/templates/stack-pack" "$f/templates/"
-  cp "$REPO/commands/onboard.md" "$f/commands/"
+  cp "$REPO/references/onboard.md" "$f/references/"
   printf '%s' "$f"
 }
 
@@ -373,17 +374,17 @@ red "As of not a date"     "not a YYYY-MM-DD"           "$L/SKILL.md" '__import_
 red "Basis unknown"        "allowed: research"          "$L/SKILL.md" '__import__("re").sub(r"Basis: \S+", "Basis: memory", s, count=1)'
 red "research without URL" "without an https"           "$L/SKILL.md" '__import__("re").sub(r"Basis: \S+", "Basis: research", s, count=1)'
 red "no source line"       "no '- ' source line"        "$L/SKILL.md" 's[: s.index("## Sources")] + "## Sources\n\n" + __import__("re").search(r"(?m)^> As of: .*$", s).group(0) + "\n"'
-red "pack without row"     "has no detection row"       "commands/onboard.md" '__import__("re").sub(r"(?m)^\|[^\n]*`stack-php-laravel` \|\n", "", s, count=1)'
+red "pack without row"     "has no detection row"       "references/onboard.md" '__import__("re").sub(r"(?m)^\|[^\n]*`stack-php-laravel` \|\n", "", s, count=1)'
 # swap(s, a, b) for the detection table: the row naming `a` and the row naming `b` trade places
 SWAP='(lambda ls: (lambda i, j: "\n".join(ls[:i] + [ls[j]] + ls[i+1:j] + [ls[i]] + ls[j+1:])))(s.split("\n"))(*sorted(next(k for k, l in enumerate(s.split("\n")) if l.startswith("|") and x in l) for x in ("`stack-php-shopware6`", "`stack-php-symfony`")))'
-red "precedence broken"    "precedence broken"          "commands/onboard.md" "$SWAP"
-red "none not last"        "D3 the last row is none"    "commands/onboard.md" '__import__("re").sub(r"(?m)^\|[^\n]*`none` \|\n", "", s, count=1)'
-red "no detection table"   "no '### Detection table'"   "commands/onboard.md" 's.replace("### Detection table", "### Detection", 1)'
+red "precedence broken"    "precedence broken"          "references/onboard.md" "$SWAP"
+red "none not last"        "D3 the last row is none"    "references/onboard.md" '__import__("re").sub(r"(?m)^\|[^\n]*`none` \|\n", "", s, count=1)'
+red "no detection table"   "D0 references/onboard.md has no" "references/onboard.md" 's.replace("**Detection table**", "**Detection**", 1)'
 red "placeholder left"     "C6 placeholder left in references/test-patterns.md" "$L/references/test-patterns.md" 's + "\n- {{anti_pattern}}\n"'
 red "placeholder in SKILL" "C6 placeholder left in SKILL.md" "$L/SKILL.md" 's.replace("## Anti-Patterns\n", "## Anti-Patterns\n\n- {{anti_pattern}}\n", 1)'
 red_fs "references subdir" "is a directory" "mkdir $L/references/extra"
 BASH_SWAP="${SWAP//stack-php-shopware6/stack-bash}"
-red "bash above go"        "stack-bash sits directly above none" "commands/onboard.md" "${BASH_SWAP//stack-php-symfony/stack-go}"
+red "bash above go"        "stack-bash sits directly above none" "references/onboard.md" "${BASH_SWAP//stack-php-symfony/stack-go}"
 red "template dmi removed" "templates/stack-pack: C1 disable" "templates/stack-pack/SKILL.md.template" 's.replace("disable-model-invocation: true\n", "", 1)'
 red "template no Sources"  "templates/stack-pack: C2 missing" "templates/stack-pack/SKILL.md.template" 's.replace("## Sources", "## Quellen", 1)'
 red "template ref missing" "references/absent.md is listed but missing" "templates/stack-pack/SKILL.md.template" 's.replace("`references/test-patterns.md` —", "`references/test-patterns.md`, `references/absent.md` —", 1)'
@@ -411,7 +412,7 @@ import re
 p = "skills/stack-zz-demo/SKILL.md"
 s = open(p).read()
 open(p, "w").write(s.replace("name: stack-php-laravel", "name: stack-zz-demo", 1))
-p = "commands/onboard.md"
+p = "references/onboard.md"
 s = open(p).read()
 open(p, "w").write(re.sub(r"(?m)^(\|[^\n]*`stack-bash` \|)$", "| a demo signal | `stack-zz-demo` |\n\\1", s, count=1))
 PY

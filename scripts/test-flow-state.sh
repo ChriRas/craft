@@ -331,7 +331,7 @@ case "$recap_step4" in *"Ready for Phase"*) ok "recap Step 4 still asks the ques
 case "$recap_before_q" in *"flow-state.sh"*"--mode"*) ok "recap Step 4 names flow-state.sh and --mode before its question" ;; *) bad "recap Step 4 does not name flow-state.sh and --mode before its question (under auto it would still ask)" ;; esac
 case "$recap_before_q" in *'${CLAUDE_PLUGIN_ROOT}/scripts/flow-state.sh'*) ok "recap Step 4 hands over the resolved helper path" ;; *) bad "recap Step 4 does not hand over \${CLAUDE_PLUGIN_ROOT}/scripts/flow-state.sh" ;; esac
 
-for f in references/prime commands/onboard; do   # prime's step 4d lives in references/prime.md since slice-096
+for f in references/prime references/onboard; do   # prime's step 4d (slice-096) and onboard's Profile Config (slice-104) live in their references
   c="$(cat "$REPO/$f.md")"
   case "$c" in *"Slice Flow"*) ok "$f.md names the Slice Flow block" ;; *) bad "$f.md does not name the Slice Flow block" ;; esac
 done

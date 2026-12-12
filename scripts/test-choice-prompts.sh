@@ -89,7 +89,8 @@ commands/execute.md 0 0 0
 references/execute.md 2 3 6
 commands/handoff.md 2 0 0
 commands/intent-update.md 2 0 0
-commands/onboard.md 13 0 1
+commands/onboard.md 0 0 0
+references/onboard.md 13 0 1
 commands/pause.md 2 0 0
 commands/plan.md 7 0 0
 references/prime.md 4 0 0
@@ -117,7 +118,7 @@ references/commit.md 5
 commands/continue.md 1
 references/execute.md 1
 commands/intent-update.md 1
-commands/onboard.md 5
+references/onboard.md 5
 commands/plan.md 1
 references/prime.md 2
 commands/recap.md 1

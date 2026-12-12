@@ -16,6 +16,7 @@
 #   - the section map of a lean router (slice-100): a command with a `## Sections` heading names every anchor of its
 #     references/<command>.md there as a list item "- `<anchor>` — …", and every such item is an anchor (both
 #     directions); and each router stays at or below the size declared in ROUTER_MAX;
+#     in a router's reference every heading after the first anchor sits directly below an anchor (slice-104);
 # Which anchors a command without a map must have is that command's own harness (prime: test-prime-report).
 # It writes nothing outside its own mktemp directory (removed on exit).
 
@@ -169,6 +170,7 @@ ROUTER_MAX='
 review 8000
 commit 15000
 execute 20000
+onboard 8000
 '
 # map_errs <repo-like root>: one ERR line per broken map or router size.
 map_errs() {
@@ -182,6 +184,13 @@ map_errs() {
     for a in $anchors; do grep -qx "$a" <<<"$map" || echo "ERR commands/$c.md: anchor $a is missing from its ## Sections map"; done
     for a in $map; do grep -qx "$a" <<<"$anchors" || echo "ERR commands/$c.md: map item $a is no anchor of references/$c.md"; done
     [[ "$(printf '%s\n' "$map" | sort | uniq -d)" == "" ]] || echo "ERR commands/$c.md: a map item twice"
+    # A heading no anchor opens ends the section above it, so the reader drops what follows (slice-104 review R1-1):
+    # in a router's reference every heading after the first anchor sits directly below an anchor. (references/prime.md
+    # keeps unanchored headings on purpose — it is no router's reference.)
+    bash "$RG" blank markdown "$ref" 2>/dev/null | sed 's/\r$//' | awk -v r="references/$c.md" '
+      /^<!-- craft:anchor [a-z0-9-]+ -->$/ { seen = 1; prev = "a"; next }
+      seen && /^##+ / && prev != "a" { print "ERR " r ":" NR ": a heading no anchor opens — it cuts the section above it short" }
+      { prev = "" }'
     max="$(awk -v c="$c" '$1 == c {print $2}' <<<"$ROUTER_MAX")"
     [[ -n "$max" ]] || { echo "ERR commands/$c.md: a router with no ROUTER_MAX entry"; continue; }
     n="$(wc -c < "$cmd" | tr -d ' ')"
@@ -259,6 +268,8 @@ mfresh; sed 's/^- `step-3-present` — /- `step-3-gone` — /' "$REPO/commands/r
 mfresh; head -c 9000 /dev/zero | tr '\0' 'x' >> "$M/commands/review.md"; map_red "the review router over its size"
 mfresh; sed 's/^## Sections$/## Sections (in order)/' "$REPO/commands/review.md" > "$M/commands/review.md"; map_red "the review router's ## Sections heading renamed"
 mfresh; printf '<!-- craft:anchor extra-step -->\n### Extra\ntext\n' >> "$M/references/review.md"; map_red "a new anchor the map does not name"
+mfresh; awk '{print} /^### Step 3 — Present the findings$/ {print ""; print "#### A stray sub-heading"}' "$REPO/references/review.md" > "$M/references/review.md"
+map_red "a heading inside a router's reference that no anchor opens"
 
 cp "$REPO/commands/prime.md" "$ROOT/prime.md"
 printf "   awk -v a='<anchor>' '\$0 ~ \"craft:anchor \" a \" \" {f=1; next}' references/prime.md\n" >> "$ROOT/prime.md"
