@@ -124,7 +124,8 @@
   directly above a heading, each section at most 3,900 bytes, no exemption. Since slice-100 a lean router lists its
   sections under `## Sections`; the map must name every anchor of its reference and no other, and the router stays
   within the size `ROUTER_MAX` declares. Since slice-101 `/craft:commit` too (`ROUTER_MAX` 15000); since slice-102
-  `/craft:execute`, its autopilot path since slice-103 (`ROUTER_MAX` 20000); the mutation copies hold only the file they
+  `/craft:execute`, its autopilot path since slice-103 (`ROUTER_MAX` 20000); since slice-104 `/craft:onboard`
+  (`ROUTER_MAX` 8000); the mutation copies hold only the file they
   change.
 - **Lint / Format:** none enforced.
 - **Static Analysis:** n/a.
