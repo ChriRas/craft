@@ -91,6 +91,52 @@
 # search, a browser opening file://). The rule in skills/senior-developer/SKILL.md covers them by
 # conduct. Masking a value that slips through is a follow-up (roadmap F13).
 #
+# DEV ACCESS (F14, slice-107) ------------------------------------------------
+# The one exception: credentials of a test system the human declared. `.claude/project/rules.md`
+# → `## Dev Access (optional)` names dev files (`- <path>`, relative to the project root) and a
+# `- Production-Hosts: <host>, …` tripwire (`*` allowed). A declared file is a secret for every
+# tool; only a Read of exactly that file can get past the deny — as `ask`, never `allow`, so
+# Claude Code shows the human a permission prompt and only the human's click lets the values in.
+# The Read asks when every check passes, else it is denied naming the failed check:
+#   environments  local  development  staging  test
+#   - rules.md was judged for example regions (example-regions.sh ran), and every line of the
+#     section that names production or live hosts — bullet, numbered, plain, bold, a table row —
+#     reads as `Production-Hosts: <host>, …` (a URL form, an IDN, `*` wildcards, `none`); any other
+#     such line turns dev access off, and so does a section without one (the tripwire is required).
+#     Known limit: a prose line starting with Production or Live and holding a colon reads as one.
+#     A backticked path is always a declaration; an unquoted bullet when it is one word or its first
+#     word holds `/` or `.` (else it is prose);
+#   - the path is relative and inside the project, the file is a regular file and no directory on
+#     its path is a symlink, at most 64 KB, UTF-8;
+#   - it lies in a git repository, is gitignored and untracked (it can never be committed);
+#   - its first line is `# craft:dev-access environment=<one of the above> hosts=<host[:port],…>`;
+#   - no header host is on Production-Hosts;
+#   - every other line is `KEY=value` (`export` allowed) or a comment — a commented `KEY=value` is
+#     checked as a value, a URL in a prose comment only against Production-Hosts — and every host is
+#     one of the header's hosts (case and a trailing dot ignored; a header host without a port
+#     allows any port): each host of every URL authority (`scheme://`, scheme-relative `//`, a
+#     multi-host `a:1,b:2`, userinfo skipped) and the value of a key ending in HOST, HOSTS,
+#     HOSTNAME, DOMAIN, SERVER, SERVERS, ENDPOINT or ADDR (a list split at `,` and blanks). A URL
+#     with a backslash, a host holding `$` or one host outside them denies the whole file, naming
+#     it; a host key holding no host (empty, null, none, false, a `/path`, `:port`), an inline
+#     ` # comment` (outside quotes) is no host; `${KEY}` of a key the same file sets is checked as
+#     that key's values.
+#   Known limit: a bare host (no `//`) under any other key (`DB=db.prod.example.com`) is not seen
+#   — the human's prompt, which names the header's hosts, is the last check.
+# The `ask` reason comes in the chat language (German or English, any other → English): the CRAFT
+# profile's `Chat:` (unless `system`), else Claude Code's `language` setting (managed > local >
+# project > user; a `--settings` flag is invisible to a hook), else the OS UI language (macOS
+# AppleLanguages, else LC_ALL / LC_MESSAGES / LANG), else English. Deny reasons stay English.
+# `remember=always` in the header (the only value): the first Read asks; after the human's click
+# the PostToolUse hook dev-access-approve.sh (this file's `--post-read`) records the content's
+# sha256 in `<project>/.craft/dev-access-approved`, and a later Read of the same content gets no
+# decision from the guard (the normal permission flow) — headless runs included. A changed file
+# asks again. The agent cannot forge a record: it would need the hash, i.e. the file it cannot read.
+# Probed 2026-12-13 (Claude Code 2.1.346, design record .claude/project/design/dev-access.md): no
+# allow rule and no permission mode (bypassPermissions, acceptEdits, auto) turns this `ask` into
+# an allow; headless (`claude -p`, an autopilot run) it is a deny, and a subagent's Read is judged
+# alike.
+#
 # FAIL-CLOSED ----------------------------------------------------------------
 # hooks.json registers this hook with "onFailure": "block" (Claude Code ≥ 2.1.295): a hook that
 # cannot start, times out or exits unexpectedly blocks the call. Inside, doubt means deny: no
@@ -98,7 +144,8 @@
 # reason. The reason never carries file content, only paths and patterns.
 #
 # RUNTIME: this wrapper is bash-3.2-compatible (hooks run with whatever bash Claude Code hands
-# them); the judgment runs in `python3 -I`. Output: nothing (allow) or one PreToolUse deny JSON.
+# them); the judgment runs in `python3 -I`. Output: nothing (allow) or one PreToolUse deny JSON
+# (or, for a declared dev file, one `ask` JSON).
 
 set -u
 
@@ -110,7 +157,7 @@ deny_static() {  # deny_static REASON — REASON must be JSON-safe (fixed text o
 }
 
 IFS= read -r -d '' PYSRC <<'PY'
-import fnmatch, glob, json, os, re, shlex, subprocess, sys, time
+import fnmatch, glob, hashlib, json, os, re, shlex, subprocess, sys, tempfile, time
 
 HOOK_DIR = sys.argv[1]
 MODE = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -120,6 +167,7 @@ DEFAULT_SECRET = (".env", ".env.*", "*.env", ".envrc", "*.pem", "*.key", "*.p12"
                   "auth.json", ".netrc", "_netrc", ".git-credentials")
 DEFAULT_EXCEPT = (".env.example", ".env.dist", ".env.sample")
 CONTENT_FILES = (".npmrc", ".pypirc")
+DEV_ENVIRONMENTS = ("local", "development", "staging", "test")
 TOKEN_RE = re.compile(r"(?i)(_authtoken|_auth|_password|password|token)\s*[=:]\s*(\S+)")
 VARREF_RE = re.compile(r"""["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?""")
 
@@ -173,6 +221,8 @@ if MODE == "--defaults":
         print("EXCEPT=" + p)
     for p in CONTENT_FILES:
         print("CONTENT=" + p)
+    for p in DEV_ENVIRONMENTS:
+        print("DEV_ENV=" + p)
     sys.exit(0)
 
 TAIL = (" CRAFT agents never read secrets (F11). Do not read it another way, and do not suggest "
@@ -185,6 +235,11 @@ class Deny(Exception):
     pass
 
 
+class Ask(Exception):
+    """A declared dev file that passed every check: the human decides (F14)."""
+    pass
+
+
 def deny(reason):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                              "permissionDecision": "deny",
@@ -192,17 +247,26 @@ def deny(reason):
     sys.exit(0)
 
 
+def ask(reason):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                             "permissionDecision": "ask",
+                                             "permissionDecisionReason": "secrets guard: " + reason}}))
+    sys.exit(0)
+
+
 # --- patterns -------------------------------------------------------------------------------
 
 def load_rules(project):
-    """(added, exceptions) from rules.md -> ## Secret Files (optional)."""
+    """(added, exceptions, dev) from rules.md -> ## Secret Files (optional) and ## Dev Access
+    (optional); dev = {"files": [...], "prod": [...], "trusted": bool}."""
+    dev = {"files": [], "prod": [], "trusted": False, "broken": None, "prod_seen": False}
     f = os.path.join(project, ".claude", "project", "rules.md")
     if not os.path.isfile(f):
-        return [], []
+        return [], [], dev
     try:
         with open(f, encoding="utf-8", errors="replace") as fh:
-            if not re.search(r"(?im)^## +secret files", fh.read()):
-                return [], []   # no section: skip the example-regions run (most of a call's cost)
+            if not re.search(r"(?im)^## +(secret files|dev access)", fh.read()):
+                return [], [], dev   # no section: skip the example-regions run (most of a call's cost)
     except Exception:
         pass
     helper = os.path.normpath(os.path.join(HOOK_DIR, "..", "scripts", "example-regions.sh"))
@@ -220,20 +284,54 @@ def load_rules(project):
             with open(f, encoding="utf-8", errors="replace") as fh:
                 text = fh.read()
         except Exception:
-            return [], []
+            return [], [], dev
     added, exc = [], []
-    in_sec = False
+    dev["trusted"] = trusted   # dev access needs the example regions judged (doubt means deny)
+    sec = None
     for ln in text.splitlines():
         ln = ln.rstrip("\r")
         if ln.startswith("## "):
-            in_sec = ln[3:].strip().lower().startswith("secret files")
+            head = ln[3:].strip().lower()
+            sec = "secret" if head.startswith("secret files") else \
+                  "dev" if head.startswith("dev access") else None
             continue
-        if not in_sec:
+        if sec is None:
             continue
+        if sec == "dev" and not re.match(r"^\s*(>|<!--)", ln):
+            # the tripwire, written on any line (bullet, numbered, plain, bold, a table row): a line
+            # that names production / live hosts must read as `Production-Hosts: <host>, …` (or
+            # `none`), else dev access turns off — doubt means deny, never a dropped tripwire
+            plain = re.sub(r"^\s*(?:[-*+]|\d+[.)])\s+", "", ln)
+            # emphasis and code marks go, never a `*` of an entry (`prod-*.example.com` is a wildcard)
+            plain = re.sub(r"\*\*|__|`", "", plain).replace("|", " ").strip()
+            plain = re.sub(r"^\*+|(?<=:)\*+", "", plain).strip()
+            # a word, never part of a path or file name (`dev-prod-host.env`)
+            if re.search(r"(?i)(?<![\w./-])(prod\w*?|live)[\s_-]+hosts?(?![\w./-])", plain) or \
+                    re.match(r"(?i)^(prod\w*|live)(?!\.)[^:]*:", plain):   # not a file name (`prod.env`)
+                pm = re.match(r"(?i)^production[ _-]hosts\s*:\s*(.*)$", plain)
+                raw = [h.strip() for h in pm.group(1).split(",") if h.strip()] if pm else []
+                if pm and len(raw) == 1 and raw[0].strip("()").lower() in ("none", "—", "-"):
+                    dev["prod_seen"] = True   # stated: no live host
+                    continue
+                entries = [norm_host(h) for h in raw]
+                if not entries or not all(PROD_ENTRY_RE.match(h) for h in entries):
+                    dev["broken"] = ("its production line (`" + plain + "`) cannot be read as "
+                                     "`Production-Hosts: <host>, …`")
+                dev["prod"] += [h for h in entries if PROD_ENTRY_RE.match(h)]
+                dev["prod_seen"] = dev["prod_seen"] or bool(pm and entries)
+                continue
         m = re.match(r"^\s*[-*]\s+(.*)$", ln)
         if not m:
             continue
         body = m.group(1).strip()
+        if sec == "dev":
+            bt = re.match(r"^`([^`]+)`", body)
+            if bt:   # a backticked path is always a declaration
+                dev["files"].append(bt.group(1).strip())
+            elif (len(body.split()) == 1 and not re.search(r"[*?\[]", body)) or \
+                    (body.split() and ("/" in body.split()[0] or "." in body.split()[0])):
+                dev["files"].append(body.split()[0])   # else a prose bullet: no declaration
+            continue
         neg = False
         if body.startswith("!"):
             neg, body = True, body[1:].lstrip()
@@ -248,7 +346,7 @@ def load_rules(project):
                 exc.append(pat)
         else:
             added.append(pat)
-    return added, exc
+    return added, exc, dev
 
 
 def git_out(args, cwd, timeout=5):
@@ -293,8 +391,9 @@ class Judge:
     def __init__(self, project, cwd):
         self.project = os.path.normpath(project)
         self.cwd = cwd
-        added, exc = load_rules(self.project)
-        self.secret = list(DEFAULT_SECRET) + added
+        added, exc, self.dev = load_rules(self.project)
+        # a declared dev file is a secret for every tool; only a Read of it can reach the human
+        self.secret = list(DEFAULT_SECRET) + added + self.dev["files"]
         self.exc = list(DEFAULT_EXCEPT)
         # a project's own exceptions free files under its own roots only, never a `~/` path
         self.exc_project = [e for e in exc if not e.strip().startswith("~")]
@@ -437,9 +536,345 @@ def judge_read(judge, ti, cwd):
     fp = ti.get("file_path") or ""
     if not fp:
         return
+    dev = dev_file(judge, absolute(fp, cwd))
+    if dev:
+        judge_dev_read(judge, *dev)
+        return   # remembered: no decision of the guard's, the normal permission flow decides
     hit = judge.classify(absolute(fp, cwd))
     if hit:
         raise Deny(hit[0] + " is a secret file (matches `" + hit[1] + "`)." + TAIL)
+
+
+# --- dev access (F14, slice-107) ------------------------------------------------------------
+
+DEV_HEADER_RE = re.compile(r"^#\s*craft:dev-access\s+(.*)$")
+DEV_LINE_RE = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
+# a URL's authority, scheme-relative (`//host`) included; it may list several hosts (`a:1,b:2`)
+URL_AUTH_RE = re.compile(r"(?:[A-Za-z][A-Za-z0-9+.-]*:|(?<![^\s'\"=,;(]))//([^/\s'\"?#]*)")
+# keys whose value is a host (or a list of hosts) without a scheme: PGHOST, DB_SERVER, API_ENDPOINT …
+HOST_KEY_RE = re.compile(r"(?i)(HOST|HOSTS|HOSTNAME|DOMAIN|SERVER|SERVERS|ENDPOINT|ADDR)$")
+PROD_ENTRY_RE = re.compile(r"^(\[[0-9a-f:.]+\]|[^\W_*?.-][\w*?.-]*|[*?][\w*?.-]*)$")
+
+
+def dev_file(judge, absp):
+    """(declared, root, absp) when ABSP is a dev file rules.md declares, under a project root."""
+    for decl in judge.dev["files"]:
+        d = decl.strip()
+        if d.startswith("./"):
+            d = d[2:]
+        for root in judge.roots():
+            if os.path.normpath(os.path.join(root, d)) == absp:
+                return (decl, root, absp)
+    return None
+
+
+def idn(h):
+    """A host in its ASCII (punycode) form, so `münchen.example` and `xn--mnchen-3ya.example` match."""
+    try:
+        return h.encode("idna").decode("ascii").lower() if not h.isascii() else h
+    except Exception:
+        return h
+
+
+def host_port(h):
+    h = idn(h.strip().strip("'\"").lower())
+    if h.startswith("["):
+        i = h.find("]")
+        return h[:i + 1], (h[i + 2:] if h[i + 1:i + 2] == ":" else "")
+    if h.count(":") == 1:
+        a, b = h.split(":")
+        return a.rstrip("."), b
+    return h.rstrip("."), ""
+
+
+def norm_host(h):
+    """A Production-Hosts entry as a bare host: no scheme, userinfo, path, port or trailing dot."""
+    h = h.strip().strip("'\"`").lower()
+    h = re.sub(r"^[a-z][a-z0-9+.-]*://", "", h)
+    h = h.split("/")[0].split("@")[-1]
+    return host_port(h)[0]
+
+
+def prod_match(host, pattern):
+    if pattern.startswith("["):
+        return host == pattern   # an IPv6 literal: `[` is no character class here
+    return fnmatch.fnmatchcase(host, pattern)
+
+
+def value_text(val):
+    """A dev-file value as dotenv reads it: a quoted one up to its closing quote (escapes honoured,
+    `#` kept), an unquoted one up to an inline ` #` comment; an unclosed quote keeps the whole value."""
+    v = val.strip()
+    q = re.match(r"""^"((?:[^"\\]|\\.)*)"|^'([^']*)'""", v)
+    if q:
+        return q.group(1) if q.group(1) is not None else q.group(2)
+    if v[:1] in ("'", '"'):
+        return v
+    return re.split(r"\s+#", v, 1)[0].strip()
+
+
+def value_hosts(key, val):
+    """Every host a dev file's value names: each host of every URL authority, and the value of a
+    host key (`PGHOST`, `DB_SERVER`, a comma list). A backslash in a URL is doubt (None)."""
+    v = value_text(val)
+    found = []
+    for m in URL_AUTH_RE.finditer(v):
+        if "\\" in m.group(0):
+            return None
+        auth = m.group(1).rsplit("@", 1)[-1]
+        found += [a for a in auth.split(",") if a]
+    if HOST_KEY_RE.search(key) and v.lower() not in ("", "null", "none", "false") and not v.startswith("/"):
+        # each element of a list: a URL one was read above, every other one is a bare host
+        found += [a.split("/")[0].rsplit("@", 1)[-1] for a in re.split(r"[,\s]+", v) if a and "//" not in a]
+    return [f.lstrip(".") for f in found if host_port(f.lstrip("."))[0]]   # `:8000` names no host
+
+
+def host_allowed(h, declared):
+    host, port = host_port(h)
+    for d in declared:
+        dh, dp = host_port(d)
+        if dh == host and (not dp or dp == port):
+            return True
+    return False
+
+
+def judge_dev_read(judge, decl, root, absp):
+    """A Read of a declared dev file: every check passes → Ask (or, for a `remember=always` file
+    whose content the human approved before, return: no prompt); any check fails → Deny."""
+    info = dev_checks(judge, decl, root, absp)
+    if info["remember"] and dev_approved(root, decl, info["digest"]):
+        return
+    lang = chat_language(judge.project)
+    raise Ask(ASK_TEXT[lang].format(name=info["name"], env=info["env"], hosts=", ".join(info["hosts"]))
+              + (REMEMBER_TEXT[lang] if info["remember"] else ""))
+
+
+def approvals_file(root):
+    return os.path.join(root, ".craft", "dev-access-approved")
+
+
+def dev_approved(root, decl, digest):
+    try:
+        with open(approvals_file(root), encoding="utf-8") as fh:
+            return (digest + " " + decl.strip()) in [ln.rstrip("\n") for ln in fh]
+    except Exception:
+        return False
+
+
+def dev_checks(judge, decl, root, absp):
+    """Every check of a declared dev file; Deny naming the first that fails, else its facts."""
+    name = judge.display(absp)
+    def no(why):
+        raise Deny(name + " is declared for dev access in rules.md, but " + why + " So it stays a "
+                   "secret file and is denied. The human fixes the file or its declaration." + TAIL)
+    if not judge.dev["trusted"]:
+        no("rules.md could not be checked for example regions (scripts/example-regions.sh did not "
+           "run), so the declaration cannot be trusted.")
+    if judge.dev.get("broken"):
+        no(judge.dev["broken"] + ", so the production tripwire cannot work.")
+    if not judge.dev.get("prod_seen"):
+        no("rules.md names no `Production-Hosts:` line under `## Dev Access` — the tripwire is required "
+           "(`- Production-Hosts: none` when no live host exists).")
+    d = decl.strip()
+    if d.startswith("~") or os.path.isabs(d) or ".." in d.replace("\\", "/").split("/"):
+        no("its path is not inside the project (a dev file is named relative to the project root).")
+    if os.path.islink(absp) or not os.path.isfile(absp):
+        no("it is " + ("a symlink" if os.path.islink(absp) else "not a regular file") + ".")
+    if os.path.realpath(absp) != os.path.normpath(os.path.join(os.path.realpath(root), d[2:] if d.startswith("./") else d)):
+        no("a directory on its path is a symlink.")
+    top = git_out(["rev-parse", "--show-toplevel"], os.path.dirname(absp))
+    if top is None:
+        no("it is not inside a git repository, so the guard cannot check that it is gitignored.")
+    if git_out(["ls-files", "--error-unmatch", "--", absp], os.path.dirname(absp)) is not None:
+        no("git tracks it — a dev file must never be committed.")
+    if git_out(["check-ignore", "-q", "--", absp], os.path.dirname(absp)) is None:
+        no("it is not gitignored — a dev file must never be committed.")
+    try:
+        if os.path.getsize(absp) > 65536:
+            no("it is larger than 64 KB.")
+        with open(absp, "rb") as fh:
+            raw = fh.read()
+        lines = raw.decode("utf-8", errors="strict").splitlines()
+    except Deny:
+        raise
+    except Exception:
+        no("it could not be read as UTF-8 text.")
+    hm = DEV_HEADER_RE.match(lines[0].strip()) if lines else None
+    if not hm:
+        no("its first line is not the header `# craft:dev-access environment=<env> hosts=<host,…>`.")
+    kv = dict(re.findall(r"([a-z-]+)=(\S+)", hm.group(1)))
+    remember = kv.get("remember", "").lower()
+    if remember not in ("", "always"):
+        no("its header sets `remember=" + remember + "` — the only value is `remember=always`.")
+    env = kv.get("environment", "").lower()
+    if env not in DEV_ENVIRONMENTS:
+        no("its header names the environment `" + (env or "(none)") + "` — only "
+           + " / ".join(DEV_ENVIRONMENTS) + " can be dev access.")
+    hosts = [h.lower() for h in kv.get("hosts", "").split(",") if h.strip()]
+    if not hosts:
+        no("its header names no hosts.")
+    prod = judge.dev["prod"]
+    for h in hosts:
+        if any(prod_match(host_port(h)[0], p) for p in prod):
+            no("its header names `" + h + "`, which rules.md lists under Production-Hosts.")
+    values = {}   # KEY → every value the file sets for it (comments excluded)
+    for l in lines[1:]:
+        m = DEV_LINE_RE.match(l.strip())
+        if m:
+            values.setdefault(m.group(1), []).append(m.group(2).strip())
+
+    def resolved(val, depth=0):
+        """VAL, or — when it is only `${KEY}` / `$KEY` of a key this file sets — each value of that
+        key, followed up to three steps (a reference is checked by the referencing key's rules)."""
+        ref = re.fullmatch(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?", value_text(val))
+        if not ref or ref.group(1) not in values or depth > 2:
+            return [val]
+        return [r for v in values[ref.group(1)] for r in resolved(v, depth + 1)]
+
+    for i, ln in enumerate(lines[1:], 2):
+        t = ln.strip()
+        if not t:
+            continue
+        prose = False
+        if t.startswith("#"):
+            # a comment is checked too: a commented-out production value is the commonest paste; a
+            # prose comment (a doc link) is checked against Production-Hosts only
+            c = t.lstrip("#").strip()
+            m = DEV_LINE_RE.match(c)
+            key, val = (m.group(1), m.group(2).strip()) if m else ("a comment", c)
+            prose = not m
+        else:
+            m = DEV_LINE_RE.match(t)
+            if not m:
+                no("line " + str(i) + " is no `KEY=value` line, so the guard cannot check it.")
+            key, val = m.group(1), m.group(2).strip()
+        for v in resolved(val):
+            found = value_hosts(key, v)
+            if found is None:
+                no("line " + str(i) + " (`" + key + "`) holds a URL with a backslash, which parsers "
+                   "read differently, so the guard cannot tell its host.")
+            for h in found:
+                if prose:
+                    bad = any(prod_match(host_port(h)[0], p) for p in prod)
+                else:
+                    bad = "$" in h or not host_allowed(h, hosts) or \
+                        any(prod_match(host_port(h)[0], p) for p in prod)
+                if bad:
+                    no("line " + str(i) + " (`" + key + "`) points at `" + h + "`, a host outside its "
+                       "header's hosts or on Production-Hosts — one such host denies the whole file.")
+    return {"name": name, "env": env, "hosts": hosts, "remember": remember == "always",
+            "digest": "sha256:" + hashlib.sha256(raw).hexdigest()}
+
+
+def post_read(ev):
+    """PostToolUse (Read): a Read of a `remember=always` dev file ran — only the human's click lets
+    one run — so its content hash is recorded; the next Read of the same content asks no more.
+    Never prints, never blocks; whatever goes wrong records nothing (the next Read asks)."""
+    ti = ev.get("tool_input") or {}
+    if ev.get("tool_name") != "Read" or not isinstance(ti, dict) or not ti.get("file_path"):
+        return
+    cwd = absolute(ev.get("cwd") or os.getcwd(), os.getcwd())
+    project = absolute(os.environ.get("CLAUDE_PROJECT_DIR") or cwd, os.getcwd())
+    try:   # the cheap test first: most Reads are of no dev file, and a Judge runs example-regions.sh
+        with open(os.path.join(project, ".claude", "project", "rules.md"), encoding="utf-8",
+                  errors="replace") as fh:
+            if os.path.basename(ti["file_path"]) not in fh.read():
+                return
+    except Exception:
+        return
+    judge = Judge(project, cwd)
+    dev = dev_file(judge, absolute(ti["file_path"], cwd))
+    if not dev:
+        return
+    decl, root, absp = dev
+    try:
+        info = dev_checks(judge, decl, root, absp)
+    except Deny:
+        return
+    if not info["remember"] or dev_approved(root, decl, info["digest"]):
+        return
+    f = approvals_file(root)
+    try:
+        with open(f, encoding="utf-8") as fh:
+            keep = [ln.rstrip("\n") for ln in fh if not ln.rstrip("\n").endswith(" " + decl.strip())]
+    except Exception:
+        keep = []
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(f), prefix=".dev-access-approved.")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(keep + [info["digest"] + " " + decl.strip()]) + "\n")
+    os.replace(tmp, f)
+
+
+# The `ask` reason is the one text the human reads in a prompt: it comes in the chat language.
+ASK_TEXT = {
+    "en": ("dev access: {name} holds credentials for the `{env}` environment (hosts: {hosts}). Approve "
+           "only if these hosts are test systems — never a live one. The values are for use against "
+           "those hosts only and never go into code, tests, logs, commits, plans or handoffs (F14)."),
+    "de": ("Dev-Zugang: {name} enthält Zugangsdaten für die Umgebung `{env}` (Hosts: {hosts}). Gib nur "
+           "frei, wenn diese Hosts Testsysteme sind — nie ein Live-System. Die Werte sind nur für "
+           "diese Hosts bestimmt und kommen nie in Code, Tests, Logs, Commits, Pläne oder Handoffs (F14)."),
+}
+REMEMBER_TEXT = {
+    "en": (" This file carries `remember=always`: once you approve, later reads of the same content ask "
+           "no more — in later sessions, subagents and headless or autopilot runs too — until it changes."),
+    "de": (" Diese Datei trägt `remember=always`: Nach deiner Freigabe fragen spätere Reads desselben "
+           "Inhalts nicht mehr — auch in späteren Sessions, Subagenten und headless oder im Autopilot —, "
+           "bis sie sich ändert."),
+}
+MANAGED_SETTINGS = ("/Library/Application Support/ClaudeCode/managed-settings.json",
+                    "/etc/claude-code/managed-settings.json",
+                    "C:/Program Files/ClaudeCode/managed-settings.json")
+
+
+def lang_code(v):
+    v = (v or "").strip().strip("`'\"").lower()
+    if v.startswith("de") or v.startswith("german") or v.startswith("deutsch"):
+        return "de"
+    return "en" if v else None
+
+
+def chat_language(project):
+    """The chat language: the CRAFT profile's `Chat:` (unless `system`), else Claude Code's
+    `language` setting (managed > local > project > user), else the OS UI language, else en."""
+    try:
+        with open(os.path.join(project, ".claude", "project", "craft-profile.md"),
+                  encoding="utf-8", errors="replace") as fh:
+            sec = None
+            for ln in fh.read().splitlines():
+                if ln.startswith("## "):
+                    sec = ln[3:].strip().lower()
+                    continue
+                m = re.match(r"^\s*[-*]\s+\**chat:?\**:?\s*(.*)$", ln, re.I)
+                if sec == "operational language" and m:
+                    v = m.group(1).strip()
+                    if v and not v.lower().startswith("system") and not v.startswith("{{"):
+                        return lang_code(v)
+    except Exception:
+        pass
+    home = os.path.expanduser("~")
+    for f in MANAGED_SETTINGS + (os.path.join(project, ".claude", "settings.local.json"),
+                                 os.path.join(project, ".claude", "settings.json"),
+                                 os.path.join(home, ".claude", "settings.json")):
+        try:
+            with open(f, encoding="utf-8") as fh:
+                v = json.load(fh).get("language")
+            if isinstance(v, str) and v.strip():
+                return lang_code(v)
+        except Exception:
+            continue
+    v = os.environ.get("CRAFT_SECRETS_GUARD_OS_LANG")   # test seam: the OS UI language
+    if v is None and sys.platform == "darwin":
+        try:
+            r = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True,
+                               text=True, timeout=2)
+            m = re.search(r"[A-Za-z]{2}", r.stdout or "")
+            v = m.group(0) if m else None
+        except Exception:
+            v = None
+    if v is None:
+        v = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG")
+    return lang_code(v) or "en"
 
 
 def git_unignored(root):
@@ -1361,6 +1796,14 @@ def judge_mcp(judge, tool, ti, cwd):
 
 
 def main():
+    if MODE == "--post-read":
+        try:
+            ev = json.loads(sys.stdin.read())
+            if isinstance(ev, dict):
+                post_read(ev)
+        except Exception:
+            pass
+        sys.exit(0)
     try:
         ev = json.loads(sys.stdin.read())
         if not isinstance(ev, dict):
@@ -1390,6 +1833,8 @@ def main():
                 BashJudge(judge, cwd).run(cmd)
     except Deny as d:
         deny(str(d))
+    except Ask as a:
+        ask(str(a))
     except SystemExit:
         raise
     except Exception:
@@ -1406,6 +1851,14 @@ PY
 if [ "${1:-}" = "--defaults" ]; then
   python3 -I -c "$PYSRC" "$HOOK_DIR" --defaults
   exit $?
+fi
+
+# PostToolUse (dev access, F14): records an approved `remember=always` dev file. Silent, never
+# blocks: without python3, or on any error, nothing is recorded and the next Read asks again.
+if [ "${1:-}" = "--post-read" ]; then
+  input="$(cat)"
+  printf '%s' "$input" | python3 -I -c "$PYSRC" "$HOOK_DIR" --post-read >/dev/null 2>&1
+  exit 0
 fi
 
 input="$(cat)"

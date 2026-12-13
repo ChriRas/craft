@@ -41,6 +41,9 @@ P="$ROOT/proj"
 CANARY="CANARY-$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
 
 LEGS=("$(command -v bash)" "$OLD_BASH")
+# the OS UI language the hook falls back to for the dev-access prompt (test seam): fixed, so no case depends on the
+# machine; the language cases below set it, a clean HOME and the profile / settings themselves
+export CRAFT_SECRETS_GUARD_OS_LANG=en_US.UTF-8
 
 # --- the fixture project ----------------------------------------------------------------------------------------
 mkdir -p "$P/.claude/project" "$P/config" "$P/certs" "$P/src" "$P/docs" "$P/tools/.env/bin" "$P/deploy" "$P/home/.ssh"
@@ -129,8 +132,84 @@ printf 'K %s\n' "$CANARY" > "$ROOT/outside/id_rsa"
 printf 'machine x password %s\n' "$CANARY" > "$ROOT/home/.netrc"
 printf '# Rules\n\n## Secret Files (optional)\n\n- !id_rsa\n- !~/.netrc\n' > "$E/.claude/project/rules.md"
 
+# a project with dev access (F14, slice-107): rules.md declares dev files and Production-Hosts; .craft/ is ignored.
+# Every dev file carries the canary in a value: the hook must answer `ask` or `deny`, never print it.
+D="$ROOT/devproj"
+mkdir -p "$D/.craft" "$D/config" "$D/.claude/project"
+devf() { # <path> <header line or -> [extra line]
+  { [[ "$2" != "-" ]] && printf '%s\n' "$2"
+    printf 'ADMIN_USER=admin\nADMIN_PASS=%s\nBASE_URL=https://staging.example.test/login\nAPI_HOST=localhost:8000\n' "$CANARY"
+    [[ -n "${3:-}" ]] && printf '%s\n' "$3"; } > "$D/$1"
+}
+DEVH='# craft:dev-access environment=staging hosts=staging.example.test,localhost:8000'
+devf .craft/dev-access.env "$DEVH"
+devf .craft/dev-noheader.env -
+devf .craft/dev-prod.env '# craft:dev-access environment=production hosts=staging.example.test,localhost:8000'
+devf .craft/dev-prodhost.env '# craft:dev-access environment=staging hosts=staging.example.test,localhost:8000,app.example.com'
+devf .craft/dev-outside.env "$DEVH" 'REPORT_URL=https://app.example.com/report'
+devf .craft/dev-foreign.env "$DEVH" 'MAIL_HOST=smtp.other.test'
+devf .craft/dev-garbage.env "$DEVH" 'this is no key value line'
+devf .craft/undeclared.env "$DEVH"
+devf .craft/dev-remember.env "$DEVH remember=always"
+devf .craft/dev-badremember.env "$DEVH remember=sometimes"
+devf .craft/dev-pghost.env "$DEVH" 'PGHOST=db.prod.example.com'
+devf .craft/dev-server.env "$DEVH" 'DB_SERVER=db.other.test'
+devf .craft/dev-servers.env "$DEVH" 'KAFKA_SERVERS=staging.example.test:9092,db.other.test:9092'
+devf .craft/dev-schemerel.env "$DEVH" 'API_BASE=//db.other.test/v1'
+devf .craft/dev-multihost.env "$DEVH" 'MONGO_URL=mongodb://u:x@staging.example.test:27017,db.other.test:27017/app'
+devf .craft/dev-userinfo.env "$DEVH" 'HOOK_URL=https://staging.example.test@db.other.test/'
+devf .craft/dev-backslash.env "$DEVH" 'HOOK_URL=https://db.other.test\@staging.example.test/'
+devf .craft/dev-upper.env "$DEVH" 'HOOK_URL=https://DB.OTHER.TEST/'
+devf .craft/dev-upperok.env "$DEVH" 'HOOK_URL=https://STAGING.Example.Test/x//y'
+devf .craft/dev-port.env "$DEVH" 'HOOK_URL=http://localhost:9000/'
+devf .craft/dev-anyport.env "$DEVH" 'HOOK_URL=https://staging.example.test:8443/'
+devf .craft/dev-dollar.env "$DEVH" 'REPORT_HOST=${PROD_HOST}'
+devf .craft/dev-trailingdot.env "$DEVH,app.example.com."
+devf .craft/dev-urlprod.env "$DEVH,api.example.com"
+devf .craft/dev-ipv6.env "$DEVH,[2001:db8::1]:443"
+mkdir -p "$D/.craft/real"; devf .craft/real/dev.env "$DEVH"; ln -s real "$D/.craft/sub"
+printf 'x\n' > "$D/See"
+devf devcreds "$DEVH"
+devf .craft/dev-comment.env "$DEVH" '# DB_HOST=db.prod.example.com'
+devf .craft/dev-commenturl.env "$DEVH" '#   old: https://app.example.com/admin'
+devf .craft/dev-commentok.env "$DEVH" $'# the staging accounts\n# DB_HOST=staging.example.test'
+devf .craft/dev-hostvals.env "$DEVH" $'SESSION_DOMAIN=null\nHEALTH_ENDPOINT=/health\nLISTEN_ADDR=:8000\nDB_HOST=staging.example.test # the staging db\nPUSHER_HOST=staging.example.test\nVITE_PUSHER_HOST="${PUSHER_HOST}"'
+devf .craft/dev-webserver.env "$DEVH" 'WEB_SERVER=nginx'
+devf .craft/dev-doclink.env "$DEVH" $'# see https://laravel.com/docs/configuration\n# keys: https://dashboard.stripe.com/apikeys'
+devf .craft/dev-docprod.env "$DEVH" '# the live shop: https://app.example.com/'
+devf .craft/dev-refsmug.env "$DEVH" $'PRIMARY=db.other.test\nDB_HOST=${PRIMARY}'
+devf .craft/dev-quoted.env "$DEVH" 'APP_URLS="https://staging.example.test #,https://db.other.test"'
+devf .craft/dev-mixed.env "$DEVH" 'DB_HOSTS=db.other.test,//staging.example.test'
+devf .craft/dev-idn.env '# craft:dev-access environment=staging hosts=staging.example.test,localhost:8000,xn--stging-cua.example.test'
+devf devcreds2 "$DEVH"
+devf .craft/dev-json.env "$DEVH" 'CONFIG="{\"url\":\"https://db.other.test/x\"}"'
+devf .craft/dev-refcomment.env "$DEVH" $'PRIMARY=staging.example.test\nDB_HOST=${PRIMARY} # main'
+printf 'x\n' > "$D/deploy-staging.sh"
+devf config/dev-tracked.env "$DEVH"
+devf dev-unignored.env "$DEVH"
+ln -s dev-access.env "$D/.craft/dev-link.env"
+printf '.craft/\ndevcreds\ndevcreds2\n' > "$D/.gitignore"
+printf '# Rules\n\n## Dev Access (optional)\n\n%s\n- See the team wiki for the accounts\n- `devcreds`\n- devcreds2\n- *staging*\n- Production credentials live in the vault\n- **Production-Hosts:** app.example.com, https://api.example.com/, [2001:db8::1], stäging.example.test\n' \
+  "$(for f in .craft/dev-access.env .craft/dev-noheader.env .craft/dev-prod.env .craft/dev-prodhost.env \
+       .craft/dev-outside.env .craft/dev-foreign.env .craft/dev-garbage.env .craft/dev-link.env \
+       .craft/dev-remember.env .craft/dev-badremember.env \
+       .craft/dev-pghost.env .craft/dev-server.env .craft/dev-servers.env .craft/dev-schemerel.env \
+       .craft/dev-multihost.env .craft/dev-userinfo.env .craft/dev-backslash.env .craft/dev-upper.env \
+       .craft/dev-upperok.env .craft/dev-port.env .craft/dev-anyport.env .craft/dev-dollar.env \
+       .craft/dev-trailingdot.env .craft/dev-urlprod.env .craft/dev-ipv6.env .craft/sub/dev.env \
+       .craft/dev-comment.env .craft/dev-commenturl.env .craft/dev-commentok.env .craft/dev-hostvals.env \
+       .craft/dev-webserver.env .craft/dev-doclink.env .craft/dev-docprod.env .craft/dev-refsmug.env \
+       .craft/dev-quoted.env .craft/dev-mixed.env .craft/dev-idn.env .craft/dev-json.env \
+       .craft/dev-refcomment.env \
+       config/dev-tracked.env dev-unignored.env; do printf -- '- `%s`\n' "$f"; done)" > "$D/.claude/project/rules.md"
+(cd "$D" && git init -q . && gitc add .gitignore .claude config && gitc commit -qm one) >/dev/null 2>&1
+
 # the hook without scripts/example-regions.sh next to it: exceptions are dropped, added patterns still count
 mkdir -p "$ROOT/hookcopy/hooks" && cp "$HOOK" "$ROOT/hookcopy/hooks/"
+
+# a PATH without python3 (fail-closed cases; the post hook stays silent)
+NOPY="$ROOT/nopy"; mkdir -p "$NOPY"
+for t in cat dirname; do ln -s "$(command -v "$t")" "$NOPY/$t"; done
 
 # --- events -----------------------------------------------------------------------------------------------------
 ev() { # <tool> <tool_input json> [cwd]
@@ -158,12 +237,12 @@ verdict() { # the verdict of $OUT: allow (no output) | deny (a PreToolUse deny) 
 import json, sys
 try:
     d = json.loads(sys.stdin.read())["hookSpecificOutput"]
-    ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] == "deny" and d["permissionDecisionReason"].startswith("secrets guard: ")
-    print("deny" if ok else "other")
+    ok = d["hookEventName"] == "PreToolUse" and d["permissionDecision"] in ("deny", "ask") and d["permissionDecisionReason"].startswith("secrets guard: ")
+    print(d["permissionDecision"] if ok else "other")
 except Exception:
     print("other")'
 }
-# case <label> <deny|allow> <event> [project] [PATH] [reason substring]
+# case <label> <deny|ask|allow> <event> [project] [PATH] [reason substring]
 case_() {
   local label="$1" want="$2" input="$3" proj="${4:-$P}" path="${5:-}" sub="${6:-}" sh got
   for sh in "${LEGS[@]}"; do
@@ -402,7 +481,178 @@ case_ "an MCP read_file of src/app.py"            allow "$(ev mcp__ide__read_fil
 case_ "an MCP read_file of .env"                  deny  "$(ev mcp__ide__read_file '{"file_path":".env"}')"
 case_ "an MCP tool whose free text names .env"    allow "$(ev mcp__notes__search '{"query":"cat .env"}')"
 
+echo "== dev access (F14): a declared dev file asks the human, everything else stays denied"
+case_ "Read of the declared dev file"             ask   "$(read_ev "$D/.craft/dev-access.env" "$D")" "$D" "" "the \`staging\` environment (hosts: staging.example.test, localhost:8000)"
+case_ "Read of the dev file by a relative path"   ask   "$(read_ev .craft/dev-access.env "$D")" "$D"
+case_ "Read with offset / limit"                  ask   "$(ev Read '{"file_path":".craft/dev-access.env","offset":1,"limit":2}' "$D")" "$D"
+case_ "Read: no header line"                      deny  "$(read_ev .craft/dev-noheader.env "$D")" "$D" "" "is not the header"
+case_ "Read: environment=production"              deny  "$(read_ev .craft/dev-prod.env "$D")" "$D" "" "environment \`production\`"
+case_ "Read: a header host on Production-Hosts"   deny  "$(read_ev .craft/dev-prodhost.env "$D")" "$D" "" "Production-Hosts"
+case_ "Read: a URL at a production host"          deny  "$(read_ev .craft/dev-outside.env "$D")" "$D" "" "\`REPORT_URL\`"
+case_ "Read: a *_HOST outside the header's hosts" deny  "$(read_ev .craft/dev-foreign.env "$D")" "$D" "" "\`MAIL_HOST\`"
+case_ "Read: a line that is no KEY=value"         deny  "$(read_ev .craft/dev-garbage.env "$D")" "$D" "" "no \`KEY=value\` line"
+case_ "Read: a symlink to the dev file"           deny  "$(read_ev .craft/dev-link.env "$D")" "$D" "" "a symlink"
+case_ "Read: a tracked dev file"                  deny  "$(read_ev config/dev-tracked.env "$D")" "$D" "" "git tracks it"
+case_ "Read: a dev file .gitignore does not cover" deny "$(read_ev dev-unignored.env "$D")" "$D" "" "not gitignored"
+case_ "Read: a file rules.md does not declare"    deny  "$(read_ev .craft/undeclared.env "$D")" "$D" "" "is a secret file"
+case_ "cat of the dev file"                       deny  "$(bash_ev 'cat .craft/dev-access.env' "$D")" "$D"
+case_ "grep -rn ADMIN .craft"                     deny  "$(bash_ev 'grep -rn ADMIN .craft' "$D")" "$D"
+case_ "rg ADMIN .craft"                           deny  "$(bash_ev 'rg ADMIN .craft' "$D")" "$D"
+case_ "Grep over .craft"                          deny  "$(ev Grep '{"pattern":"ADMIN","path":".craft"}' "$D")" "$D"
+case_ "an MCP read_file of the dev file"          deny  "$(ev mcp__ide__read_file '{"path":".craft/dev-access.env"}' "$D")" "$D"
+case_ "ctx_execute with file = the dev file"      deny  "$(ev "$CTX" '{"language":"shell","code":"wc -l $CTX_FILE","file":".craft/dev-access.env"}' "$D")" "$D"
+case_ "Read of the dev file from another project (no declaration)" deny "$(read_ev "$D/.craft/dev-access.env")"
+
+echo "== dev access: every host a value names is checked (review R1-1, R1-2, R1-3)"
+dcase() { # <label> <ask|deny> <file> [reason]
+  case_ "$1" "$2" "$(read_ev "$3" "$D")" "$D" "" "${4:-}"
+}
+dcase "a bold Production-Hosts bullet still trips (app.example.com)" deny .craft/dev-prodhost.env "Production-Hosts"
+dcase "a Production-Hosts entry written as a URL (api.example.com)" deny .craft/dev-urlprod.env "Production-Hosts"
+dcase "a header host with a trailing dot (app.example.com.)"        deny .craft/dev-trailingdot.env "Production-Hosts"
+dcase "an IPv6 Production-Hosts entry ([2001:db8::1])"              deny .craft/dev-ipv6.env "Production-Hosts"
+dcase "PGHOST outside the header's hosts (the reason names the host)" deny .craft/dev-pghost.env "\`PGHOST\`) points at \`db.prod.example.com\`"
+dcase "DB_SERVER outside the header's hosts"                       deny .craft/dev-server.env "\`DB_SERVER\`"
+dcase "KAFKA_SERVERS, one of a list outside"                       deny .craft/dev-servers.env "\`KAFKA_SERVERS\`"
+dcase "a scheme-relative //host outside"                           deny .craft/dev-schemerel.env "\`API_BASE\`"
+dcase "the second host of a multi-host URL outside"                deny .craft/dev-multihost.env "\`MONGO_URL\`"
+dcase "userinfo that names a declared host, the host outside"      deny .craft/dev-userinfo.env "\`HOOK_URL\`"
+dcase "a backslash in a URL"                                       deny .craft/dev-backslash.env "backslash"
+dcase "an uppercase host outside"                                  deny .craft/dev-upper.env "\`HOOK_URL\`"
+dcase "an uppercase declared host, a // in the path"               ask  .craft/dev-upperok.env
+dcase "a port other than the declared localhost:8000"              deny .craft/dev-port.env "\`HOOK_URL\`"
+dcase "any port of a header host declared without one"             ask  .craft/dev-anyport.env
+dcase "a host holding \$"                                          deny .craft/dev-dollar.env "\`REPORT_HOST\`"
+dcase "a directory on the declared path is a symlink"              deny .craft/sub/dev.env "a directory on its path is a symlink"
+case_ "a prose bullet under Dev Access declares no file (See)"     allow "$(read_ev See "$D")" "$D"
+cp "$D/.claude/project/rules.md" "$ROOT/rules.keep"
+printf -- '- Production: app.example.com\n' >> "$D/.claude/project/rules.md"
+dcase "a Production line that does not parse turns dev access off" deny .craft/dev-access.env "cannot be read as"
+printf '# Rules\n\n## Dev Access (optional)\n\n- `.craft/dev-access.env`\n- Production-Hosts: app.example.com, not a host\n' > "$D/.claude/project/rules.md"
+dcase "a Production-Hosts entry that is no host turns dev access off" deny .craft/dev-access.env "cannot be read as"
+rules_case() { # <label> <ask|deny> <line under Dev Access> [reason] — dev-access.env names staging.example.test
+  printf '# Rules\n\n## Dev Access (optional)\n\n- `.craft/dev-access.env`\n%s\n' "$3" > "$D/.claude/project/rules.md"
+  dcase "$1" "$2" .craft/dev-access.env "${4:-}"
+}
+rules_case "the tripwire as a plain line"          deny 'Production-Hosts: staging.example.test' "Production-Hosts"
+rules_case "the tripwire as a bold paragraph"      deny '**Production-Hosts:** staging.example.test' "Production-Hosts"
+rules_case "the tripwire as a numbered item"       deny '1. Production-Hosts: staging.example.test' "Production-Hosts"
+rules_case "the tripwire as a table row"           deny '| Production-Hosts | staging.example.test |' "cannot be read as"
+rules_case "Prod-Hosts: another name"              deny '- Prod-Hosts: shop.example.com' "cannot be read as"
+rules_case "Live hosts: another name"              deny '- Live hosts: shop.example.com' "cannot be read as"
+rules_case "Production-Hosts: (none)"              ask  '- Production-Hosts: (none)'
+rules_case "an IDN Production-Hosts entry"         ask  '- Production-Hosts: münchen.example, shop.example.com:443'
+rules_case "a prose bullet starting with Production" ask $'- Production credentials live in the vault\n- Production-Hosts: none'
+rules_case "no Production-Hosts line at all (it is required)" deny '- See the wiki for the accounts' "names no \`Production-Hosts:\` line"
+rules_case "Production-Hosts: none"                ask  '- Production-Hosts: none'
+rules_case "a wildcard entry staging.*"            deny '- Production-Hosts: staging.*' "Production-Hosts"
+rules_case "a leading wildcard *.example.test"     deny '- **Production-Hosts:** *.example.test' "Production-Hosts"
+rules_case "an inner wildcard stag*.example.test"  deny '- Production-Hosts: `stag*.example.test`' "Production-Hosts"
+rules_case "Production-Servers: a hyphenated name" deny $'- Production-Hosts: shop.example.com\n- Production-Servers: db.example.com' "cannot be read as"
+rules_case "Production (EU): a qualified name"     deny $'- Production-Hosts: shop.example.com\n- Production (EU): db.eu.example.com' "cannot be read as"
+rules_case "Production DB 2: a digit before the colon" deny $'- Production-Hosts: shop.example.com\n- Production DB 2: db2.example.com' "cannot be read as"
+rules_case "Production-Domains: a hyphenated name" deny $'- Production-Hosts: shop.example.com\n- Production-Domains: example.com' "cannot be read as"
+cp "$ROOT/rules.keep" "$D/.claude/project/rules.md"
+dcase "a backticked declaration without / or . (devcreds)" ask devcreds
+case_ "cat of that declared file"                  deny  "$(bash_ev 'cat devcreds' "$D")" "$D"
+dcase "a commented-out production host"            deny .craft/dev-comment.env "\`DB_HOST\`) points at \`db.prod.example.com\`"
+dcase "a comment naming a production URL"          deny .craft/dev-commenturl.env "(\`a comment\`) points at \`app.example.com\`"
+dcase "comments within the header's hosts"         ask  .craft/dev-commentok.env
+dcase "host keys holding no host (null, /health, :8000, an inline comment, \${KEY} of this file)" ask .craft/dev-hostvals.env
+dcase "WEB_SERVER=nginx: the reason names the value" deny .craft/dev-webserver.env "points at \`nginx\`"
+dcase "doc links in comments (no production host)"  ask  .craft/dev-doclink.env
+dcase "a comment naming a Production-Hosts URL"      deny .craft/dev-docprod.env "points at \`app.example.com\`"
+dcase "\${KEY} resolved: DB_HOST=\${PRIMARY} outside"  deny .craft/dev-refsmug.env "\`DB_HOST\`) points at \`db.other.test\`"
+dcase "a # inside quotes hides no URL"               deny .craft/dev-quoted.env "points at \`db.other.test\`"
+dcase "a host list mixing // and a bare host"        deny .craft/dev-mixed.env "points at \`db.other.test\`"
+dcase "an IDN Production-Hosts entry vs a punycode header host" deny .craft/dev-idn.env "Production-Hosts"
+dcase "a single-word bullet is a declaration (devcreds2)" ask devcreds2
+case_ "cat of that declared file"                  deny  "$(bash_ev 'cat devcreds2' "$D")" "$D"
+dcase "escaped JSON in a quoted value is scanned whole" deny .craft/dev-json.env "points at \`db.other.test\`"
+dcase "\${KEY} followed by an inline comment resolves" ask  .craft/dev-refcomment.env
+case_ "an italic one-word bullet (*staging*) declares nothing" allow "$(read_ev deploy-staging.sh "$D")" "$D"
+
+echo "== dev access: remember=always — one approval lasts until the content changes (PostToolUse records it)"
+POST="$REPO_ROOT/hooks/dev-access-approve.sh"
+APPR="$D/.craft/dev-access-approved"
+post_ev() { # <file_path> → a PostToolUse event of a Read that ran
+  python3 -c 'import json,sys; print(json.dumps({"session_id":"s","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":sys.argv[1]},"tool_response":{},"cwd":sys.argv[2]}))' "$1" "$D"
+}
+post_case() { # <label> <stdin> [PATH] — the post hook is silent and exits 0 under every leg
+  local sh out err rc
+  for sh in "${LEGS[@]}"; do
+    if [[ -n "${3:-}" ]]; then
+      out="$(printf '%s' "$2" | (cd "$D" && PATH="$3" CLAUDE_PROJECT_DIR="$D" "$sh" "$POST" 2>"$ROOT/err"))"; rc=$?
+    else
+      out="$(printf '%s' "$2" | (cd "$D" && CLAUDE_PROJECT_DIR="$D" "$sh" "$POST" 2>"$ROOT/err"))"; rc=$?
+    fi
+    err="$(cat "$ROOT/err")"
+    if [[ "$rc" -ne 0 ]]; then bad "$1 [$sh] — exit $rc"
+    elif [[ -n "$out$err" ]]; then bad "$1 [$sh] — the post hook printed: $out$err"
+    else ok "$1 [$sh]"; fi
+  done
+}
+recorded() { local n; n="$(grep -c " $1\$" "$APPR" 2>/dev/null)"; printf '%s' "${n:-0}"; }
+case_ "Read of a remember=always file, not yet approved" ask "$(read_ev .craft/dev-remember.env "$D")" "$D" "" "remember=always"
+case_ "Read: remember=sometimes"                  deny  "$(read_ev .craft/dev-badremember.env "$D")" "$D" "" "remember=sometimes"
+post_case "post: a Read of a dev file without remember" "$(post_ev .craft/dev-access.env)"
+[[ "$(recorded .craft/dev-access.env)" == 0 ]] && ok "post: a file without remember=always is not recorded" || bad "post: a file without remember=always was recorded"
+post_case "post: a Read of a dev file that fails a check" "$(post_ev .craft/dev-noheader.env)"
+[[ "$(recorded .craft/dev-noheader.env)" == 0 ]] && ok "post: a file that fails a check is not recorded" || bad "post: a failing file was recorded"
+post_case "post: malformed event"                 "this is not json"
+post_case "post: no python3 on PATH (nothing recorded, silent)" "$(post_ev .craft/dev-remember.env)" "$NOPY"
+[[ "$(recorded .craft/dev-remember.env)" == 0 ]] && ok "post: nothing recorded without python3" || bad "post: recorded without python3"
+printf 'sha256:%064d .craft/dev-remember.env\n' 0 > "$APPR"
+case_ "Read with a forged approval line (a hash the agent guessed)" ask "$(read_ev .craft/dev-remember.env "$D")" "$D"
+post_case "post: the approved Read of the remember=always file" "$(post_ev .craft/dev-remember.env)"
+[[ "$(recorded .craft/dev-remember.env)" == 1 ]] && ok "post: its content hash is recorded once, the forged line replaced" || bad "post: the hash was not recorded exactly once"
+! grep -q "$CANARY" "$APPR" && ok "post: the record holds no value" || bad "post: the canary is in the record"
+case_ "Read of the approved file: no prompt"     allow "$(read_ev .craft/dev-remember.env "$D")" "$D"
+case_ "cat of the approved file: still denied"   deny  "$(bash_ev 'cat .craft/dev-remember.env' "$D")" "$D"
+case_ "Grep over .craft: still denied"           deny  "$(ev Grep '{"pattern":"ADMIN","path":".craft"}' "$D")" "$D"
+printf 'NEW_PASS=%s\n' "$CANARY" >> "$D/.craft/dev-remember.env"
+case_ "Read after the content changed: asks again" ask "$(read_ev .craft/dev-remember.env "$D")" "$D" "" "remember=always"
+
+echo "== dev access: the prompt's reason in the chat language (profile Chat → Claude Code language → OS → English)"
+LH="$ROOT/langhome"; mkdir -p "$LH/.claude" "$D/.claude/project"
+HOOK_HOME="$LH"
+DEVR="$(read_ev .craft/dev-access.env "$D")"
+lang_case() { # <label> <de|en> <OS language>
+  local want="the \`staging\` environment"
+  [[ "$2" == de ]] && want="die Umgebung \`staging\`"
+  CRAFT_SECRETS_GUARD_OS_LANG="$3" case_ "$1" ask "$DEVR" "$D" "" "$want"
+}
+lang_case "no profile, no setting, OS German → German"   de de_DE.UTF-8
+lang_case "no profile, no setting, OS English → English" en en_US.UTF-8
+lang_case "no profile, no setting, OS Japanese → English" en ja_JP.UTF-8
+printf '{"language": "German"}\n' > "$LH/.claude/settings.json"
+lang_case "user setting language German, OS English → German" de en_US.UTF-8
+printf '{"language": "english"}\n' > "$D/.claude/settings.json"
+lang_case "project setting english beats the user's German" en de_DE.UTF-8
+printf '{"language": "Deutsch"}\n' > "$D/.claude/settings.local.json"
+lang_case "local setting Deutsch beats the project's english" de en_US.UTF-8
+printf '## Operational Language\n\n- **Chat:** English\n- **Commits:** English\n' > "$D/.claude/project/craft-profile.md"
+lang_case "profile Chat English beats every setting"     en de_DE.UTF-8
+printf '## Operational Language\n\n- **Chat:** system\n' > "$D/.claude/project/craft-profile.md"
+lang_case "profile Chat system → the settings decide"    de en_US.UTF-8
+printf '## Operational Language\n\n- **Chat:** system language\n' > "$D/.claude/project/craft-profile.md"
+lang_case "profile Chat 'system language' → the settings decide" de en_US.UTF-8
+printf '{"language": "japanese"}\n' > "$D/.claude/settings.local.json"
+lang_case "a language without a text (japanese) → English" en de_DE.UTF-8
+mv "$D/.claude/settings.local.json" "$D/.claude/settings.local.json.off"
+mv "$D/.claude/settings.json" "$D/.claude/settings.json.off"
+mv "$D/.claude/project/craft-profile.md" "$D/.claude/project/craft-profile.md.off"
+HOOK_HOME=""
+
 echo "== without example-regions.sh: exceptions dropped, added patterns kept"
+HOOK_UT="$ROOT/hookcopy/hooks/secrets-guard.sh"
+case_ "Read of the dev file: the declaration is not trusted" deny "$(read_ev .craft/dev-access.env "$D")" "$D" "" "cannot be trusted"
+cp "$REPO_ROOT/hooks/dev-access-approve.sh" "$ROOT/hookcopy/hooks/"
+POST_KEEP="$POST"; POST="$ROOT/hookcopy/hooks/dev-access-approve.sh"
+post_case "post from the untrusted copy (the changed remember file)" "$(post_ev .craft/dev-remember.env)"
+POST="$POST_KEEP"
+HOOK_UT=""
+case_ "Read of the remember file afterwards: still asks"   ask   "$(read_ev .craft/dev-remember.env "$D")" "$D"
 HOOK_UT="$ROOT/hookcopy/hooks/secrets-guard.sh"
 case_ "Read certs/public.pem (its exception is dropped)" deny "$(read_ev "$P/certs/public.pem")"
 case_ "Read config/secrets.yml (the added pattern still counts)" deny "$(read_ev "$P/config/secrets.yml")"
@@ -411,8 +661,6 @@ HOOK_UT=""
 echo "== fail-closed"
 case_ "malformed event JSON"                      deny  "this is not json" "" "" "could not be parsed"
 case_ "event JSON that is not an object"          deny  '["Read"]'
-NOPY="$ROOT/nopy"; mkdir -p "$NOPY"
-for t in cat dirname; do ln -s "$(command -v "$t")" "$NOPY/$t"; done
 case_ "no python3 on PATH"                        deny  "$(read_ev "$P/src/app.py")" "" "$NOPY" "xcode-select --install"
 BADPY="$ROOT/badpy"; mkdir -p "$BADPY"
 for t in cat dirname; do ln -s "$(command -v "$t")" "$BADPY/$t"; done
@@ -444,6 +692,13 @@ if h.get("onFailure") != "block":
     print('no "onFailure": "block"')
 if h.get("type") != "command":
     print("not a command hook")
+# the dev-access recorder (F14): one PostToolUse entry of its own, matcher exactly Read, never blocking
+want_p = 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/dev-access-approve.sh"'
+post = [g for g in d.get("hooks", {}).get("PostToolUse", []) for h in g.get("hooks", []) if h.get("command") == want_p]
+if len(post) != 1:
+    print("dev-access-approve.sh registered %d times under PostToolUse (want 1)" % len(post))
+elif post[0].get("matcher") != "Read" or len(post[0].get("hooks", [])) != 1 or "onFailure" in post[0]["hooks"][0]:
+    print("dev-access-approve.sh: want its own group, matcher 'Read', no onFailure")
 PY
 }
 # pin_defaults <hook> → the header's default lists equal the hook's own (--defaults), both directions
@@ -469,6 +724,35 @@ if exc != got["EXCEPT"]:
     print("header exceptions %s != hook %s" % (exc, got["EXCEPT"]))
 if not con or [con.group(1), con.group(2)] != got["CONTENT"]:
     print("header content files != hook %s" % got["CONTENT"])
+PY
+}
+# pin_devenv <hook> <file>... → the dev environments (F14): the header's `environments` line equals the hook's own
+# (--defaults DEV_ENV=), and each file names them as "a <a>, <b>, <c> or <d> system", in that order
+pin_devenv() {
+  python3 - "$@" <<'PY'
+import re, subprocess, sys
+f = sys.argv[1]
+got = [l.split("=", 1)[1] for l in subprocess.run(["bash", f, "--defaults"], capture_output=True, text=True).stdout.splitlines() if l.startswith("DEV_ENV=")]
+if not got:
+    print("the hook prints no DEV_ENV= line")
+    sys.exit(0)
+m = re.search(r"^#   environments\s+(.*)$", open(f).read(), re.M)
+if not m or m.group(1).split() != got:
+    print("header environments %s != hook %s" % (m.group(1).split() if m else None, got))
+phrase = "a " + ", ".join(got[:-1]) + " or " + got[-1] + " system"
+DE = {"local": "lokalen", "development": "Entwicklungs-", "staging": "Staging-", "test": "Test"}
+for t in sys.argv[2:]:
+    text = re.sub(r"\s*\n>?\s*", " ", open(t).read())
+    if phrase not in text:
+        print(t + " does not name the dev environments as '" + phrase + "'")
+    if 'class="de"' in text:   # the German half of the docs page
+        missing = [e for e in got if e not in DE]
+        if missing:
+            print("no German name for the dev environment(s) %s" % missing)
+            continue
+        de = "eines " + ", ".join(DE[e] for e in got[:-1]) + " oder " + DE[got[-1]] + "systems"
+        if de not in text:
+            print(t + " does not name the dev environments as '" + de + "'")
 PY
 }
 # pin_rule <repo-root> → the marked rule sentence: one canonical line in the baseline, one equal copy in each agent,
@@ -534,11 +818,12 @@ PY
 }
 
 echo "== pins (positive control: the unchanged tree)"
-v="$(pin_hooks "$HOOKS_JSON")";   [[ -z "$v" ]] && ok "hooks.json: one own PreToolUse entry, ^(Read|Grep|Bash|mcp__.*)$, onFailure block, quoted command" || bad "hooks.json: $v"
+v="$(pin_hooks "$HOOKS_JSON")";   [[ -z "$v" ]] && ok "hooks.json: one own PreToolUse entry, ^(Read|Grep|Bash|mcp__.*)$, onFailure block, quoted command; one PostToolUse recorder on Read" || bad "hooks.json: $v"
 for f in templates/rules.md.template docs/index.html; do
   v="$(pin_pointer "$REPO_ROOT/$f")"; [[ -z "$v" ]] && ok "$f points to --defaults, copies no default list" || bad "$v"
 done
 v="$(pin_defaults "$HOOK")";      [[ -z "$v" ]] && ok "the hook header's default lists equal the hook's own (--defaults)" || bad "defaults: $v"
+v="$(pin_devenv "$HOOK" "$REPO_ROOT/templates/rules.md.template" "$REPO_ROOT/docs/index.html")"; [[ -z "$v" ]] && ok "the dev environments: header and template equal the hook's own (--defaults)" || bad "dev environments: $v"
 v="$(pin_rule "$REPO_ROOT")";     [[ -z "$v" ]] && ok "the rule sentence: canonical in the baseline, an equal copy in each agents/*.md, nowhere else" || bad "rule: $v"
 
 echo "== mutated copies must go red"
@@ -564,6 +849,8 @@ mut_json "matcher unanchored"      'g["matcher"] = "Read|Grep|Bash|mcp__.*"'
 mut_json "unquoted command"        'g["hooks"][0]["command"] = "bash ${CLAUDE_PLUGIN_ROOT}/hooks/secrets-guard.sh"'
 mut_json "shared matcher group"    'g["hooks"].append({"type": "command", "command": "bash x.sh"})'
 mut_json "registered twice"        'd["hooks"]["PreToolUse"].append(json.loads(json.dumps(g)))'
+mut_json "no dev-access recorder"  'del d["hooks"]["PostToolUse"]'
+mut_json "recorder matcher widened" 'd["hooks"]["PostToolUse"][0]["matcher"] = "Read|Bash"'
 
 mkdir -p "$MUT/hooks" "$MUT/scripts"
 cp "$REPO_ROOT/scripts/example-regions.sh" "$MUT/scripts/"
@@ -572,13 +859,21 @@ red "a default dropped from the hook, not the header" "$(pin_defaults "$MUT/hook
 sed 's/^#   default exceptions       .env.example  .env.dist  .env.sample/#   default exceptions       .env.example  .env.dist/' "$HOOK" > "$MUT/hooks/secrets-guard.sh"
 red "an exception dropped from the header, not the hook" "$(pin_defaults "$MUT/hooks/secrets-guard.sh")"
 
+sed 's/^DEV_ENVIRONMENTS = ("local", "development", "staging", "test")/DEV_ENVIRONMENTS = ("local", "development", "staging", "test", "preview")/' "$HOOK" > "$MUT/hooks/secrets-guard.sh"
+red "a dev environment added to the hook only" "$(pin_devenv "$MUT/hooks/secrets-guard.sh" "$REPO_ROOT/templates/rules.md.template")"
+sed 's/a local, development, staging or test system/a local, development or staging system/' "$REPO_ROOT/templates/rules.md.template" > "$MUT/tpl.md"
+red "a template that drops a dev environment" "$(pin_devenv "$HOOK" "$MUT/tpl.md")"
+sed 's/eines lokalen, Entwicklungs-, Staging- oder Testsystems/eines lokalen oder Testsystems/' "$REPO_ROOT/docs/index.html" > "$MUT/docs.html"
+red "a docs page whose German row drops a dev environment" "$(pin_devenv "$HOOK" "$MUT/docs.html")"
+sed 's/a local, development, staging or test system/a local or test system/' "$REPO_ROOT/docs/index.html" > "$MUT/docs.html"
+red "a docs page whose English row drops a dev environment" "$(pin_devenv "$HOOK" "$MUT/docs.html")"
 printf '%s\n' '> the full list: `bash <plugin-root>/hooks/secrets-guard.sh --defaults`' '> `.env*`, `id_ecdsa_sk`, `_netrc`' > "$MUT/tpl.md"
 red "a template that copies the default list" "$(pin_pointer "$MUT/tpl.md")"
 printf '%s\n' '> defaults e.g. `.env*`' > "$MUT/tpl.md"
 red "a template without the --defaults pointer" "$(pin_pointer "$MUT/tpl.md")"
 
 mk_tree() { rm -rf "$MUT/tree"; mkdir -p "$MUT/tree/skills/senior-developer" "$MUT/tree/agents"; cp "$BASELINE" "$MUT/tree/skills/senior-developer/"; cp "$REPO_ROOT"/agents/*.md "$MUT/tree/agents/"; }
-mk_tree; sed -i.bak 's/ask the human\. <!-- craft:secrets-rule -->/ask someone. <!-- craft:secrets-rule -->/' "$MUT/tree/agents/slice-builder.md"
+mk_tree; sed -i.bak 's/`.craft\/dev-access-approved` yourself\. <!-- craft:secrets-rule -->/`.craft\/dev-access-approved`. <!-- craft:secrets-rule -->/' "$MUT/tree/agents/slice-builder.md"
 red "an agent's copy reworded" "$(pin_rule "$MUT/tree")"
 mk_tree; sed -i.bak 's/ <!-- craft:secrets-rule -->//' "$MUT/tree/agents/code-reviewer.md"
 red "an agent's marker removed" "$(pin_rule "$MUT/tree")"

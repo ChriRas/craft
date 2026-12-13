@@ -429,7 +429,11 @@ bash scripts/test-reference-sections.sh
 # find -exec, xargs) and git commands that print a tracked one (judged by a --name-only re-run). It is registered as its own hooks.json entry with "onFailure": "block" (fail-closed) and,
 # inside, doubt means deny. The harness feeds real PreToolUse events against a fixture project of real secret files, each
 # carrying one canary, under the running bash and a real /bin/bash 3.2: every verdict, the canary in no output, the
-# fail-closed paths (malformed event, no python3), and pins on the hooks.json entry, the header's default lists and the
+# fail-closed paths (malformed event, no python3), dev access (F14, slice-107: a dev file rules.md → ## Dev Access declares
+# is the one Read that asks the human instead of denying, when every check passes — header, test environment, gitignored and
+# untracked, hosts, Production-Hosts; every failed check and every other route to it still denies; the prompt in the chat
+# language; remember=always recorded by the PostToolUse hook hooks/dev-access-approve.sh after an approved Read, asked again on
+# a changed file), and pins on the hooks.json entries (the recorder's too), the header's default lists and dev environments (template bound) and the
 # marked rule sentence (`craft:secrets-rule`: canonical in the Senior-Developer baseline, one equal copy in each
 # agents/*.md, nowhere else) — mutated copies go red. Keep green.
 bash scripts/test-secrets-guard.sh

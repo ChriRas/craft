@@ -131,7 +131,9 @@
   sub-heading inside a grouped section is a bold line, since a section ends at the next heading of any level
   and the reader would drop the rest (slice-104, checked by the harness).
   Plus `bash scripts/test-secrets-guard.sh` (slice-106, F11) — the secrets guard: `hooks/secrets-guard.sh` (every verdict
-  against real secret files carrying a canary, the canary in no output, fail-closed paths, under `/bin/bash` 3.2 too), its own
+  against real secret files carrying a canary, the canary in no output, fail-closed paths, dev access — slice-107, F14: `ask`
+  for a declared dev file that passes every check, `deny` for each failed one, the prompt in the chat language, `remember=always`
+  recorded by `hooks/dev-access-approve.sh` — under `/bin/bash` 3.2 too), its own
   `hooks.json` entry with `"onFailure": "block"`, and the marked rule sentence (`craft:secrets-rule`) bound from the
   Senior-Developer baseline into each `agents/*.md`.
   A marker moves into `references/<command>.md` with the sentence it binds (`craft:writes` / `craft:reads`,
