@@ -117,6 +117,12 @@ the build blueprint in `plugin-architecture.md`. Headline decisions:
   the second pass drops the local copy before it syncs, so the trunk moves in one merge from "plan
   present" to "plan gone + archive present". *Cost:* until that merge the in-place checkout holds the
   live plan as an untracked file.
+- **Secrets are enforced, not trusted (F11, slice-106)** — CRAFT keeps a secret file's content out
+  of every agent's context with a fail-closed PreToolUse hook (its own `hooks.json` entry,
+  `"onFailure": "block"`), not with the model's caution; inside the hook doubt means deny. A project
+  can add patterns or exceptions in `rules.md`, but an exception never frees a file outside the
+  project or its worktrees. *Why:* the user states to employers that secrets never reach the agent —
+  a promise that rests on a model's judgment is no promise.
 
 ## Non-Goals
 
