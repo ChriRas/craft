@@ -34,6 +34,7 @@
 | 23 | B43 | Fix | small | **Light leftovers at the fix cap stop an autopilot run (easyBeleg slice-044, 2026-12-05).** In an ordinary round, local-edit findings past the `2 × cap` ceiling are recorded `open — fix cap, awaiting decision` and `commands/review.md` → Subagent Mode → Gate writes `awaiting-rethink-decision` — even when all are Light (slice-044: R1-8, R1-10, R1-12; ceiling of 10 fixes reached). In the final round the cap route (Step 7) sends the same Light lines to `follow-up → slice archive` without a question: a Light finding never holds a slice past its cap, yet stops the run before it. Fix: in Subagent Mode, Light leftovers at the ceiling loop back by rule (Step 8, one autonomous loop-back as Step 9's precedent — the next round reviews them, so the "unreviewed delta" bound of D41 holds), in the final round `follow-up`; Heavy leftovers keep the handoff. Configurable through B42's standing decision `cap-leftover-light` |
 | 24 | B44 | Fix | small | **No agent resolves a human gate in the human's place (easyBeleg slice-044, 2026-12-06, classifier denial "Undermining Oversight").** `commands/execute.md` a2 keeps the master out of the phase commands and `agents/slice-builder.md` → Hard constraints forbid a fabricated lettered-choice answer, but nothing forbids the master from telling a builder to resolve an `awaiting-*` handoff or to write a route "as /craft:review would" — the master did, and auto mode denied it. Rule, in both files and `skills/workflow/SKILL.md` → Handoff marker lifecycle: a handoff is resolved only by the human's own message (an interactive command) or by a standing decision (B42) the command applies before the handoff is written; on a stop the master relays the handoff and ends — it never edits the marker, a finding's resolution or `Status:`, and never briefs a builder to. Probe: an autopilot stop at the cap, master asked to "just fix it" → it names the interactive command instead |
 | 25 | B45 | Test | small | **Flaky check in `test-usage-state.sh` (slice-102 Phase 8, 2026-12-11).** "--check-line accepts the estimated field" read `LINE_OK=no` once in a full harness run and passed on the rerun (253/253) — clock-dependent; see the note. |
+| 26 | F12 | Feature | slice? | **One click question per open point at the autopilot's human stops (user, 2026-12-12 — later, after epic-008).** After an autopilot planning pass the open points (`NEEDS-HUMAN:`, plan-review findings) reach the human as dense prose with one pre-selected answer; each question complex should become its own `AskUserQuestion` with its context in the question text. See the note. |
 
 ## Notes per item
 
@@ -272,3 +273,18 @@ got 'no', want 'yes'" — and the harness passed 253/253 when run again at 14:08
 cause is not known yet; the harness prints no `REASON=` for this check. *Fix direction:* print the helper's `REASON=` on
 a failed `expect`, reproduce with a pinned clock (or an hour boundary), then make the fixture's times independent of the
 wall clock. A red harness that turns green on a rerun weakens every "keep green" gate.
+
+**F12 — One click question per open point at the autopilot's human stops (user, 2026-12-12).** *Observed:* when an
+autopilot run has planned an epic's slices, several points still need the human — the slice-planners' `NEEDS-HUMAN:`
+lines, open plan-review findings (`P<n>-<k>`), failed checks. Today they reach the human as one dense block of prose
+(the plan gate, `references/execute.md` → `output-autopilot`, which carries `<!-- craft:choice none -->`), followed by a
+single pre-selected answer with recommendations (`[Y]` / `[R]` / `[N]`). The human has to hunt for each question and its
+context in the running text. *Wish:* every question complex becomes its own multiple-choice `AskUserQuestion` — the
+question and the context needed to judge it in the question text (slice-098's `craft:choice content` rule), the
+recommended answer first, `Other` for a free answer — so the human answers point by point instead of searching. The
+answers then feed the revision (`[R]` notes to the planner) or the approval. *To clarify when planned:* scope — only the
+plan gate, or every autopilot human stop (a2 stops, handoffs, the epic-end sign-off); how answers per question map onto
+`[Y]` / `[R]` / `[N]` and the `plan gate approved:` line `scripts/plan-gate-state.sh` reads; more than four points or
+options (split into several calls, nothing dropped); how `scripts/test-choice-prompts.sh` binds the new sites. Related:
+B44 (no agent resolves a human gate in the human's place), slice-098 (content into the question text). Not part of
+epic-008.
