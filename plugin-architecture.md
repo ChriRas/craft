@@ -49,9 +49,10 @@ craft/                                    # Plugin repository root
 │   ├── review.md                         # /craft:review's steps (slice-100)
 │   ├── commit.md                         # /craft:commit's steps, assertions and modes (slice-101)
 │   ├── execute.md                        # /craft:execute's paths, the autopilot run included (slice-102/103)
-│   └── onboard.md                        # /craft:onboard's procedures and shared sub-procedures (slice-104)
+│   ├── onboard.md                        # /craft:onboard's procedures and shared sub-procedures (slice-104)
+│   └── workflow.md                       # The workflow skill's sections, read on demand (slice-105)
 ├── skills/                               # Plugin-shipped universal skills
-│   ├── workflow/SKILL.md                 # The 8-phase loop methodology
+│   ├── workflow/SKILL.md                 # The 9-phase loop — the core; its ## Sections map reads references/workflow.md
 │   ├── debug/SKILL.md                    # Bug verification protocol — slash-invocable as /craft:debug
 │   ├── brainstorm/SKILL.md               # Phase 1 — slash-invocable as /craft:brainstorm
 │   ├── grill-me/SKILL.md                 # Phase 2 — slash-invocable as /craft:grill-me
