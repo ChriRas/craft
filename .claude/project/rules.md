@@ -130,6 +130,10 @@
   change. In a router's reference every heading after the first anchor sits directly below an anchor: a
   sub-heading inside a grouped section is a bold line, since a section ends at the next heading of any level
   and the reader would drop the rest (slice-104, checked by the harness).
+  A marker moves into `references/<command>.md` with the sentence it binds (`craft:writes` / `craft:reads`,
+  `craft:choice`, `craft:pause-word`, `craft:flow`, the cache-guard arm blocks), and every harness that reads the
+  command reads its reference as part of it (epic-008): a marker left in the router, apart from its procedure, binds
+  nothing.
 - **Lint / Format:** none enforced.
 - **Static Analysis:** n/a.
 - **Package Manager:** n/a — distributed as a Claude Code plugin.
