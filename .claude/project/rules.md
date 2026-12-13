@@ -125,7 +125,8 @@
   sections under `## Sections`; the map must name every anchor of its reference and no other, and the router stays
   within the size `ROUTER_MAX` declares. Since slice-101 `/craft:commit` too (`ROUTER_MAX` 15000); since slice-102
   `/craft:execute`, its autopilot path since slice-103 (`ROUTER_MAX` 20000); since slice-104 `/craft:onboard`
-  (`ROUTER_MAX` 8000); the mutation copies hold only the file they
+  (`ROUTER_MAX` 8000); since slice-105 the workflow skill, `skills/workflow/SKILL.md`, as the router of
+  `references/workflow.md` (`ROUTER_MAX` 15000); the mutation copies hold only the file they
   change. In a router's reference every heading after the first anchor sits directly below an anchor: a
   sub-heading inside a grouped section is a bold line, since a section ends at the next heading of any level
   and the reader would drop the rest (slice-104, checked by the harness).
