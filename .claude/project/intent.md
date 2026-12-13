@@ -123,6 +123,10 @@ the build blueprint in `plugin-architecture.md`. Headline decisions:
   can add patterns or exceptions in `rules.md`, but an exception never frees a file outside the
   project or its worktrees. *Why:* the user states to employers that secrets never reach the agent —
   a promise that rests on a model's judgment is no promise.
+  The one exception (F14, slice-107): a dev file of a test system the human declared under
+  `## Dev Access`, which the guard checks and then answers with `ask` — only the human's click (or a
+  recorded approval of that exact content, `remember=always`) lets its values in; a required
+  `Production-Hosts:` tripwire keeps live credentials out, and doubt still means deny.
 
 ## Non-Goals
 
