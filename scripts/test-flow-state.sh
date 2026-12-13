@@ -306,8 +306,11 @@ for cmd in build test recap refactor review commit plan; do
 done
 
 skill="$REPO/skills/workflow/SKILL.md"
-expect_eq "skills/workflow/SKILL.md carries the rule once (craft:flow-rule)" "$(blank "$skill" | grep -c '^<!-- craft:flow-rule -->')" "1"
-rule="$(blank "$skill" | sed -n '/^<!-- craft:flow-rule -->/,/^## /p')"
+# The rule's sections live in the skill's reference since slice-105 (epic-008): read as PART of the skill.
+skill_ref="$REPO/references/workflow.md"
+skill_text="$(blank "$skill"; echo; blank "$skill_ref")"
+expect_eq "the workflow skill (SKILL.md + references/workflow.md) carries the rule once (craft:flow-rule)" "$(printf '%s\n' "$skill_text" | grep -c '^<!-- craft:flow-rule -->')" "1"
+rule="$(printf '%s\n' "$skill_text" | sed -n '/^<!-- craft:flow-rule -->/,/^## /p')"
 # the per-command --from table: one row per command, with the value that command's own work began in
 for pair in '/craft:build|implementing' '/craft:test|testing' '/craft:recap|the status it found' '/craft:refactor|refactoring' '/craft:review|reviewing'; do
   c="${pair%%|*}"; v="${pair#*|}"

@@ -10,7 +10,9 @@
 #
 # THE CONTRACT (this header is it; the case table below was written before the sites were marked):
 #   Scope   commands/*.md, skills/debug/SKILL.md (the surface /craft:test [B] enters) and every references/*.md (a
-#           lean command's steps and offers — prime's since slice-096, epic-008's routers since slice-100). Markers are read through
+#           lean command's steps and offers — prime's since slice-096, epic-008's routers since slice-100) except
+#           references/workflow.md: the workflow skill's reference (slice-105) is where the convention itself is written,
+#           not a site, and the skill was never in scope. Markers are read through
 #           scripts/example-regions.sh `blank markdown`, so a marker inside a fence or a multi-line comment is no marker.
 #   (a)     Every `<!-- craft:choice -->` line names `AskUserQuestion` on that same line. A `<!-- craft:choice sequence -->`
 #           line (slice-077, D40 amended: a question that depends on an earlier answer is asked in a call of its own) is a
@@ -39,7 +41,8 @@
 #           a choice marker of any kind. A legend that is not asked (an Output Format copy, a mention in prose, a
 #           Subagent-Mode note) carries `<!-- craft:choice none -->` above it, and those are counted too. The window
 #           lies BELOW the marker: a site's marker sits above its legend.
-#   (e)     Convention pins: skills/workflow/SKILL.md -> Choice prompts keeps the cache-guard exception paragraph and
+#   (e)     Convention pins: skills/workflow/SKILL.md -> Choice prompts (since slice-105 the `choice-prompts` and
+#           `choice-prompts-continued` sections of references/workflow.md) keeps the cache-guard exception paragraph and
 #           the content-in-the-question-text rule (slice-098), and names this harness.
 #   (f)     Mutation self-tests on temporary copies, each must go red: the tool name removed from a site; a marker
 #           removed; the sequence phrase removed from a sequence line; a sequence marker turned plain; the content phrase
@@ -209,7 +212,9 @@ scan_repo() {
   else
     for rel in "$root"/commands/*.md; do files+=("commands/${rel##*/}"); done
     files+=("skills/debug/SKILL.md")
-    for rel in "$root"/references/*.md; do [[ -f "$rel" ]] && files+=("references/${rel##*/}"); done
+    for rel in "$root"/references/*.md; do
+      [[ -f "$rel" && "${rel##*/}" != workflow.md ]] && files+=("references/${rel##*/}")   # the skill's reference: no sites
+    done
   fi
   for rel in "${files[@]}"; do
     [[ -f "$root/$rel" ]] || { echo "ERR $rel: not found"; continue; }
@@ -246,14 +251,15 @@ scan_repo() {
     [[ -f "$root/$f" ]] || echo "ERR declared content count for a file that does not exist: $f"
   done <<< "$CONTENTS"
   # (e) the convention pins
-  local skill="$root/skills/workflow/SKILL.md" sec
+  local skill="$root/references/workflow.md" sec
   if [[ -f "$skill" ]]; then
-    sec="$(awk '/^#### Choice prompts/ {p=1; print; next} /^####? / {p=0} p {print}' "$skill")"
-    case "$sec" in *"A stop that arms the autopilot cache guard stays text"*) ;; *) echo "ERR skills/workflow/SKILL.md: Choice prompts lost the cache-guard exception paragraph (rule e)" ;; esac
-    case "$sec" in *"The content the human judges goes into the question text"*) ;; *) echo "ERR skills/workflow/SKILL.md: Choice prompts lost the content-in-the-question-text rule (rule e)" ;; esac
-    case "$sec" in *"test-choice-prompts.sh"*) ;; *) echo "ERR skills/workflow/SKILL.md: Choice prompts does not name scripts/test-choice-prompts.sh (rule e)" ;; esac
+    # the convention's two anchored sections (slice-105): from its anchor up to any other anchor
+    sec="$(awk '/^<!-- craft:anchor choice-prompts(-continued)? -->$/ {p=1; next} /^<!-- craft:anchor / {p=0} p {print}' "$skill")"
+    case "$sec" in *"A stop that arms the autopilot cache guard stays text"*) ;; *) echo "ERR references/workflow.md: Choice prompts lost the cache-guard exception paragraph (rule e)" ;; esac
+    case "$sec" in *"The content the human judges goes into the question text"*) ;; *) echo "ERR references/workflow.md: Choice prompts lost the content-in-the-question-text rule (rule e)" ;; esac
+    case "$sec" in *"test-choice-prompts.sh"*) ;; *) echo "ERR references/workflow.md: Choice prompts does not name scripts/test-choice-prompts.sh (rule e)" ;; esac
   else
-    echo "ERR skills/workflow/SKILL.md: not found"
+    echo "ERR references/workflow.md: not found"
   fi
 }
 
@@ -345,8 +351,8 @@ else
   CONTENTS="$saved_cont"
 
   make_copy "$M"
-  awk '!/The content the human judges goes into the question text/' "$M/skills/workflow/SKILL.md" > "$M/x" && mv "$M/x" "$M/skills/workflow/SKILL.md"
-  expect_red "the content rule removed from Choice prompts (skills/workflow/SKILL.md)" "$M" "(rule e)"
+  awk '!/The content the human judges goes into the question text/' "$M/references/workflow.md" > "$M/x" && mv "$M/x" "$M/references/workflow.md"
+  expect_red "the content rule removed from Choice prompts (references/workflow.md)" "$M" "(rule e)"
 
   make_copy "$M"
   printf '\nPick one: [A] first   [B] second\n' >> "$M/commands/status.md"

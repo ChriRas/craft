@@ -21,7 +21,9 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 HELPER="$SCRIPT_DIR/handoff-marker-state.sh"
 HOOK="$REPO_ROOT/hooks/worktree-handoff-notify.sh"
 SKILL="$REPO_ROOT/skills/workflow/SKILL.md"
-for f in "$HELPER" "$HOOK" "$SKILL"; do
+# The skill's lifecycle sections live in its reference since slice-105 (epic-008): read as PART of the skill.
+SKILL_REF="$REPO_ROOT/references/workflow.md"
+for f in "$HELPER" "$HOOK" "$SKILL" "$SKILL_REF"; do
   [[ -f "$f" ]] || { echo "FATAL: not found: $f" >&2; exit 2; }
 done
 
@@ -245,7 +247,7 @@ bash "$HELPER" "$ROOT/does-not-exist" >/dev/null 2>&1; rc=$?
 # --- SKILL.md table agrees with the helper -----------------------------------------------
 # The pairing is described twice: executable in the helper, readable in the workflow skill.
 # This binds them. Rows look like: | `awaiting-test` | `paused` |  or  | `failure` | — … |
-skill_pairs="$(grep -E '^\| `(awaiting-[a-z-]+|failure)` \|' "$SKILL" \
+skill_pairs="$(cat "$SKILL" "$SKILL_REF" | grep -E '^\| `(awaiting-[a-z-]+|failure)` \|' \
   | sed -E 's/^\| `([a-z-]+)` \| *(`([a-z]+)`)?.*$/\1=\3/' | sort)"
 helper_pairs="$(bash "$HELPER" --print-pairing | sort)"
 { [[ -n "$skill_pairs" ]] && [[ "$skill_pairs" == "$helper_pairs" ]]; } \
@@ -253,7 +255,7 @@ helper_pairs="$(bash "$HELPER" --print-pairing | sort)"
 
 # The episode sources are described twice as well: EPISODES in the helper, the episode table in SKILL.md.
 # Rows look like: | `paused` | the plan header's `Paused-since:` … |  or  | `reviewing` | the review round count …
-skill_eps="$(awk '/^\| Plan at \| The episode is/{f=1; next} f && !/^\|/{f=0} f' "$SKILL" | grep -E '^\| `[a-z]+` \|' \
+skill_eps="$(awk '/^\| Plan at \| The episode is/{f=1; next} f && !/^\|/{f=0} f' "$SKILL" "$SKILL_REF" | grep -E '^\| `[a-z]+` \|' \
   | sed -E 's/^\| `([a-z]+)` \| ([^|]*)\|.*$/\1 \2/' \
   | sed -E 's/^([a-z]+) .*`([A-Z][A-Za-z-]+):`.*$/\1=\2/; s/^([a-z]+) .*round count.*$/\1=round/' | sort)"
 helper_eps="$(bash "$HELPER" --print-episodes | sort)"
@@ -352,11 +354,14 @@ EXPECTED_READERS="abort
 execute
 worktree-clean
 worktree-status"
-# a lean command's reference counts as the command (epic-008): references/<c>.md reads for /craft:<c>
-actual_readers="$(cd "$REPO_ROOT" && grep -lF 'scripts/handoff-marker-state.sh' commands/*.md references/*.md | sed 's|^[a-z]*/||; s/\.md$//' | sort -u)"
+# a lean command's reference counts as the command (epic-008): references/<c>.md reads for /craft:<c> — except
+# references/workflow.md, the workflow skill's reference (slice-105), where the lifecycle itself is defined; any other
+# reference without a command of its name still shows up here and fails the set
+actual_readers="$(cd "$REPO_ROOT" && grep -lF 'scripts/handoff-marker-state.sh' commands/*.md references/*.md | grep -vx 'references/workflow\.md' \
+  | sed 's|^[a-z]*/||; s/\.md$//' | sort -u)"
 [[ "$actual_readers" == "$EXPECTED_READERS" ]] && ok "the commands reading a handoff marker are exactly abort, execute, worktree-clean, worktree-status" \
   || bad "reader command set changed: got [$(printf '%s' "$actual_readers" | tr '\n' ';')]"
-readers_bullet="$(awk '/^- \*\*Readers\*\*/{f=1; print; next} f && /^- \*\*/{f=0} f' "$SKILL")"
+readers_bullet="$(awk '/^- \*\*Readers\*\*/{f=1; print; next} f && /^- \*\*/{f=0} f' "$SKILL" "$SKILL_REF")"
 skill_readers="$(printf '%s\n' "$readers_bullet" | grep -oE '/craft:[a-z-]+' | sed 's|/craft:||' | sort -u)"
 [[ -n "$readers_bullet" && "$skill_readers" == "$actual_readers" ]] && ok "SKILL.md Readers bullet names exactly the commands that call the helper" \
   || bad "Readers bullet ↔ commands drift: skill=[$(echo $skill_readers)] commands=[$(echo $actual_readers)]"

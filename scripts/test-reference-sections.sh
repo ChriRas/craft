@@ -17,6 +17,8 @@
 #     references/<command>.md there as a list item "- `<anchor>` — …", and every such item is an anchor (both
 #     directions); and each router stays at or below the size declared in ROUTER_MAX;
 #     in a router's reference every heading after the first anchor sits directly below an anchor (slice-104);
+#     a router is commands/<c>.md, or — for a reference with no command of its name — skills/<c>/SKILL.md: the workflow
+#     skill is the router of references/workflow.md (slice-105);
 # Which anchors a command without a map must have is that command's own harness (prime: test-prime-report).
 # It writes nothing outside its own mktemp directory (removed on exit).
 
@@ -171,19 +173,25 @@ review 8000
 commit 15000
 execute 20000
 onboard 8000
+workflow 15000
 '
+# router_rel <repo-like root> <c>: the router of references/<c>.md, relative to the root — commands/<c>.md, or
+# skills/<c>/SKILL.md when no command of that name exists (the workflow skill, slice-105).
+router_rel() {
+  if [[ ! -f "$1/commands/$2.md" && -f "$1/skills/$2/SKILL.md" ]]; then echo "skills/$2/SKILL.md"; else echo "commands/$2.md"; fi
+}
 # map_errs <repo-like root>: one ERR line per broken map or router size.
 map_errs() {
-  local root="$1" ref c cmd map anchors a max n
+  local root="$1" ref c cmd rel map anchors a max n
   for ref in "$root"/references/*.md; do
-    c="${ref##*/}"; c="${c%.md}"; cmd="$root/commands/$c.md"
+    c="${ref##*/}"; c="${c%.md}"; rel="$(router_rel "$root" "$c")"; cmd="$root/$rel"
     [[ -f "$cmd" ]] && grep -q '^## Sections$' "$cmd" || continue
     map="$(bash "$RG" blank markdown "$cmd" 2>/dev/null | sed 's/\r$//' \
       | awk '/^## Sections$/ {f=1; next} f && /^## / {exit} f' | sed -nE 's/^- `([a-z0-9-]+)` — .*/\1/p' | sort)"
     anchors="$(bash "$RG" blank markdown "$ref" 2>/dev/null | sed 's/\r$//' | sed -nE 's/^<!-- craft:anchor ([a-z0-9-]+) -->$/\1/p' | sort)"
-    for a in $anchors; do grep -qx "$a" <<<"$map" || echo "ERR commands/$c.md: anchor $a is missing from its ## Sections map"; done
-    for a in $map; do grep -qx "$a" <<<"$anchors" || echo "ERR commands/$c.md: map item $a is no anchor of references/$c.md"; done
-    [[ "$(printf '%s\n' "$map" | sort | uniq -d)" == "" ]] || echo "ERR commands/$c.md: a map item twice"
+    for a in $anchors; do grep -qx "$a" <<<"$map" || echo "ERR $rel: anchor $a is missing from its ## Sections map"; done
+    for a in $map; do grep -qx "$a" <<<"$anchors" || echo "ERR $rel: map item $a is no anchor of references/$c.md"; done
+    [[ "$(printf '%s\n' "$map" | sort | uniq -d)" == "" ]] || echo "ERR $rel: a map item twice"
     # A heading no anchor opens ends the section above it, so the reader drops what follows (slice-104 review R1-1):
     # in a router's reference every heading after the first anchor sits directly below an anchor. (references/prime.md
     # keeps unanchored headings on purpose — it is no router's reference.)
@@ -192,21 +200,22 @@ map_errs() {
       seen && /^##+ / && prev != "a" { print "ERR " r ":" NR ": a heading no anchor opens — it cuts the section above it short" }
       { prev = "" }'
     max="$(awk -v c="$c" '$1 == c {print $2}' <<<"$ROUTER_MAX")"
-    [[ -n "$max" ]] || { echo "ERR commands/$c.md: a router with no ROUTER_MAX entry"; continue; }
+    [[ -n "$max" ]] || { echo "ERR $rel: a router with no ROUTER_MAX entry"; continue; }
     n="$(wc -c < "$cmd" | tr -d ' ')"
-    [[ "$n" -le "$max" ]] || echo "ERR commands/$c.md is $n bytes, over its $max"
+    [[ "$n" -le "$max" ]] || echo "ERR $rel is $n bytes, over its $max"
   done
   # A router ROUTER_MAX names must carry the map, or the loop above would skip it and check nothing (review R1-5).
   for c in $(awk 'NF {print $1}' <<<"$ROUTER_MAX"); do
     [[ -f "$root/references/$c.md" ]] || { echo "ERR references/$c.md: ROUTER_MAX names $c, it has no reference"; continue; }
-    grep -q '^## Sections$' "$root/commands/$c.md" 2>/dev/null || echo "ERR commands/$c.md: ROUTER_MAX names it, it has no ## Sections map"
+    rel="$(router_rel "$root" "$c")"
+    grep -q '^## Sections$' "$root/$rel" 2>/dev/null || echo "ERR $rel: ROUTER_MAX names it, it has no ## Sections map"
   done
 }
 echo "== the routers' section maps"
 errs="$(map_errs "$REPO")"
 if [[ -z "$errs" ]]; then
   for c in $(awk 'NF {print $1}' <<<"$ROUTER_MAX"); do
-    ok "commands/$c.md: its ## Sections map names every anchor of references/$c.md and no other; $(wc -c < "$REPO/commands/$c.md" | tr -d ' ') bytes ≤ $(awk -v c="$c" '$1 == c {print $2}' <<<"$ROUTER_MAX")"
+    ok "$(router_rel "$REPO" "$c"): its ## Sections map names every anchor of references/$c.md and no other; $(wc -c < "$REPO/$(router_rel "$REPO" "$c")" | tr -d ' ') bytes ≤ $(awk -v c="$c" '$1 == c {print $2}' <<<"$ROUTER_MAX")"
   done
 else
   bad "the routers' maps"; printf '%s\n' "$errs" | sed 's/^/        | /'
@@ -259,8 +268,12 @@ map_red() {   # <label> — the mutated copy is in $M
   rm -rf "$M"
 }
 mfresh() {   # every router ROUTER_MAX names, with its reference: a copy missing one would go red for that alone
+  local c rel
   mkdir -p "$M/commands" "$M/references"
-  for c in $(awk 'NF {print $1}' <<<"$ROUTER_MAX"); do cp "$REPO/commands/$c.md" "$M/commands/"; cp "$REPO/references/$c.md" "$M/references/"; done
+  for c in $(awk 'NF {print $1}' <<<"$ROUTER_MAX"); do
+    rel="$(router_rel "$REPO" "$c")"; mkdir -p "$M/${rel%/*}"
+    cp "$REPO/$rel" "$M/$rel"; cp "$REPO/references/$c.md" "$M/references/"
+  done
 }
 mfresh; [[ -z "$(map_errs "$M")" ]] && ok "control: an unmutated copy of the routers is green" || bad "control: an unmutated copy went red — every map mutation below is meaningless"; rm -rf "$M"
 mfresh; sed '/^- `step-3-present` — /d' "$REPO/commands/review.md" > "$M/commands/review.md"; map_red "an anchor missing from the review map"
@@ -270,6 +283,11 @@ mfresh; sed 's/^## Sections$/## Sections (in order)/' "$REPO/commands/review.md"
 mfresh; printf '<!-- craft:anchor extra-step -->\n### Extra\ntext\n' >> "$M/references/review.md"; map_red "a new anchor the map does not name"
 mfresh; awk '{print} /^### Step 3 — Present the findings$/ {print ""; print "#### A stray sub-heading"}' "$REPO/references/review.md" > "$M/references/review.md"
 map_red "a heading inside a router's reference that no anchor opens"
+W="skills/workflow/SKILL.md"
+mfresh; sed '/^- `pause-record` — /d' "$REPO/$W" > "$M/$W"; map_red "an anchor missing from the workflow skill's map"
+mfresh; sed 's/^- `pause-record` — /- `pause-gone` — /' "$REPO/$W" > "$M/$W"; map_red "a workflow map item that is no anchor"
+mfresh; head -c 16000 /dev/zero | tr '\0' 'x' >> "$M/$W"; map_red "the workflow skill over its size"
+mfresh; printf '<!-- craft:anchor extra-rule -->\n### Extra\ntext\n' >> "$M/references/workflow.md"; map_red "a new workflow anchor the skill's map does not name"
 
 cp "$REPO/commands/prime.md" "$ROOT/prime.md"
 printf "   awk -v a='<anchor>' '\$0 ~ \"craft:anchor \" a \" \" {f=1; next}' references/prime.md\n" >> "$ROOT/prime.md"

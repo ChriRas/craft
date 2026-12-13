@@ -15,7 +15,9 @@
 #
 # WHAT -----------------------------------------------------------------------
 # skills/workflow/SKILL.md (## Phase Transition Rules) carries the graph as a
-# machine-readable table between <!-- craft:transitions --> markers, and each command
+# machine-readable table between <!-- craft:transitions --> markers — since slice-105 in its
+# reference references/workflow.md (the marker-contract-table section), read as part of the
+# skill — and each command
 # carries markers on the affirmative writes and reads:
 #
 #   <!-- craft:writes status=<x> [when=<config>] -->
@@ -122,6 +124,8 @@ esac
 ROOT="${1:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 
 SKILL="$ROOT/skills/workflow/SKILL.md"
+# The skill's sections live in its reference since slice-105 (epic-008): read as PART of the skill.
+SKILL_REF="$ROOT/references/workflow.md"
 COMMANDS="$ROOT/commands"
 TEMPLATE="$ROOT/templates/slice-plan.md.template"
 PLAN_CMD="$COMMANDS/plan.md"
@@ -178,9 +182,9 @@ fi
 # --- parse the canonical transition table ------------------------------------
 # One "producer<TAB>status<TAB>consumer<TAB>config" line per row. The heredoc is
 # quoted and the file path is passed as argv: no shell data lands in Python source.
-rows="$(python3 - "$SKILL" <<'PY'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
+rows="$(python3 - "$SKILL" "$SKILL_REF" <<'PY'
+import os, re, sys
+text = "\n".join(open(f, encoding="utf-8").read() for f in sys.argv[1:] if os.path.isfile(f))
 m = re.search(r"<!-- craft:transitions -->(.*?)<!-- /craft:transitions -->", text, re.S)
 if not m:
     sys.exit(0)                     # no table → zero rows → GRAPH fails loudly below
@@ -198,7 +202,7 @@ PY
 )"
 
 if [[ -z "$rows" ]]; then
-  echo "FATAL: no transition table found in $SKILL (expected between <!-- craft:transitions --> markers)" >&2
+  echo "FATAL: no transition table found in $SKILL or $SKILL_REF (expected between <!-- craft:transitions --> markers)" >&2
   exit 2
 fi
 

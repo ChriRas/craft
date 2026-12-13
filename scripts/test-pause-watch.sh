@@ -32,6 +32,8 @@ HELPER="$SCRIPT_DIR/pause-request.sh"
 FLOW="$SCRIPT_DIR/flow-state.sh"
 HOOKS_JSON="$REPO_ROOT/hooks/hooks.json"
 WORKFLOW="$REPO_ROOT/skills/workflow/SKILL.md"
+# The rule's sections live in the skill's reference since slice-105 (epic-008): read as PART of the skill.
+WORKFLOW_REF="$REPO_ROOT/references/workflow.md"
 PAUSE_MD="$REPO_ROOT/commands/pause.md"
 HANDOFF_MD="$REPO_ROOT/commands/handoff.md"
 OLD_BASH=/bin/bash
@@ -394,9 +396,9 @@ PY
 python3 -c 'import json,sys; sys.exit(0 if "pause-watch" in json.load(open(sys.argv[1]))["description"] else 1)' "$HOOKS_JSON" && ok "hooks.json: the description names pause-watch" || bad "hooks.json: the description does not name pause-watch"
 
 echo "== the sites of the rule"
-grep -q 'pause-request.sh' "$WORKFLOW" && grep -q 'pause-requested' "$WORKFLOW" && ok "skills/workflow/SKILL.md: the Auto flow rule names pause-request.sh and pause-requested" || bad "skills/workflow/SKILL.md does not carry the pause rule"
-grep -q 'pause-request.sh" request' "$WORKFLOW" && ok "the rule: the agent records a queued pause word itself (pause-request.sh request)" || bad "the rule does not tell the agent to record a queued pause word"
-grep -qi 'sub-task' <(sed -n '/Auto flow (the Slice Flow rule/,/^---$/p' "$WORKFLOW") && ok "the rule names the sub-task boundary" || bad "the rule does not name the sub-task boundary"
+cat "$WORKFLOW" "$WORKFLOW_REF" | grep -q 'pause-request.sh' && cat "$WORKFLOW" "$WORKFLOW_REF" | grep -q 'pause-requested' && ok "skills/workflow/SKILL.md: the Auto flow rule names pause-request.sh and pause-requested" || bad "skills/workflow/SKILL.md does not carry the pause rule"
+cat "$WORKFLOW" "$WORKFLOW_REF" | grep -q 'pause-request.sh" request' && ok "the rule: the agent records a queued pause word itself (pause-request.sh request)" || bad "the rule does not tell the agent to record a queued pause word"
+grep -qi 'sub-task' <(sed -n '/^<!-- craft:anchor auto-flow -->$/,/^<!-- craft:anchor rule-conflict -->$/p' "$WORKFLOW_REF") && ok "the rule names the sub-task boundary" || bad "the rule does not name the sub-task boundary"
 grep -q 'pause-request.sh' "$PAUSE_MD" && grep -q 'consume' "$PAUSE_MD" && ok "commands/pause.md consumes the request" || bad "commands/pause.md does not consume the request"
 grep -q 'pause-request.sh' "$HANDOFF_MD" && grep -q 'consume' "$HANDOFF_MD" && ok "commands/handoff.md consumes the request" || bad "commands/handoff.md does not consume the request"
 for f in "$PAUSE_MD" "$HANDOFF_MD"; do
@@ -406,7 +408,7 @@ done
 for f in commit abort; do
   grep -q 'pause-request.sh" consume' "$REPO_ROOT/commands/$f.md" && ok "commands/$f.md settles a pending request (no leak into the next slice)" || bad "commands/$f.md does not settle a pending pause request"
 done
-grep -q 'Any `STOP=` settles a pending pause request' "$WORKFLOW" && ok "the rule: any STOP= at a phase end settles a pending request" || bad "the rule does not settle a request on another STOP="
+cat "$WORKFLOW" "$WORKFLOW_REF" | grep -q 'Any `STOP=` settles a pending pause request' && ok "the rule: any STOP= at a phase end settles a pending request" || bad "the rule does not settle a request on another STOP="
 BUILD_MD="$REPO_ROOT/commands/build.md"
 grep -q 'pause-requested' "$BUILD_MD" && ok "commands/build.md checks the pause request at the sub-task boundary" || bad "commands/build.md does not check the pause request at the sub-task boundary"
 # The hook's copies are bound, not trusted (rules.md): its "in flight" statuses to flow-state's map, its writer to the
@@ -465,9 +467,10 @@ pause_word_errs() {
     }'
   done <<< "$PAUSE_SITES"
 }
-# pause_md_errs <pause.md> <SKILL.md> — ERR lines on stdout: the exits, the handoff bullet, the prompt-of-its-own line, rule 3's pointer
+# pause_md_errs <pause.md> <SKILL.md> <references/workflow.md> — ERR lines on stdout: the exits, the handoff bullet, the
+# prompt-of-its-own line, rule 3's pointer (the skill is read with its reference, slice-105)
 pause_md_errs() {
-  local pm="$1" sk="$2" pre step1 rule3 w
+  local pm="$1" sk="$2" skref="$3" pre step1 rule3 w
   w="$(grep -n 'craft:writes status=paused' "$pm" | head -n 1 | cut -d: -f1)"
   [[ -n "$w" ]] || { echo "ERR pause.md: the status=paused write marker is missing"; return; }
   pre="$(sed -n '/^## Pre-flight/,/^## Procedure/p' "$pm")"      # Pre-flight lies above Step 2's write marker (line $w)
@@ -483,19 +486,19 @@ pause_md_errs() {
   step1="$(sed -n '/^### 1\./,/^### 2\./p' "$pm")"
   printf '%s\n' "$step1" | grep -qF 'prompt of its own' || echo "ERR pause.md: Step 1's no-ask sentence does not name 'prompt of its own'"
   printf '%s\n' "$step1" | grep -qF 'do not ask' || echo "ERR pause.md: Step 1 lost its no-ask clause"
-  rule3="$(sed -n '/^3\. \*\*The pause action\.\*\*/,/^4\. \*\*Settle/p' "$sk")"
+  rule3="$(cat "$sk" "$skref" | sed -n '/^3\. \*\*The pause action\.\*\*/,/^4\. \*\*Settle/p')"
   printf '%s\n' "$rule3" | grep -F '`/craft:pause`' | grep -qF 'commands/pause.md' || echo "ERR SKILL.md: rule 3 has no line carrying /craft:pause and commands/pause.md"
 }
 
 echo "== the marked pause-word sentence: six declared sites, four steps in order"
 errs="$(pause_word_errs "$REPO_ROOT")"
 if [[ -z "$errs" ]]; then ok "each declared site carries one pause-word line: request, finish the running, /craft:handoff, /craft:pause in order, no word list; no other file has a marker"; else while IFS= read -r l; do bad "${l#ERR }"; done <<< "$errs"; fi
-errs="$(pause_md_errs "$PAUSE_MD" "$WORKFLOW")"
+errs="$(pause_md_errs "$PAUSE_MD" "$WORKFLOW" "$WORKFLOW_REF")"
 if [[ -z "$errs" ]]; then ok "commands/pause.md: four exits name Step 3, the handoff bullet and the prompt-of-its-own line stand before Step 2, Step 1 names it, rule 3 points at pause.md"; else while IFS= read -r l; do bad "${l#ERR }"; done <<< "$errs"; fi
 
 echo "== mutations: each pin must go red on a copy (the binding holds text, not behavior)"
 MUT="$ROOT/mut"
-mk_copy() { rm -rf "$MUT"; mkdir -p "$MUT/commands" "$MUT/skills/debug" "$MUT/skills/workflow"; cp "$REPO_ROOT"/commands/*.md "$MUT/commands/"; cp "$REPO_ROOT/skills/debug/SKILL.md" "$MUT/skills/debug/"; cp "$WORKFLOW" "$MUT/skills/workflow/"; }
+mk_copy() { rm -rf "$MUT"; mkdir -p "$MUT/commands" "$MUT/skills/debug" "$MUT/skills/workflow" "$MUT/references"; cp "$REPO_ROOT"/commands/*.md "$MUT/commands/"; cp "$REPO_ROOT/skills/debug/SKILL.md" "$MUT/skills/debug/"; cp "$WORKFLOW" "$MUT/skills/workflow/"; cp "$WORKFLOW_REF" "$MUT/references/"; }
 mut_red() { # <label> <error text it must produce> <errs>
   if printf '%s\n' "$3" | grep -qF -- "$2"; then ok "RED as it must: $1"; else bad "did not go red: $1 ($(printf '%s' "$3" | head -n 1))"; fi
 }
@@ -536,19 +539,19 @@ mut_red "the steps out of order (recap.md)" "out of order" "$(pause_word_errs "$
 mk_copy; sub_file "$MUT/commands/review.md" '(*The pause request*,' '(`pausieren`, *The pause request*,'
 mut_red "the word list copied into a pause-word line (review.md)" "lists the words" "$(pause_word_errs "$MUT")"
 
-mk_copy; errs="$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md")"; [[ -z "$errs" ]] && ok "positive control: the copied pause.md and rule are green" || bad "positive control (pause.md): red ($(printf '%s' "$errs" | head -n 1))"
+mk_copy; errs="$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md" "$MUT/references/workflow.md")"; [[ -z "$errs" ]] && ok "positive control: the copied pause.md and rule are green" || bad "positive control (pause.md): red ($(printf '%s' "$errs" | head -n 1))"
 mk_copy; sub_file "$MUT/commands/pause.md" '| Slice is in `committed` status | Run Step 3, then stop' '| Slice is in `committed` status | Stop'
-mut_red "Step 3 removed from the committed row" "committed row does not name Step 3" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md")"
+mut_red "Step 3 removed from the committed row" "committed row does not name Step 3" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md" "$MUT/references/workflow.md")"
 mk_copy; sub_file "$MUT/commands/pause.md" '| Slice is `blocked` | Run Step 3, then stop' '| Slice is `blocked` | Stop'
-mut_red "Step 3 removed from the blocked row" "blocked row does not name Step 3" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md")"
+mut_red "Step 3 removed from the blocked row" "blocked row does not name Step 3" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md" "$MUT/references/workflow.md")"
 mk_copy; cut_file "$MUT/commands/pause.md" 'The handoff, for a slice in flight.' 'is outside rule 1: no handoff.'
-mut_red "the handoff bullet removed" "does not name /craft:handoff" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md")"
+mut_red "the handoff bullet removed" "does not name /craft:handoff" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md" "$MUT/references/workflow.md")"
 mk_copy; cut_file "$MUT/commands/pause.md" '**Sent as a prompt of its own**' '**Sent as a prompt of its own**'
-mut_red "the prompt-of-its-own line removed from the bullet" "no Pre-flight line carries both" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md")"
+mut_red "the prompt-of-its-own line removed from the bullet" "no Pre-flight line carries both" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md" "$MUT/references/workflow.md")"
 mk_copy; sub_file "$MUT/commands/pause.md" 'it arrives as a prompt of its own on a slice in flight' 'it arrives by hand on a slice in flight'
-mut_red "'prompt of its own' removed from Step 1" "Step 1's no-ask sentence" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md")"
-mk_copy; sub_file "$MUT/skills/workflow/SKILL.md" 'for `/craft:pause` that run is the command itself, nothing runs before it (`commands/pause.md` → Pre-flight).' ''
-mut_red "rule 3's pointer clause removed" "rule 3 has no line carrying" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md")"
+mut_red "'prompt of its own' removed from Step 1" "Step 1's no-ask sentence" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md" "$MUT/references/workflow.md")"
+mk_copy; sub_file "$MUT/references/workflow.md" 'for `/craft:pause` that run is the command itself, nothing runs before it (`commands/pause.md` → Pre-flight).' ''
+mut_red "rule 3's pointer clause removed" "rule 3 has no line carrying" "$(pause_md_errs "$MUT/commands/pause.md" "$MUT/skills/workflow/SKILL.md" "$MUT/references/workflow.md")"
 
 echo
 echo "RESULT: $PASS passed, $FAIL failed"
