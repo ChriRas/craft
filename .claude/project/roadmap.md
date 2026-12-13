@@ -9,7 +9,7 @@
 
 | # | ID | Type | Size | Item |
 |---|----|------|------|------|
-| 1 | F14 | Feature | slice | **Dev access: credentials for a declared test system (user, 2026-12-13).** The secrets guard (slice-106) stays as it is, with one narrow exception: a dev-credentials file of its own (header with `environment=` and `hosts=`), declared in rules.md with a `Production-Hosts:` tripwire, checked automatically (gitignored, no live host, allowed environment) and then released by the human on every read — the hook answers `ask`, never `allow`. Never for a live system. Concept, verified doc facts and open probes: `.claude/project/design/dev-access.md` |
+| 1 | F15 | Feature | slice | **Secret files and dev access in onboarding and after an update (user, 2026-12-13).** `/craft:onboard` asks whether the project has dev / staging systems: environment, hosts and production hosts, then creates the gitignored dev file with its header (the human fills in the values) and writes `## Dev Access` to rules.md. `/craft:prime` offers the same question when rules.md lacks `## Secret Files` or `## Dev Access` — a project onboarded with an older CRAFT is asked after the update; a no is written too, so the question does not come back. Detected by the missing section, not by a version compare. Follows F14 (slice-107) |
 | 2 | F13 | Feature | slice | **Mask secret values that slip through (F11 part c, user 2026-12-13).** slice-106 blocks a read before it happens; what no hook sees — a test log, a script's output, a stack trace echoing a config value — still reaches the context. A PostToolUse hook replaces a known secret value in the tool output before the model sees it (`updatedToolOutput`, built-in and MCP tools; the tool has already run). Details: notes below |
 | 3 | F10 | Feature | epic | **Visual check before every hand-over (user, 2026-11-11 — very important, an elementary part of CRAFT, not a hint).** No CRAFT run — interactive or autopilot — shows the human a UI change the agent has not looked at itself in a browser and fixed: (a) against a general standard — readable and understandable for a user; (b) against a design reference, when one exists, with the deviation stated — a bounded deviation is accepted, but it must match in principle before the human's test. Checked by a helper where measurable, judged by an agent where not; never skipped silently. Details, the check catalogue and the open decisions: notes below. Input material: `research/` (local) |
 | 4 | B41 | Test | small | **Budget guard on unsteady readings (user, 2026-11-11 — very important).** The autopilot must not be stopped because the usage tap delivers fluctuating or missing values; that weakness is accepted up to a limit, then the strict rule applies. The user's observation predates 2.1.0 — slice-093 (released in 2.1.0) already implements it: no reading in the tap → the last reading (≤ 1800 s, same window) judged against `Budget-estimated` = 80 % (user confirmed 80 %, not 85 %). Remaining: watch the next real autopilot run on ≥ 2.1.0; if it still stops on `MODE=conservative` (no usable reading at all), plan the fix then |
@@ -39,6 +39,15 @@
 | 28 | F12 | Feature | slice? | **One click question per open point at the autopilot's human stops (user, 2026-12-12 — later, after epic-008).** After an autopilot planning pass the open points (`NEEDS-HUMAN:`, plan-review findings) reach the human as dense prose with one pre-selected answer; each question complex should become its own `AskUserQuestion` with its context in the question text. See the note. |
 
 ## Notes per item
+
+**F14 shipped with slice-107 (2026-12-13)** — a dev file `rules.md` → `## Dev Access (optional)` declares (header
+`# craft:dev-access environment=<local|development|staging|test> hosts=<host,…>`, a required `Production-Hosts:` line as
+the tripwire) is the one secret a Read may get past: when every check passes — gitignored and untracked, a test
+environment, every host a value or comment names within the header's hosts and none on Production-Hosts — the guard
+answers `ask`, a prompt in the chat language only the human answers; every other route stays denied. `remember=always`
+in the header makes one approval last until the content changes (PostToolUse `hooks/dev-access-approve.sh` records the
+sha256 in `.craft/dev-access-approved`). Design record: `.claude/project/design/dev-access.md`. Onboarding and the
+question after an update: F15.
 
 **F11 shipped with slice-106 (2026-12-13)** — `hooks/secrets-guard.sh`, its own PreToolUse entry with `"onFailure": "block"`,
 denies a Read, Grep, Bash or MCP tool call that would put a secret file's content into the context (parts a, b, d), in every
