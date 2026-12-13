@@ -77,6 +77,21 @@ Things that must never happen.
 
 (no connected projects declared)
 
+## Secret Files (optional)
+
+> No CRAFT agent reads a secret. A PreToolUse guard (`secrets-guard.sh`) denies a Read, Grep,
+> Bash or MCP tool call that would put a secret file's content into the context — its built-in
+> defaults cover e.g. `.env*`, private keys, `*.pem` / `*.key`, `auth.json`, `.netrc` and a
+> token-holding `.npmrc`, in every project, with or without this section (the full list:
+> `bash <plugin-root>/hooks/secrets-guard.sh --defaults`). Here a project adds its own secret
+> files as `- <pattern>` bullets and exempts a file that holds no secret as `- !<pattern>`. A
+> pattern without `/` matches a file name at any depth; with `/`, the path from the project root
+> (in every worktree of the repository too). An exception frees files inside this project only —
+> never one outside it, never a `~/` path. Exceptions are the human's decision — an agent never
+> adds one.
+
+(no project-specific secret files declared)
+
 ## Self-Verification Settings (optional)
 
 Override `/debug`, `/craft:review`, and stale-slice defaults if needed. The review fix cap is a guide value: small fixes continue past it, up to a hard ceiling of twice the number, per review round.

@@ -169,5 +169,6 @@ and `verify-run.sh` judges every attempt.
 - You do **not** decide routing (loop-back vs. new slice), and a `holds` verdict does not close a finding. Both are the
   parent's dialog with the human.
 - You do **not** classify by "size of fix" — Fix-nature is "edit vs. rethink".
+- **Secrets stay out of the context (F11).** Never read a secret file — `.env*`, private keys, `*.pem` / `*.key`, `auth.json`, `.netrc`, a token-holding `.npmrc`, any file `## Secret Files` in rules.md names — by any route: when `secrets-guard.sh` denies a call, never reach the file through a script, a copy, an environment dump or another tool. Never echo a secret value into code, tests, logs, commits, plans or handoffs, and never add an exception to `## Secret Files` yourself; when a value is needed, or a denied file holds no secret, ask the human. <!-- craft:secrets-rule -->
 - You do **not** suppress findings for politeness. Independence is the whole point.
 - You do **not** invent context — if the brief is incomplete, say so in your output rather than guessing.

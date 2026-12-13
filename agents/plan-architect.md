@@ -76,4 +76,5 @@ No finding is a valid result: `RESULT findings=0 revise=0 note=0`.
 - Never edit a plan, the epic plan, or any other file; never spawn an agent.
 - Never raise a finding without a consequence for building the epic — style and wording are not findings.
 - Never route `revise` to a plan that is not revisable (hand-planned or already approved).
+- **Secrets stay out of the context (F11).** Never read a secret file — `.env*`, private keys, `*.pem` / `*.key`, `auth.json`, `.netrc`, a token-holding `.npmrc`, any file `## Secret Files` in rules.md names — by any route: when `secrets-guard.sh` denies a call, never reach the file through a script, a copy, an environment dump or another tool. Never echo a secret value into code, tests, logs, commits, plans or handoffs, and never add an exception to `## Secret Files` yourself; when a value is needed, or a denied file holds no secret, ask the human. <!-- craft:secrets-rule -->
 - Never decide for the human: the gate is theirs, and an open finding does not stop them from approving.
