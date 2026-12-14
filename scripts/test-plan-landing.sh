@@ -190,7 +190,7 @@ expect "  … ON_TRUNK=no"                                    "$out" ON_TRUNK no
 git clone -q "$C/origin.git" "$C/fresh" 2>/dev/null
 out="$(cd "$C/fresh" && bash "$RESUME" slice-001 2>&1)"
 check  "fresh clone of origin: execute-resume-state reads slice-001 as archived" \
-  bash -c "printf '%s\n' \"\$1\" | grep -q '^SLICE=slice-001 .*ACTION=skip REASON=archived'" _ "$out"
+  bash -c "grep -q '^SLICE=slice-001 .*ACTION=skip REASON=archived' <<< \"\$1\"" _ "$out"
 
 fixture; build_in_place
 git -C "$P" commit -q -m "chore: plan committed by an old Step 1" -- "$PLAN"
@@ -233,7 +233,7 @@ check  "  … nothing staged"                                 nothing_staged
 check  "  … the stale plan is removed from disk, an unstaged deletion" test "$(git -C "$P" status --porcelain -- "$PLAN")" = " D $PLAN"
 out="$(cd "$P" && bash "$RESUME" slice-001 2>&1)"
 check  "  … so the checkout reads slice-001 as archived, not as a slice to build" \
-  bash -c "printf '%s\n' \"\$1\" | grep -q '^SLICE=slice-001 .*ACTION=skip REASON=archived'" _ "$out"
+  bash -c "grep -q '^SLICE=slice-001 .*ACTION=skip REASON=archived' <<< \"\$1\"" _ "$out"
 
 echo "── sync never loses the live plan ───────────────────────────────────"
 

@@ -71,7 +71,9 @@ bash scripts/test-plugin-cache-drift.sh
 # a missing python3), and binds every hooks/hooks.json command hook to `bash "${CLAUDE_PLUGIN_ROOT}/hooks/<name>.sh"`
 # — quoted (B38: unquoted, a plugin path with a space split the command and no hook started) and never the exec form
 # (`args`: an older Claude Code may drop it and run a bare bash on the hook payload, review R1-1) — with every
-# hooks/*.sh registered exactly once and mutated copies that must go red. Keep green.
+# hooks/*.sh registered exactly once and mutated copies that must go red. It also lints every scripts/test-*.sh for a
+# pipe into an early-exiting grep (`| grep -q` / `-l` / `-m`): under pipefail the producer gets SIGPIPE and the check
+# flakes red (B46, slice-109; rules.md → Code Conventions) — the premise shown, the scanner self-tested. Keep green.
 bash scripts/test-toolchain-check.sh
 
 # Local-state gitignore helper — scripts/ensure-gitignore.sh decides, via git check-ignore, whether

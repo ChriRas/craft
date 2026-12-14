@@ -253,7 +253,7 @@ for cfg in phase7-kept phase7-dropped; do
       || bad "[$cfg] orphan status(es) '${orphan% }' → consumed only by /craft:refactor, which this config never runs"
   fi
 
-  awk -F'\t' '$2 == "reviewing"' <<< "$live" | grep -q . \
+  [[ -n "$(awk -F'\t' '$2 == "reviewing"' <<< "$live")" ]] \
     && ok "[$cfg] Phase-8 entry status 'reviewing' is producible" \
     || bad "[$cfg] nothing produces 'reviewing' → /craft:review can never enter Phase-8 mode"
 
@@ -352,11 +352,11 @@ while IFS=$'\t' read -r kind cmd status when adjacent; do
     # the marker's scope must land on a row with the matching Config (unscoped "-" ↔ `any`)
     wcfg="$when"; [[ "$wcfg" == "-" ]] && wcfg="any"
     scope=""; [[ "$when" != "-" ]] && scope=" (when=$when)"
-    awk -F'\t' -v c="$cmd" -v s="$status" -v w="$wcfg" '$1 == c && $2 == s && $4 == w' <<< "$rows" | grep -q . \
+    [[ -n "$(awk -F'\t' -v c="$cmd" -v s="$status" -v w="$wcfg" '$1 == c && $2 == s && $4 == w' <<< "$rows")" ]] \
       && ok "craft:writes '$status'$scope in ${cmd#/craft:}.md has a table row" \
       || bad "${cmd#/craft:}.md writes '$status'$scope but the transition table has NO row with that Config — invisible to the graph"
   else
-    awk -F'\t' -v c="$cmd" -v s="$status" '$3 == c && $2 == s' <<< "$rows" | grep -q . \
+    [[ -n "$(awk -F'\t' -v c="$cmd" -v s="$status" '$3 == c && $2 == s' <<< "$rows")" ]] \
       && ok "craft:reads '$status' in ${cmd#/craft:}.md has a table row" \
       || bad "${cmd#/craft:}.md reads '$status' but the transition table has NO row naming it as consumer"
   fi

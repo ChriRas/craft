@@ -469,8 +469,8 @@ while IFS= read -r hit; do
   # a real marker is fine; only the near-misses remain
   line="$(sed -n "${n}p" "$(defenced "$f")")"
   [ -z "$line" ] && continue
-  printf '%s\n' "$line" | grep -qE "$MARKER_RE" && continue
-  printf '%s\n' "$line" | grep -qE "$SPAWN_MARKER_RE" && continue
+  grep -qE "$MARKER_RE" <<< "$line" && continue
+  grep -qE "$SPAWN_MARKER_RE" <<< "$line" && continue
   NEARMISS=$((NEARMISS + 1))
   fail "$f:$n — looks like a binding marker but is not one: '$(printf '%s' "$line" | sed 's/^[[:space:]>]*//')'. Check spelling and case, or remove it — nothing compares the values beneath it."
 done < <(grep -rnE "$NEARMISS_RE" . --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=vendor 2>/dev/null)
@@ -755,7 +755,7 @@ else
       PROC_BODY="$(sed -n "${PROC_SECT%,*},${PROC_SECT#*,}p" "$(defenced "$SPAWN_CANON_FILE")")"
       MISSING_STEP=""
       for needle in 'Take the set' 'Could not read model-defaults.md' 'do not de-duplicate it'; do
-        printf '%s' "$PROC_BODY" | grep -qF -- "$needle" || MISSING_STEP="$MISSING_STEP '$needle'"
+        grep -qF -- "$needle" <<< "$PROC_BODY" || MISSING_STEP="$MISSING_STEP '$needle'"
       done
       if [ -n "$MISSING_STEP" ]; then
         fail "$SPAWN_CANON_FILE — the '$SPAWN_HEADING_SUB' section no longer states:${MISSING_STEP}. Both spawn-site pointers resolve to this section by name; an emptied one leaves them pointing at nothing while every other check stays green (F2)."
@@ -877,8 +877,8 @@ ttl_bullet() {
 
 # role_ttl <agent-name> -> 1h | 5m | '' (named by neither bullet).
 role_ttl() {
-  if ttl_bullet 1h | grep -q -- "\`$1\`"; then printf '1h\n'; return; fi
-  if ttl_bullet 5m | grep -q -- "\`$1\`"; then printf '5m\n'; return; fi
+  if grep -q -- "\`$1\`" <<< "$(ttl_bullet 1h)"; then printf '1h\n'; return; fi
+  if grep -q -- "\`$1\`" <<< "$(ttl_bullet 5m)"; then printf '5m\n'; return; fi
   printf ''
 }
 
@@ -944,13 +944,13 @@ check_agent_effort_ttl() {  # check_agent_effort_ttl <agent-file> <agent-name>
   want_ttl="$(role_ttl "$name")"
   case "$want_ttl" in
     1h)
-      if frontmatter "$f" | grep -qE '^experimental:[[:space:]]*\{[[:space:]]*cacheTtl:[[:space:]]*1h[[:space:]]*\}[[:space:]]*$'; then
+      if grep -qE '^experimental:[[:space:]]*\{[[:space:]]*cacheTtl:[[:space:]]*1h[[:space:]]*\}[[:space:]]*$' <<< "$(frontmatter "$f")"; then
         pass "$f: experimental {cacheTtl: 1h}, matching the 1h bullet under Cache TTL"
       else
         fail "$f — the 1h bullet under '### Cache TTL' in $CANON_FILE names \`$name\` (an agent that waits), so it must declare 'experimental: {cacheTtl: 1h}'"
       fi ;;
     5m)
-      if frontmatter "$f" | grep -qE '^experimental:'; then
+      if grep -qE '^experimental:' <<< "$(frontmatter "$f")"; then
         fail "$f declares an experimental block, but the 5m bullet under '### Cache TTL' in $CANON_FILE names \`$name\` — move it to the 1h bullet there first if this is intended"
       else
         pass "$f: no experimental block, matching the 5m default bullet under Cache TTL"
@@ -987,9 +987,7 @@ fi
 # copy of the enum.
 
 row_names_role_and_tier() {
-  grep -E '^\|' "$(defenced "$CANON_FILE")" \
-    | grep -F -- "$1" \
-    | grep -qE "\|[[:space:]]*($TIER_SET)[[:space:]]*\|"
+  grep -qE "\|[[:space:]]*($TIER_SET)[[:space:]]*\|" <<< "$(grep -E '^\|' "$(defenced "$CANON_FILE")" | grep -F -- "$1")"
 }
 
 TIER_ROWS_OK=1

@@ -337,8 +337,8 @@ body="$(awk '/python3 -c '"'"'$/{f=1;next} f&&/^'"'"' "\$COMMAND"\)"$/{exit} f' 
   && ok "the matcher's embedded python holds no single quote (one would end the bash string: every answer would turn to doubt)" \
   || bad "a single quote inside the matcher's python body (or the body was not found)"
 no_removal() { # file — no non-comment line runs rm / unlink, except the helper's own temp-file trap
-  ! grep -v '^[[:space:]]*#' "$1" | grep -v "trap 'rm -f \"\$BLANKED\"' EXIT" \
-    | grep -Eq '(^|[;&|(`[:space:]])(rm|unlink)([[:space:]]|$)|os\.(remove|unlink|rmdir|removedirs)|shutil\.rmtree|\.unlink\('
+  ! grep -Eq '(^|[;&|(`[:space:]])(rm|unlink)([[:space:]]|$)|os\.(remove|unlink|rmdir|removedirs)|shutil\.rmtree|\.unlink\(' \
+    <<< "$(grep -v '^[[:space:]]*#' "$1" | grep -v "trap 'rm -f \"\$BLANKED\"' EXIT")"
 }
 no_removal "$VERIFY" && ok "verify-run.sh removes nothing but its own temp file (D34)" || bad "verify-run.sh removes something"
 F="$(new_fixture)"; printf '<!-- craft:verify -->\n- check ok :: exit=0 :: touch RAN\n' | plan "$F"

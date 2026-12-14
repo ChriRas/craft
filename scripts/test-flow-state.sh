@@ -59,7 +59,7 @@ OUT=""
 RC=0
 run() { OUT="$("${BASH:-bash}" "$HELPER" "$@" 2>/dev/null)"; RC=$?; }
 val() { printf '%s\n' "$OUT" | sed -n "s/^$1=//p" | tail -n 1; }
-has() { printf '%s\n' "$OUT" | grep -q "^$1=" ; }
+has() { grep -q "^$1=" <<< "$OUT" ; }
 count() { printf '%s\n' "$OUT" | grep -c "^$1=" ; }
 
 # verdict <label> <expected NEXT=|STOP= value, as "NEXT=/craft:x" or "STOP=y"> <args...>

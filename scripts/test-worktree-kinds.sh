@@ -61,7 +61,7 @@ run() {
   RC=$?
   ERR="$(cat "$FIX/err")"
 }
-has()   { printf '%s\n' "$OUT" | grep -qxF "$1"; }
+has()   { grep -qxF "$1" <<< "$OUT"; }
 lines() { printf '%s\n' "$OUT" | grep -c '^KIND=' ; }
 
 echo "CLASSIFICATION:"
@@ -130,7 +130,7 @@ add_detached "$FIX/wt/foreign"
 run "$FIX/wt/slice-012-x"
 { [[ $RC -eq 0 ]] && has "KIND=craft BRANCH=slice-012-x WORKTREE=$FIX/wt/slice-012-x" \
   && has "KIND=foreign BRANCH=(detached) WORKTREE=$FIX/wt/foreign" \
-  && ! printf '%s\n' "$OUT" | grep -q "WORKTREE=$FIX/main\$" && has "CRAFT_COUNT=1" && has "FOREIGN_COUNT=1"; } \
+  && ! grep -q "WORKTREE=$FIX/main\$" <<< "$OUT" && has "CRAFT_COUNT=1" && has "FOREIGN_COUNT=1"; } \
   && ok "run from inside a linked worktree → the main worktree is still the one left out" || bad "from linked worktree (rc=$RC, out=$OUT)"
 
 setup
@@ -143,15 +143,15 @@ OUT="$(cd "$FIX/wt" && CLAUDE_PROJECT_DIR="$FIX/main/sub/dir" bash "$HELPER" 2>/
 echo "ERRORS:"
 mkdir -p "$FIX/nogit"
 run "$FIX/nogit"
-{ [[ $RC -eq 3 && -z "$OUT" ]] && printf '%s\n' "$ERR" | grep -q '^ERROR=not_a_git_repository:'; } \
+{ [[ $RC -eq 3 && -z "$OUT" ]] && grep -q '^ERROR=not_a_git_repository:' <<< "$ERR"; } \
   && ok "not a git repository → exit 3, ERROR= on stderr, empty stdout" || bad "no git (rc=$RC, out=$OUT, err=$ERR)"
 
 OUT="$(cd "$FIX/main" && bash "$HELPER" --bogus 2>"$FIX/err")"; RC=$?; ERR="$(cat "$FIX/err")"
-{ [[ $RC -eq 2 && -z "$OUT" ]] && printf '%s\n' "$ERR" | grep -q '^ERROR=unknown_argument:--bogus'; } \
+{ [[ $RC -eq 2 && -z "$OUT" ]] && grep -q '^ERROR=unknown_argument:--bogus' <<< "$ERR"; } \
   && ok "unknown argument → exit 2, empty stdout" || bad "bad arg (rc=$RC, out=$OUT, err=$ERR)"
 
 OUT="$(CLAUDE_PROJECT_DIR="$FIX/does-not-exist" bash "$HELPER" 2>"$FIX/err")"; RC=$?; ERR="$(cat "$FIX/err")"
-{ [[ $RC -eq 3 && -z "$OUT" ]] && printf '%s\n' "$ERR" | grep -q '^ERROR=project_dir_unreachable:'; } \
+{ [[ $RC -eq 3 && -z "$OUT" ]] && grep -q '^ERROR=project_dir_unreachable:' <<< "$ERR"; } \
   && ok "unreachable project dir → exit 3, empty stdout" || bad "unreachable (rc=$RC, out=$OUT, err=$ERR)"
 
 # ---------------------------------------------------------------------------------------------------------
@@ -161,7 +161,7 @@ section() { # <file> <start-regex> <end-regex> — the lines from the first star
   S="$2" E="$3" awk 'f && $0 ~ ENVIRON["E"] {exit} $0 ~ ENVIRON["S"] {f=1} f' "$1"   # ENVIRON: -v would eat the backslashes
 }
 # The old predicate may be wrapped across lines (and inside a blockquote) — judge the joined text, never one line.
-old_predicate() { sed -E 's/^> ?//' "$1" | tr '\n' ' ' | tr -s ' ' | grep -qiE 'only the (main|primary) worktree'; }
+old_predicate() { grep -qiE 'only the (main|primary) worktree' <<< "$(sed -E 's/^> ?//' "$1" | tr '\n' ' ' | tr -s ' ')"; }
 check_pins() {
   local f="$1" a6 step0 step1 step2 inplace intro modedet
   modedet="$(section "$f" '^## Mode Detection' '^## Post-Assertions')"   # the router's next section (slice-101)
@@ -172,19 +172,19 @@ check_pins() {
   step2="$(section "$f" '^2\. ' '^When the protected-main')"
   inplace="$(section "$f" '^> \*\*In-place-finalize' '^> - `direct`')"
   # A6 reads the mode Mode Detection found, never a worktree count of its own (slice-079)
-  printf '%s\n' "$a6" | grep -q 'Mode Detection found \*\*Standard mode\*\*' \
-    && ! printf '%s\n' "$a6" | grep -qE 'CRAFT_COUNT|worktree-kinds' || echo "a6"
-  printf '%s\n' "$a6" | grep -q 'When Mode Detection step 2 named CRAFT worktrees' || echo "a6-names"
-  printf '%s\n' "$intro" | grep -q 'Mode Detection steps 1–2' && printf '%s\n' "$intro" | grep -q 'A3 and A6 read the mode' || echo "order"
-  printf '%s\n' "$step2" | grep -qE '^ *· Worktree <WORKTREE> \(<BRANCH>, plan <STATUS>\) is no finalize target — not finalized by this run$' \
-    && printf '%s\n' "$step2" | grep -q 'mode = Standard' || echo "step2"
-  printf '%s\n' "$step0" | grep -q 'worktree-kinds\.sh' && printf '%s\n' "$step0" | grep -q 'CRAFT_COUNT=0' || echo "step0"
-  printf '%s\n' "$step1" | grep -q 'worktree-kinds\.sh' && printf '%s\n' "$step1" | grep -q 'CRAFT_COUNT=0' || echo "step1"
+  grep -q 'Mode Detection found \*\*Standard mode\*\*' <<< "$a6" \
+    && ! grep -qE 'CRAFT_COUNT|worktree-kinds' <<< "$a6" || echo "a6"
+  grep -q 'When Mode Detection step 2 named CRAFT worktrees' <<< "$a6" || echo "a6-names"
+  grep -q 'Mode Detection steps 1–2' <<< "$intro" && grep -q 'A3 and A6 read the mode' <<< "$intro" || echo "order"
+  grep -qE '^ *· Worktree <WORKTREE> \(<BRANCH>, plan <STATUS>\) is no finalize target — not finalized by this run$' <<< "$step2" \
+    && grep -q 'mode = Standard' <<< "$step2" || echo "step2"
+  grep -q 'worktree-kinds\.sh' <<< "$step0" && grep -q 'CRAFT_COUNT=0' <<< "$step0" || echo "step0"
+  grep -q 'worktree-kinds\.sh' <<< "$step1" && grep -q 'CRAFT_COUNT=0' <<< "$step1" || echo "step1"
   # In-place-finalize reads the detected mode and the branch the run started on (slice-080), no worktree count
-  printf '%s\n' "$inplace" | grep -q 'Mode Detection found \*\*Standard mode\*\*' \
-    && printf '%s\n' "$inplace" | grep -q '`<start-branch>`' \
-    && ! printf '%s\n' "$inplace" | grep -qE 'CRAFT_COUNT|worktree-kinds' || echo "inplace"
-  printf '%s\n' "$modedet" | grep -q 'hold `git branch --show-current` as `<start-branch>`' || echo "start-branch"
+  grep -q 'Mode Detection found \*\*Standard mode\*\*' <<< "$inplace" \
+    && grep -q '`<start-branch>`' <<< "$inplace" \
+    && ! grep -qE 'CRAFT_COUNT|worktree-kinds' <<< "$inplace" || echo "inplace"
+  grep -q 'hold `git branch --show-current` as `<start-branch>`' <<< "$modedet" || echo "start-branch"
   grep -q '^· Worktree <WORKTREE> (<BRANCH>) is on no slice or epic branch — ignored' "$f" || echo "foreign-line"
   ! old_predicate "$f" || echo "old-predicate"
 }
@@ -204,13 +204,13 @@ for p in order a6 a6-names step0 step1 step2 inplace start-branch foreign-line o
     foreign-line)  label="the · line naming a foreign worktree is there" ;;
     old-predicate) label="no 'only the main/primary worktree' predicate is left (lines joined)" ;;
   esac
-  printf '%s\n' "$PINS" | grep -qx "$p" && bad "$label" || ok "$label"
+  grep -qx "$p" <<< "$PINS" && bad "$label" || ok "$label"
 done
 
 check_exec_pins() {
   local f="$1" p
   for p in P5 P6 P7; do
-    section "$f" "^### $p " '^(### |---)' | grep -q 'worktree-kinds\.sh.*CRAFT_COUNT=0' || echo "$p"
+    grep -q 'worktree-kinds\.sh.*CRAFT_COUNT=0' <<< "$(section "$f" "^### $p " '^(### |---)')" || echo "$p"
   done
   ! old_predicate "$f" || echo "old-predicate"
 }
@@ -222,7 +222,7 @@ for p in P5 P6 P7 old-predicate; do
     old-predicate) label="no 'only the main/primary worktree' predicate is left (lines joined)" ;;
     *)             label="$p reads the helper (CRAFT_COUNT=0)" ;;
   esac
-  printf '%s\n' "$PINS" | grep -qx "$p" && bad "$label" || ok "$label"
+  grep -qx "$p" <<< "$PINS" && bad "$label" || ok "$label"
 done
 
 echo "PIN SELF-TEST (mutated copies must go red):"
@@ -230,7 +230,7 @@ mutate() { # <name> <expected-token> <sed-expression> — the copy must fail exa
   local copy="$FIX/commit-$1.md" got
   sed -E "$3" "$COMMIT_MD" > "$copy"
   got="$(check_pins "$copy")"
-  printf '%s\n' "$got" | grep -qx "$2" && ok "correctly RED: $1" || bad "mutation not caught: $1 (pins: ${got:-none})"
+  grep -qx "$2" <<< "$got" && ok "correctly RED: $1" || bad "mutation not caught: $1 (pins: ${got:-none})"
 }
 mutate a6-reads-count         a6            '/^### A6 /,/^---/ s/Mode Detection found \*\*Standard mode\*\*/`worktree-kinds.sh` reports `CRAFT_COUNT=0`/'
 mutate a6-count-added         a6            '/^### A6 /,/^---/ s/^(This catches only)/CRAFT_COUNT=0 \1/'
@@ -253,7 +253,7 @@ mutate_exec() { # <name> <expected-token> <sed-expression>
   local copy="$FIX/execute-$1.md" got
   sed -E "$3" "$EXECUTE_MD" > "$copy"
   got="$(check_exec_pins "$copy")"
-  printf '%s\n' "$got" | grep -qx "$2" && ok "correctly RED: $1" || bad "mutation not caught: $1 (pins: ${got:-none})"
+  grep -qx "$2" <<< "$got" && ok "correctly RED: $1" || bad "mutation not caught: $1 (pins: ${got:-none})"
 }
 mutate_exec p5-helper-removed  P5 '/^### P5 /,/^### P6 / s/worktree-kinds\.sh/worktree-x.sh/g'
 mutate_exec p6-helper-removed  P6 '/^### P6 /,/^### P7 / s/worktree-kinds\.sh/worktree-x.sh/g'

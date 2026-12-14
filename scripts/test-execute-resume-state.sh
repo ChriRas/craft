@@ -66,7 +66,7 @@ S2=".claude/plans/slice-002-b.md"
 field() { # output head key
   local line
   if [[ -n "$2" ]]; then
-    line="$(printf '%s\n' "$1" | grep -m1 "^$2 ")" || return 0
+    line="$(grep -m1 "^$2 " <<< "$1")" || return 0
     if [[ "$3" == "WORKTREE" ]]; then printf '%s' "${line#* WORKTREE=}"; return 0; fi
     printf '%s\n' "$line" | tr ' ' '\n' | sed -n "s/^$3=//p" | head -1
   else
@@ -570,13 +570,13 @@ expect "tracked plan edited, tracked counter deleted → not dirt" "$(dirt)" "" 
 printf 'wip\n' > "$P/work.txt"; printf 'y\n' > "$P/.claude/other.md"
 out="$(dirt)"
 expect "unrelated file → dirt"                    "$out" "" DIRTY yes
-printf '%s\n' "$out" | grep -qxF 'DIRT=?? work.txt' && ok "  … named on a DIRT line" || bad "  … named on a DIRT line"
-printf '%s\n' "$out" | grep -qxF 'DIRT=?? .claude/other.md' && ok "  … a non-CRAFT file under .claude/ still is dirt" || bad "  … a non-CRAFT file under .claude/ still is dirt"
+grep -qxF 'DIRT=?? work.txt' <<< "$out" && ok "  … named on a DIRT line" || bad "  … named on a DIRT line"
+grep -qxF 'DIRT=?? .claude/other.md' <<< "$out" && ok "  … a non-CRAFT file under .claude/ still is dirt" || bad "  … a non-CRAFT file under .claude/ still is dirt"
 out="$(run --mode sequential "$S1")"
 expect "  … sequential re-run still stops"        "$out" "" RESULT_REASON dirty_without_open_slice
 mkdir -p "$P/docs"; printf 'mine\n' > "$P/docs/notes.md"; printf 'slice\n' > "$P/docs/guide.md"
 out="$(dirt)"
-{ printf '%s\n' "$out" | grep -qxF 'DIRT=?? docs/notes.md' && printf '%s\n' "$out" | grep -qxF 'DIRT=?? docs/guide.md' && ! printf '%s\n' "$out" | grep -qxF 'DIRT=?? docs/'; } \
+{ grep -qxF 'DIRT=?? docs/notes.md' <<< "$out" && grep -qxF 'DIRT=?? docs/guide.md' <<< "$out" && ! grep -qxF 'DIRT=?? docs/' <<< "$out"; } \
   && ok "an untracked directory is listed file by file, never collapsed (P2 compares paths)" || bad "collapsed untracked directory: $(printf '%s' "$out" | tr '\n' '|')"
 
 # the epic worktree keeps plans as dirt: slice branches are merged into it
@@ -613,7 +613,7 @@ expect "  … the main scope counts the worktree-root files (.craft/, .primed) �
 printf 'v2\n' > "$SW/sub/src/code.txt"; printf 'new\n' > "$SW/sub/src/new.txt"; git -C "$SW" rm -q "sub/src/old.txt"
 out="$(sdirt)"
 expect "  … a changed, a new and a deleted code file are dirt" "$out" "" DIRTY yes
-{ printf '%s\n' "$out" | grep -qxF 'DIRT= M sub/src/code.txt' && printf '%s\n' "$out" | grep -qxF 'DIRT=?? sub/src/new.txt' && printf '%s\n' "$out" | grep -qxF 'DIRT=D  sub/src/old.txt'; } \
+{ grep -qxF 'DIRT= M sub/src/code.txt' <<< "$out" && grep -qxF 'DIRT=?? sub/src/new.txt' <<< "$out" && grep -qxF 'DIRT=D  sub/src/old.txt' <<< "$out"; } \
   && ok "  … each named on a DIRT line, by repository-relative path" || bad "  … DIRT lines: $(printf '%s' "$out" | tr '\n' '|')"
 [[ "$(printf '%s\n' "$out" | grep -c '^DIRT=')" == 3 ]] && ok "  … and nothing else (3 DIRT lines, CRAFT's files stay out)" || bad "  … more than the three code changes counted: $(printf '%s' "$out" | tr '\n' '|')"
 out="$(cd "$SD/proj/sub" && CLAUDE_PROJECT_DIR="$SD/proj/sub" /bin/bash "$DIRT" --checkout "$SW" --scope slice-worktree 2>&1)"
@@ -659,7 +659,7 @@ expect "  … DIRTY no"                             "$out" "" DIRTY no
 # /craft:commit's text is its router followed by its reference (slice-101, epic-008): the pins read both.
 cat "$REPO_ROOT/commands/commit.md" "$REPO_ROOT/references/commit.md" > "$TMP/commit-text.md"
 grep -qF '### Step 5b — Commit the record' "$TMP/commit-text.md" \
-  && awk '/^### Step 5b/{f=1} /^### Step 6/{f=0} f' "$TMP/commit-text.md" | grep -qF 'docs(slices): archive slice-<NNN>' \
+  && grep -qF 'docs(slices): archive slice-<NNN>' <<< "$(awk '/^### Step 5b/{f=1} /^### Step 6/{f=0} f' "$TMP/commit-text.md")" \
   && ok "commands/commit.md commits the archive in Step 5b, before Step 6 lands" \
   || bad "commands/commit.md has no Step 5b committing the archive before Step 6"
 step5b="$(awk '/^### Step 5b/{f=1} /^### Step 6/{f=0} f' "$TMP/commit-text.md")"

@@ -417,8 +417,8 @@ usage_stale="$(sed -n 's/^STALE_S = \([0-9]*\)$/\1/p' "$USAGE")"
 [[ -n "$hook_stale" && "$hook_stale" == "$usage_stale" ]] && ok "the hook's stale-tap age equals usage-state.sh's STALE_S ($usage_stale s — bound copy)" || bad "hook STALE_S '$hook_stale' ≠ usage-state.sh STALE_S '$usage_stale'"
 tapline() { grep -F 'tap="${CRAFT_USAGE_TAP:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/craft/usage-tap.json}"' "$1" 2>/dev/null | head -1 | sed 's/^[[:space:]]*//'; }
 for f in "$HOOK" "$USAGE" "$TAPPER" "$MARKER_SH"; do
-  sed 's/^[[:space:]]*//' "$f" 2>/dev/null | grep -qF 'tap="${CRAFT_USAGE_TAP:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/craft/usage-tap.json}"' \
-    || sed 's/^[[:space:]]*//' "$f" 2>/dev/null | grep -qF 'TAP="${CRAFT_USAGE_TAP:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/craft/usage-tap.json}"' \
+  grep -qF 'tap="${CRAFT_USAGE_TAP:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/craft/usage-tap.json}"' "$f" 2>/dev/null \
+    || grep -qF 'TAP="${CRAFT_USAGE_TAP:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/craft/usage-tap.json}"' "$f" 2>/dev/null \
     && ok "$(basename "$f") derives the tap path by the one expression (bound copy)" || bad "$(basename "$f") does not carry the tap-path expression the statusline tap writes by"
 done
 upr() { (cd "$P" && CLAUDE_PROJECT_DIR="$P" bash "$USAGE" --gate during --tap "$TAP" 2>&1); }
@@ -498,7 +498,8 @@ expect "no arm marker outside the pinned sections" "$other_arm" "$sites"
 other_dis="$(grep -c -- "$DISARM" "$EXECUTE")"; sites=$(( $(count "$AP" "$DISARM") + $(count "$A2" "$DISARM") + $(count "$A5" "$DISARM") + $(count "$GUARD" "$DISARM") ))
 expect "no disarm marker outside the pinned sections" "$other_dis" "$sites"
 # the one definition of the restart text is the hook's --restart: execute.md does not spell it out
-if grep -n -- '/clear, then /craft:execute' "$EXECUTE" | grep -vq 'LINE'; then bad "execute.md spells the restart instruction out (a second definition — it is the hook's --restart)"; else ok "execute.md does not restate the restart instruction"; fi
+restart_hits="$(grep -n -- '/clear, then /craft:execute' "$EXECUTE")"
+if [[ -n "$restart_hits" ]] && grep -vq 'LINE' <<< "$restart_hits"; then bad "execute.md spells the restart instruction out (a second definition — it is the hook's --restart)"; else ok "execute.md does not restate the restart instruction"; fi
 
 echo
 echo "RESULT: $PASS passed, $FAIL failed"

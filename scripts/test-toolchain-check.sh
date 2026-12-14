@@ -48,8 +48,8 @@ run() {
     "$HELPER_BASH" "$HELPER" --project "$FIX/empty-project" 2>&1)"
   RC=$?
 }
-has() { printf '%s\n' "$OUT" | grep -qxF "$1"; }
-lacks_prefix() { ! printf '%s\n' "$OUT" | grep -q "^$1"; }
+has() { grep -qxF "$1" <<< "$OUT"; }
+lacks_prefix() { ! grep -q "^$1" <<< "$OUT"; }
 
 echo "BASH VERSION:"
 run CRAFT_TEST_UNAME=Darwin
@@ -78,7 +78,7 @@ f="$(osrel ubuntu 'ID=ubuntu
 ID_LIKE=debian
 VERSION_ID="24.04"')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.4.20
-{ [[ $RC -eq 20 ]] && has "OS_ID=ubuntu" && has "INSTALL_BASH=sudo apt install bash" && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=if your package manager reports bash as already current'; } \
+{ [[ $RC -eq 20 ]] && has "OS_ID=ubuntu" && has "INSTALL_BASH=sudo apt install bash" && grep -q '^INSTALL_NOTE=if your package manager reports bash as already current' <<< "$OUT"; } \
   && ok "Ubuntu 24.04 → apt + generic Linux note (no release-specific one)" || bad "ubuntu (rc=$RC, out=$OUT)"
 
 f="$(osrel rocky8 'NAME="Rocky Linux"
@@ -86,27 +86,27 @@ ID="rocky"
 ID_LIKE="rhel centos fedora"
 VERSION_ID="8.10"')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.4.20
-{ [[ $RC -eq 20 ]] && has "INSTALL_BASH=sudo dnf install bash" && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=rocky 8.10 packages bash < 5.0'; } \
+{ [[ $RC -eq 20 ]] && has "INSTALL_BASH=sudo dnf install bash" && grep -q '^INSTALL_NOTE=rocky 8.10 packages bash < 5.0' <<< "$OUT"; } \
   && ok "Rocky 8 (quoted values, ID_LIKE) → dnf + old-release note" || bad "rocky 8 (rc=$RC, out=$OUT)"
 
 f="$(osrel fedora 'ID=fedora
 VERSION_ID=42')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.4.20
-{ has "INSTALL_BASH=sudo dnf install bash" && ! printf '%s\n' "$OUT" | grep -q 'fedora 42 packages bash'; } \
+{ has "INSTALL_BASH=sudo dnf install bash" && ! grep -q 'fedora 42 packages bash' <<< "$OUT"; } \
   && ok "Fedora → dnf, no release-specific note" || bad "fedora (rc=$RC, out=$OUT)"
 
 f="$(osrel amzn2 'ID="amzn"
 ID_LIKE="centos rhel fedora"
 VERSION_ID="2"')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.2.46
-{ has "INSTALL_BASH=sudo yum install bash" && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=amzn 2 packages bash'; } \
+{ has "INSTALL_BASH=sudo yum install bash" && grep -q '^INSTALL_NOTE=amzn 2 packages bash' <<< "$OUT"; } \
   && ok "Amazon Linux 2 → yum (no dnf there) + note" || bad "amazon linux 2 (rc=$RC, out=$OUT)"
 
 f="$(osrel amzn2023 'ID="amzn"
 ID_LIKE="fedora"
 VERSION_ID="2023"')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.2.46
-{ has "INSTALL_BASH=sudo dnf install bash" && ! printf '%s\n' "$OUT" | grep -q 'amzn 2023 packages bash'; } \
+{ has "INSTALL_BASH=sudo dnf install bash" && ! grep -q 'amzn 2023 packages bash' <<< "$OUT"; } \
   && ok "Amazon Linux 2023 → dnf, no release-specific note" || bad "amazon linux 2023 (rc=$RC, out=$OUT)"
 
 f="$(osrel arch 'ID=arch')"
@@ -122,7 +122,7 @@ f="$(osrel leap 'ID="opensuse-leap"
 ID_LIKE="suse opensuse"
 VERSION_ID="15.6"')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.4.0
-{ has "INSTALL_BASH=sudo zypper install bash" && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=opensuse-leap 15.6'; } \
+{ has "INSTALL_BASH=sudo zypper install bash" && grep -q '^INSTALL_NOTE=opensuse-leap 15.6' <<< "$OUT"; } \
   && ok "openSUSE Leap 15.6 → zypper + note" || bad "leap (rc=$RC, out=$OUT)"
 
 f="$(osrel gentoo 'ID=gentoo')"
@@ -144,9 +144,9 @@ chmod +x "$FIX/cand-new/bash" "$FIX/cand-old/bash"
 run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_BASH_VERSION=3.2.57 CRAFT_TEST_BASH_CANDIDATES="$FIX/cand-old/bash $FIX/cand-new/bash"
 { [[ $RC -eq 20 ]] && has "BASH=too-old" && has "BASH_OFF_PATH=$FIX/cand-new/bash" && has "BASH_OFF_PATH_VERSION=5.2.37" \
   && lacks_prefix "INSTALL_BASH=" && lacks_prefix "INSTALL_NOTE=" \
-  && printf '%s\n' "$OUT" | grep -q "^PATH_REMEDY=bash 5.2.37 is installed at $FIX/cand-new/bash but is not on this session's PATH; fix: start Claude Code from a terminal" \
-  && printf '%s\n' "$OUT" | grep -q 'never \$PATH' \
-  && printf '%s\n' "$OUT" | grep -q "with $FIX/cand-new first, then restart"; } \
+  && grep -q "^PATH_REMEDY=bash 5.2.37 is installed at $FIX/cand-new/bash but is not on this session's PATH; fix: start Claude Code from a terminal" <<< "$OUT" \
+  && grep -q 'never \$PATH' <<< "$OUT" \
+  && grep -q "with $FIX/cand-new first, then restart" <<< "$OUT"; } \
   && ok "too old on PATH, bash 5.2 installed off PATH (old candidate skipped) → PATH remedy, no install command, no brew note" \
   || bad "off-path current bash (rc=$RC, out=$OUT)"
 run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_BASH_VERSION=3.2.57 CRAFT_TEST_BASH_CANDIDATES="$FIX/cand-old/bash $FIX/does-not-exist/bash"
@@ -156,7 +156,7 @@ run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_BASH_VERSION=5.3.15 CRAFT_TEST_BASH_CANDI
 { [[ $RC -eq 0 ]] && lacks_prefix "BASH_OFF_PATH=" && lacks_prefix "PATH_REMEDY="; } \
   && ok "bash on PATH already current → off-PATH locations not reported" || bad "off-path when ok (rc=$RC, out=$OUT)"
 run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_BASH_VERSION=3.2.57 CRAFT_TEST_BASH_CANDIDATES="$FIX/cand-new/bash" CRAFT_TEST_PYTHON3_VERSION=missing
-{ [[ $RC -eq 20 ]] && printf '%s\n' "$OUT" | grep -q "^PATH_REMEDY=bash 5.2.37 is installed at $FIX/cand-new/bash but is not on this session's PATH" \
+{ [[ $RC -eq 20 ]] && grep -q "^PATH_REMEDY=bash 5.2.37 is installed at $FIX/cand-new/bash but is not on this session's PATH" <<< "$OUT" \
   && has "INSTALL_PYTHON3=brew install python"; } \
   && ok "off-PATH bash + python3 missing → PATH remedy for bash, install command for python3" || bad "off-path + python (rc=$RC, out=$OUT)"
 if [[ -x /opt/homebrew/bin/bash && -x /bin/bash && "$(/bin/bash -c 'printf %s "${BASH_VERSINFO[0]}"')" -lt 5 ]]; then
@@ -175,11 +175,11 @@ if [[ -x /opt/homebrew/bin/bash && -x /bin/bash && "$(/bin/bash -c 'printf %s "$
   done
   # Three situations, three different fixes.
   OUT="$(env -u CRAFT_TEST_BASH_CANDIDATES CRAFT_TEST_PYTHON3_VERSION=3.12.1 PATH="/opt/homebrew/bin:$PATH" /bin/bash "$HELPER" --project "$FIX/empty-project" 2>&1)"
-  { printf '%s\n' "$OUT" | grep -q '^PATH_REMEDY=.*this run was started with /bin/bash explicitly; fix: run it with plain `bash`$'; } \
+  { grep -q '^PATH_REMEDY=.*this run was started with /bin/bash explicitly; fix: run it with plain `bash`$' <<< "$OUT"; } \
     && ok "PATH already resolves bash to the current one, run was /bin/bash explicitly → 'run it with plain bash', no Claude Code advice" || bad "explicit old bash (out=$OUT)"
   mkdir -p "$FIX/oldfirst"; ln -s /bin/bash "$FIX/oldfirst/bash"
   OUT="$(env -u CRAFT_TEST_BASH_CANDIDATES CRAFT_TEST_PYTHON3_VERSION=3.12.1 PATH="$FIX/oldfirst:/opt/homebrew/bin:/usr/bin:/bin" /bin/bash "$HELPER" --project "$FIX/empty-project" 2>&1)"
-  { printf '%s\n' "$OUT" | grep -q "^PATH_REMEDY=.*an older bash ($FIX/oldfirst/bash 3.2.57) comes first on PATH; fix: put /opt/homebrew/bin first on PATH"; } \
+  { grep -q "^PATH_REMEDY=.*an older bash ($FIX/oldfirst/bash 3.2.57) comes first on PATH; fix: put /opt/homebrew/bin first on PATH" <<< "$OUT"; } \
     && ok "current bash on PATH but behind an older one → 'put <dir> first on PATH'" || bad "behind old bash (out=$OUT)"
 fi
 
@@ -198,25 +198,25 @@ f="$(osrel centos7 'ID="centos"
 ID_LIKE="rhel fedora"
 VERSION_ID="7"')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.2.46
-{ has "INSTALL_BASH=sudo yum install bash" && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=centos 7 packages bash < 5.0'; } \
+{ has "INSTALL_BASH=sudo yum install bash" && grep -q '^INSTALL_NOTE=centos 7 packages bash < 5.0' <<< "$OUT"; } \
   && ok "CentOS 7 → yum (no dnf) + release note" || bad "centos 7 (rc=$RC, out=$OUT)"
 f="$(osrel ol8 'ID="ol"
 ID_LIKE="fedora"
 VERSION_ID="8.10"')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.4.20
-{ has "INSTALL_BASH=sudo dnf install bash" && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=ol 8.10 packages bash < 5.0'; } \
+{ has "INSTALL_BASH=sudo dnf install bash" && grep -q '^INSTALL_NOTE=ol 8.10 packages bash < 5.0' <<< "$OUT"; } \
   && ok "Oracle Linux 8 → dnf + release note" || bad "oracle linux 8 (rc=$RC, out=$OUT)"
 f="$(osrel sles15 'ID="sles"
 ID_LIKE="suse"
 VERSION_ID="15.6"')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.4.0
-{ has "INSTALL_BASH=sudo zypper install bash" && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=sles 15.6 packages bash < 5.0'; } \
+{ has "INSTALL_BASH=sudo zypper install bash" && grep -q '^INSTALL_NOTE=sles 15.6 packages bash < 5.0' <<< "$OUT"; } \
   && ok "SLES 15 → zypper + release note" || bad "sles 15 (rc=$RC, out=$OUT)"
 f="$(osrel ubuntu18 'ID=ubuntu
 ID_LIKE=debian
 VERSION_ID="18.04"')"
 run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f" CRAFT_TEST_BASH_VERSION=4.4.18
-{ has "INSTALL_BASH=sudo apt install bash" && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=ubuntu 18.04 packages bash < 5.0'; } \
+{ has "INSTALL_BASH=sudo apt install bash" && grep -q '^INSTALL_NOTE=ubuntu 18.04 packages bash < 5.0' <<< "$OUT"; } \
   && ok "Ubuntu 18.04 → apt + release note" || bad "ubuntu 18.04 (rc=$RC, out=$OUT)"
 
 echo "INPUT HARDENING:"
@@ -247,10 +247,10 @@ done
 
 echo "OTHER PLATFORMS:"
 run CRAFT_TEST_UNAME=MINGW64_NT-10.0-26100 CRAFT_TEST_BASH_VERSION=4.4.23
-{ [[ $RC -eq 20 ]] && has "OS=windows" && printf '%s\n' "$OUT" | grep -q '^INSTALL_BASH=use WSL 2 (recommended), or update Git for Windows' && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=Windows support is untested'; } \
+{ [[ $RC -eq 20 ]] && has "OS=windows" && grep -q '^INSTALL_BASH=use WSL 2 (recommended), or update Git for Windows' <<< "$OUT" && grep -q '^INSTALL_NOTE=Windows support is untested' <<< "$OUT"; } \
   && ok "Git Bash (MINGW) → WSL 2 first / update Git for Windows + untested note" || bad "mingw (rc=$RC, out=$OUT)"
 run CRAFT_TEST_UNAME=MINGW64_NT-10.0-26100 CRAFT_TEST_BASH_VERSION=5.2.37 CRAFT_TEST_PYTHON3_VERSION=missing
-{ [[ $RC -eq 20 ]] && lacks_prefix "INSTALL_BASH=" && printf '%s\n' "$OUT" | grep -q '^INSTALL_NOTE=Windows support is untested'; } \
+{ [[ $RC -eq 20 ]] && lacks_prefix "INSTALL_BASH=" && grep -q '^INSTALL_NOTE=Windows support is untested' <<< "$OUT"; } \
   && ok "Git Bash with current bash, python3 missing → platform note kept, no bash hint" || bad "mingw python-only (rc=$RC, out=$OUT)"
 run CRAFT_TEST_UNAME=FreeBSD CRAFT_TEST_BASH_VERSION=4.4.0
 { [[ $RC -eq 20 ]] && has "OS=unknown" && has "INSTALL_BASH=install bash >= 5.0"; } \
@@ -435,6 +435,44 @@ missed=""; while IFS= read -r l; do printf '%s\n' "$l" > "$FIX/one"; [[ -n "$(sc
 false_hits="$(scan "$FIX/bash32.sample")"
 [[ -z "$missed" ]] && ok "scanner hits all $(grep -c . "$FIX/bash4.sample") bash-4+ constructs in its sample" || bad "scanner missed:$missed"
 [[ -z "$false_hits" ]] && ok "scanner stays quiet on bash-3.2 look-alikes (defaults, trims, redirects, comments)" || bad "scanner false positives: $false_hits"
+
+# No harness check pipes into an early-exiting grep (B46, slice-109). Under `set -o pipefail` a reader that stops at its
+# first match (`grep -q`, `-l`, `-m`) leaves the producer writing into a closed pipe: SIGPIPE, exit 141, and the check
+# reads red — but only when the producer still had output left, so it flakes with file size and load. Give grep the file,
+# or the text as a here-string (`grep -q … <<< "$OUT"`); where the producer's own exit status mattered, check it apart.
+# Full-line comments are ignored. The rule stands once in rules.md → Code Conventions. Known limits of the scanner: an
+# option written after the pattern (`| grep -e x -q`), a pipe that ends one line with grep on the next, and a grep behind
+# another program (`| xargs grep -l`) are not seen.
+echo "NO PIPE INTO AN EARLY-EXITING GREP IN HARNESSES:"
+P='|'
+PIPE_EARLY_PATTERN='(^|[^|])\|[[:space:]]*(\{[[:space:]]*)?(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|command)[[:space:]]+)*[ef]?grep([[:space:]]+-[-A-Za-z0-9]+(=[^[:space:]]*)?)*[[:space:]]+(-[A-Za-z]*[qlm]|--quiet|--silent|--files-with-matches|--max-count)'
+pipe_scan() { grep -nE "$PIPE_EARLY_PATTERN" "$1" | grep -vE '^[0-9]+:[[:space:]]*#'; }
+pipe_hits=""
+for s in "$SCRIPT_DIR"/test-*.sh; do
+  hits="$(pipe_scan "$s")"
+  [[ -n "$hits" ]] && pipe_hits="$pipe_hits
+  ${s#$REPO_ROOT/}: $(printf '%s\n' "$hits" | wc -l | tr -d ' ') site(s), first $(printf '%s\n' "$hits" | sed -n 1p | cut -c1-160)"
+done
+[[ -z "$pipe_hits" ]] && ok "no scripts/test-*.sh pipes into grep -q / -l / -m" || bad "pipes into an early-exiting grep:$pipe_hits"
+# The premise, shown: a producer with output left after grep -q's first match is red under pipefail; given a file, green.
+{ printf 'match\n'; head -c 1048576 /dev/zero; } > "$FIX/big.out"
+rc_pipe="$(bash -c 'set -o pipefail; cat "$1" '"$P"' grep -q match; echo $?' _ "$FIX/big.out" 2>/dev/null)"
+rc_file="$(bash -c 'set -o pipefail; grep -q match "$1"; echo $?' _ "$FIX/big.out")"
+# 141 is SIGPIPE; with SIGPIPE ignored by a parent the producer gets EPIPE and exits 1 instead — red either way.
+{ [[ -n "$rc_pipe" ]] && [[ "$rc_pipe" != 0 ]] && [[ "$rc_file" == 0 ]]; } \
+  && ok "premise: 1 MB into grep -q under pipefail is red (exit $rc_pipe), grep on the file exits 0" || bad "premise (pipe rc=$rc_pipe, file rc=$rc_file)"
+# The scanner: each early-exiting form is hit, the safe forms are not (fixtures built with \$P, so this file stays clean).
+printf '%s\n' "cat f $P grep -q x" "printf '%s' \"\$O\" $P grep -qxF x" "cmd $P grep -l x" "cmd $P grep -m1 x" \
+  "cmd $P grep -E -q 'a|b'" "cmd ${P}grep --quiet x" "  $P grep -q x" "[[ -n \"\$(cmd $P grep -m 1 x)\" ]]" \
+  "cmd $P egrep -q x" "cmd $P fgrep -l x" "cmd $P grep -A2 -q x" "cmd $P grep --fixed-strings --quiet x" \
+  "cmd $P grep --max-count=1 x" "cmd $P LC_ALL=C grep -q x" "cmd $P command grep -q x" "cmd $P { grep -q x; }" > "$FIX/pipe-bad.sample"
+printf '%s\n' "grep -q x f" "grep -q x <<< \"\$O\"" "cmd $P grep -c x" "cmd $P grep -v x" "a $P$P grep -q x f" \
+  "cmd $P grep -n x" "# cmd $P grep -q x in a comment" "cmd $P grep -E 'q|l' f" "cmd $P grep --color=never -c x" \
+  "cmd $P LC_ALL=C grep -n x" "cmd $P egrep -v x" > "$FIX/pipe-good.sample"
+missed=""; while IFS= read -r l; do printf '%s\n' "$l" > "$FIX/one"; [[ -n "$(pipe_scan "$FIX/one")" ]] || missed="$missed [$l]"; done < "$FIX/pipe-bad.sample"
+false_hits="$(pipe_scan "$FIX/pipe-good.sample")"
+[[ -z "$missed" ]] && ok "pipe scanner hits all $(grep -c . "$FIX/pipe-bad.sample") early-exiting forms in its sample" || bad "pipe scanner missed:$missed"
+[[ -z "$false_hits" ]] && ok "pipe scanner stays quiet on safe forms (a file, a here-string, -c, -v, ||, a comment)" || bad "pipe scanner false positives: $false_hits"
 
 # Every hook in hooks/hooks.json runs as `bash "${CLAUDE_PLUGIN_ROOT}/hooks/<name>.sh"` — the quoted shell form (B38,
 # slice-082). Unquoted, a plugin path with a space split the command and no hook started; for the read-only guard that

@@ -235,6 +235,10 @@
   `bash "${CLAUDE_PLUGIN_ROOT}/hooks/<name>.sh"`. Unquoted, a plugin path with a space splits it and the hook never
   starts (the read-only guard then fails open); the exec form (`args`) is out because a Claude Code older than 2.1.139
   most likely drops `args` and runs a bare `bash` on the hook payload. `scripts/test-toolchain-check.sh` binds it.
+- **A harness never pipes into an early-exiting grep** (B46, slice-109): under `set -o pipefail` a `grep -q` / `-l` /
+  `-m` that stops at its first match leaves the producer writing into a closed pipe — SIGPIPE, exit 141, a red check
+  that flakes with file size and load. Give grep the files, or the text as a here-string (`grep -q … <<< "$OUT"`); where
+  the producer's own exit status mattered, check it apart. `scripts/test-toolchain-check.sh` binds it.
 
 ## Tabus (Anti-Patterns)
 

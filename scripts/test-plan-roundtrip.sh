@@ -468,7 +468,7 @@ echo "── pins: the helper and the sites that call it ───────�
 
 [[ -f "$HELPER" ]] || bad "scripts/plan-roundtrip.sh does not exist"
 if [[ -f "$HELPER" ]]; then
-  if grep -v '^[[:space:]]*#' "$HELPER" | grep -qE '(^|[^A-Za-z_./-])(rm|rmdir|unlink)([[:space:]]|$)|git (rm|clean)|worktree remove|--force'; then
+  if grep -qE '(^|[^A-Za-z_./-])(rm|rmdir|unlink)([[:space:]]|$)|git (rm|clean)|worktree remove|--force' <<< "$(grep -v '^[[:space:]]*#' "$HELPER")"; then
     bad "the helper holds a removal command (D34)"
   else
     ok "the helper holds no removal command (D34)"

@@ -242,8 +242,8 @@ out="$(close "$F" .claude/plans/slice-004-t.md)"; rc=$?
   && ok "a tracked file is refused (git rm closes it; git can undo that)" || bad "tracked (rc=$rc, out=$out)"
 
 no_removal() { # file — true when no non-comment line runs rm / unlink (the printed DELETE_CMD aside)
-  ! grep -v '^[[:space:]]*#' "$1" | grep -v 'DELETE_CMD=rm -- ' \
-    | grep -Eq '(^|[;&|(`[:space:]])(rm|unlink)([[:space:]]|$)'
+  ! grep -Eq '(^|[;&|(`[:space:]])(rm|unlink)([[:space:]]|$)' \
+    <<< "$(grep -v '^[[:space:]]*#' "$1" | grep -v 'DELETE_CMD=rm -- ')"
 }
 # The rule semantics are defined once, in permission-rule-match.sh (shared with verify-run.sh, D35):
 # delete-mode.sh calls it and carries no matcher of its own.

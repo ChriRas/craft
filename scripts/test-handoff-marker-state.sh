@@ -264,7 +264,7 @@ helper_eps="$(bash "$HELPER" --print-episodes | sort)"
 missing_ep=""
 while IFS= read -r p; do
   [[ -z "${p#*=}" ]] && continue
-  printf '%s\n' "$helper_eps" | grep -q "^${p#*=}=" || missing_ep="$missing_ep ${p#*=}"
+  grep -q "^${p#*=}=" <<< "$helper_eps" || missing_ep="$missing_ep ${p#*=}"
 done <<EOF
 $helper_pairs
 EOF
@@ -280,7 +280,7 @@ writer_markers="$(grep -rhoE '<!-- craft:handoff status=[a-z-]+ plan=[a-z-]+ -->
 mismatch=""
 while IFS= read -r m; do
   [[ -z "$m" ]] && continue
-  printf '%s\n' "$helper_pairs" | grep -qxF -- "$m" || mismatch="$mismatch $m"
+  grep -qxF -- "$m" <<< "$helper_pairs" || mismatch="$mismatch $m"
 done <<EOF
 $writer_markers
 EOF
@@ -289,7 +289,7 @@ EOF
 missing_writer=""
 while IFS= read -r p; do
   [[ -z "$p" ]] && continue
-  printf '%s\n' "$writer_markers" | grep -qxF -- "$p" || missing_writer="$missing_writer ${p%%=*}"
+  grep -qxF -- "$p" <<< "$writer_markers" || missing_writer="$missing_writer ${p%%=*}"
 done <<EOF
 $helper_pairs
 EOF
@@ -316,7 +316,7 @@ actual_writers="$(cd "$REPO_ROOT" && grep -roE '<!-- craft:handoff status=[a-z-]
 # block marker precedes its template), and every `craft:writes status=paused` the pause record. Like
 # the markers themselves, this binds the declaration's presence, not the prose's meaning (slice-031).
 near() { # file line pattern radius → 0 when the pattern occurs within ±radius lines
-  awk -v l="$2" -v r="$4" 'NR >= l - r && NR <= l + r' "$REPO_ROOT/$1" | grep -qF -- "$3"
+  grep -qF -- "$3" <<< "$(awk -v l="$2" -v r="$4" 'NR >= l - r && NR <= l + r' "$REPO_ROOT/$1")"
 }
 no_episode=""
 while IFS=: read -r f l rest; do
@@ -341,7 +341,7 @@ EOF
 # restatements and failure path) are pinned by name: each file must point at the pause record.
 for f in commands/refactor.md agents/slice-builder.md commands/execute.md; do
   ref="$REPO_ROOT/references/$(basename "$f")"; [[ "$f" == commands/* && -f "$ref" ]] || ref=/dev/null   # a lean command reads on in its reference (epic-008)
-  cat "$REPO_ROOT/$f" "$ref" | grep -qF 'Pause record' && ok "$f points its pauses at the Pause record" || bad "$f pauses without the Pause record"
+  grep -qF 'Pause record' "$REPO_ROOT/$f" "$ref" && ok "$f points its pauses at the Pause record" || bad "$f pauses without the Pause record"
 done
 grep -qF '4a. Resume a paused slice' "$REPO_ROOT/commands/continue.md" && grep -qF 'Paused-status' "$REPO_ROOT/commands/continue.md" \
   && ok "commands/continue.md defines the resume (4a) that restores Paused-status" || bad "commands/continue.md lost its resume step"

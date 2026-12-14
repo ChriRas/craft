@@ -36,13 +36,13 @@ plan() { # stdin → a plan file; prints its path (called in $(…), so no share
   p="$(mktemp "$ROOT/plan.XXXXXX")" && cat > "$p" && printf '%s' "$p"
 }
 run() { bash "$HELPER" "$@" 2>&1; }
-has() { printf '%s\n' "$1" | grep -qxF -- "$2"; }
+has() { grep -qxF -- "$2" <<< "$1"; }
 line_for() { printf '%s\n' "$1" | grep "^FINDING=$2 "; }
 
 # --- no record ---------------------------------------------------------------------------
 P="$(printf '# Slice\n\n## Sub-Tasks\n\n- [x] done\n' | plan)"
 out="$(run "$P")"
-{ has "$out" "ROUNDS=0" && has "$out" "NEXT_ROUND=1" && has "$out" "OPEN_COUNT=0" && ! printf '%s' "$out" | grep -q '^FINDING='; } \
+{ has "$out" "ROUNDS=0" && has "$out" "NEXT_ROUND=1" && has "$out" "OPEN_COUNT=0" && ! grep -q '^FINDING=' <<< "$out"; } \
   && ok "no ## Review Findings section → ROUNDS=0, NEXT_ROUND=1, OPEN_COUNT=0" || bad "no record (out=$out)"
 
 P="$(printf '# Slice\n\n## Review Findings\n\n> Filled by /craft:review.\n\n(none yet)\n\n## Blocker\n' | plan)"
@@ -93,12 +93,12 @@ want_open="R1-5 R1-7 R1-8"; want_closed="R1-1 R1-2 R1-3 R1-4 R1-6 R1-9 R2-1 R2-2
 for id in $want_open;   do [[ "$(line_for "$out" "$id")" == *"OPEN=yes"* ]] || wrong="$wrong $id"; done
 for id in $want_closed; do [[ "$(line_for "$out" "$id")" == *"OPEN=no"* ]]  || wrong="$wrong $id"; done
 { [[ -z "$wrong" ]] && has "$out" "OPEN_COUNT=3" && has "$out" "ROUNDS=2" && has "$out" "NEXT_ROUND=3" && has "$out" "LEGACY=no" \
-  && ! printf '%s' "$out" | grep -q '^MALFORMED='; } \
+  && ! grep -q '^MALFORMED=' <<< "$out"; } \
   && ok "every resolution value: open = new slice (pending), route pending, fix-cap awaiting; notes after ':' / ' (' allowed" \
   || bad "resolution table (wrong:$wrong; out=$out)"
 [[ "$(line_for "$out" R1-9)" == *"RESOLUTION=resolved in round <R>"* ]] && ok "resolved in round <R> closes a line" || bad "resolved route (out=$(line_for "$out" R1-9))"
 [[ "$(line_for "$out" R1-4)" == *"RESOLUTION=escalated → Phase 4 loop-back (fix cap)"* ]] && ok "longest prefix wins: (fix cap) is its own resolution" || bad "longest prefix (out=$(line_for "$out" R1-4))"
-printf '%s' "$out" | grep -q '^FINDING=note' && bad "a note line was read as a finding" || ok "note · lines are not findings"
+grep -q '^FINDING=note' <<< "$out" && bad "a note line was read as a finding" || ok "note · lines are not findings"
 
 # --- the slice-034 false positive and field positions --------------------------------------------
 P="$(plan <<'EOF'
@@ -113,7 +113,7 @@ P="$(plan <<'EOF'
 EOF
 )"
 out="$(run "$P")"
-{ [[ "$(line_for "$out" R1-1)" == *"OPEN=no"* ]] && [[ "$(line_for "$out" R1-2)" == *"OPEN=no"* ]] && ! printf '%s' "$out" | grep -q '^MALFORMED='; } \
+{ [[ "$(line_for "$out" R1-1)" == *"OPEN=no"* ]] && [[ "$(line_for "$out" R1-2)" == *"OPEN=no"* ]] && ! grep -q '^MALFORMED=' <<< "$out"; } \
   && ok "a resolution quoted inside a description, or a ' · ' in it, does not decide the line — the last field does" || bad "quoted value (out=$out)"
 [[ "$(line_for "$out" R1-3)" == *"OPEN=yes"* ]] && ok "an indented continuation line belongs to the finding above" || bad "continuation (out=$out)"
 
@@ -134,7 +134,7 @@ out="$(run "$P")"
 wrong=""
 for id in R1-1 R1-2 R1-3 R1-4 R1-5; do
   [[ "$(line_for "$out" "$id")" == *"OPEN=yes"* ]] || wrong="$wrong $id"
-  printf '%s\n' "$out" | grep -q "^MALFORMED=$id " || wrong="$wrong $id(no-MALFORMED)"
+  grep -q "^MALFORMED=$id " <<< "$out" || wrong="$wrong $id(no-MALFORMED)"
 done
 { [[ -z "$wrong" ]] && has "$out" "OPEN_COUNT=5"; } && ok "bad severity / fix-nature / resolution / field count / glued suffix → MALFORMED and open (doubt blocks)" || bad "malformed (wrong:$wrong; out=$out)"
 
@@ -159,7 +159,7 @@ out="$(run "$P")"
 
 P="$(printf '## Review Findings\r\n\r\n### Round 1 — 2026-09-14 (Phase-8)\r\n\r\n- R1-1 · Heavy · Rethink · crlf · escalated → route pending\r\n' | plan)"
 out="$(run "$P")"
-{ [[ "$(line_for "$out" R1-1)" == *"OPEN=yes RESOLUTION=escalated → route pending"* ]] && ! printf '%s' "$out" | grep -q '^MALFORMED='; } \
+{ [[ "$(line_for "$out" R1-1)" == *"OPEN=yes RESOLUTION=escalated → route pending"* ]] && ! grep -q '^MALFORMED=' <<< "$out"; } \
   && ok "CRLF record reads the same" || bad "CRLF (out=$out)"
 
 # --- round numbering with a legacy block before headings ----------------------------------------------------
@@ -228,7 +228,7 @@ EOF
 out="$(run "$P")"
 mal="$(printf '%s\n' "$out" | grep '^MALFORMED=' | sed -E 's/^MALFORMED=([^ ]+) .*/\1/' | tr '\n' ' ')"
 { has "$out" "ROUNDS=2" && [[ "$(line_for "$out" R1-8)" == *"MODE=phase8 OPEN=yes"* ]] && [[ "$(line_for "$out" R1-3)" == *"OPEN=no"* ]] \
-  && ! printf '%s' "$out" | grep -q '^FINDING=R1-9 ' ; } \
+  && ! grep -q '^FINDING=R1-9 ' <<< "$out" ; } \
   && ok "suffixed section heading read; '(…, … advisory …)' mid-heading stays Phase-8; fenced lines skipped" || bad "section/fence/advisory (out=$out)"
 for want in R1-1 R1-2 R1-4 heading-2; do
   [[ " $mal " == *" $want "* ]] || bad "expected MALFORMED $want (got: $mal)"
@@ -240,7 +240,7 @@ dups="$(printf '%s\n' "$out" | grep -c '^MALFORMED=R1-5 ')"
 { [[ "$dups" == 1 ]] && [[ " $mal " == *" R7-1 "* ]]; } && ok "a repeated ID and an ID from another round → MALFORMED" || bad "ids (dups=$dups mal=$mal)"
 { [[ "$(printf '%s\n' "$out" | grep -c '^FINDING=R1-5 .*RESOLUTION=fixed in-phase')" == 1 ]] && [[ "$(line_for "$out" R1-6)" == *"RESOLUTION=fixed in-phase"* ]]; } \
   && ok "padded columns ('Heavy   ·', 'Local   ·', '…   ·') still read" || bad "padding (out=$out)"
-printf '%s\n' "$out" | grep -q '^MALFORMED=.* MODE=phase8$' && ok "MALFORMED lines carry MODE" || bad "MALFORMED without MODE (out=$out)"
+grep -q '^MALFORMED=.* MODE=phase8$' <<< "$out" && ok "MALFORMED lines carry MODE" || bad "MALFORMED without MODE (out=$out)"
 
 P="$(plan <<'EOF'
 ## Review Findings
@@ -251,7 +251,7 @@ P="$(plan <<'EOF'
 EOF
 )"
 out="$(run "$P")"
-{ has "$out" "OPEN_COUNT=0" && printf '%s\n' "$out" | grep -q '^MALFORMED=R1-1 LINE=[0-9]* MODE=advisory$'; } \
+{ has "$out" "OPEN_COUNT=0" && grep -q '^MALFORMED=R1-1 LINE=[0-9]* MODE=advisory$' <<< "$out"; } \
   && ok "an advisory MALFORMED line is reported with MODE=advisory and not counted open" || bad "advisory malformed (out=$out)"
 
 # --- fences that must not hide findings (review round 2: R2-1) and heading/follow-up gaps (R2-5) ---------------------
@@ -261,7 +261,7 @@ out="$(run "$P")"
 
 P="$(printf '## Review Findings\n\n### Round 1 — 2026-09-14 (Phase-8)\n\n```\nnever closed\n- R1-1 · Heavy · Rethink · a · escalated → route pending\n' | plan)"
 out="$(run "$P")"
-{ printf '%s\n' "$out" | grep -q '^MALFORMED=fence-unclosed LINE=5 MODE=phase8$' && has "$out" "OPEN_COUNT=1"; } \
+{ grep -q '^MALFORMED=fence-unclosed LINE=5 MODE=phase8$' <<< "$out" && has "$out" "OPEN_COUNT=1"; } \
   && ok "a fence left open at the end is MALFORMED and counted open (it may hide findings)" || bad "unclosed fence (out=$out)"
 
 # R2-1 loop-back (slice-047): a prose line that merely NAMES an HTML comment opener used to open a
@@ -290,7 +290,7 @@ out="$(run "$P")"
 
 P="$(printf '## Review Findings:\n\n### Round 1 — 2026-09-14 (Phase-8)\n\n- R1-1 · Heavy · Rethink · a\n  ```foo``` wrapped · fixed in-phase\n- R1-2 · Heavy · Rethink · b · escalated → route pending\n' | plan)"
 out="$(run "$P")"
-{ [[ "$(line_for "$out" R1-2)" == *"OPEN=yes"* ]] && has "$out" "OPEN_COUNT=1" && ! printf '%s' "$out" | grep -q '^MALFORMED='; } \
+{ [[ "$(line_for "$out" R1-2)" == *"OPEN=yes"* ]] && has "$out" "OPEN_COUNT=1" && ! grep -q '^MALFORMED=' <<< "$out"; } \
   && ok "an inline \`\`\`code\`\`\` span is not a fence; a '## Review Findings:' heading is read" || bad "inline span / colon heading (out=$out)"
 
 P="$(printf '## Review Findings\n\n### Round 1 — 2026-09-14 (Phase-8)\n\n* R1-1 · Light · Rethink · starred · Follow-up → slice archive\n- R1-2 · Lite · Rethink · bad severity · Follow-up → slice archive\n' | plan)"
@@ -317,7 +317,7 @@ EOF
 )"
 out="$(run "$P")"
 { has "$out" "TRIP=none" && has "$out" "PHASE8_ROUNDS=2" && has "$out" "ROUND_CAP=3" && has "$out" "OPEN_HEAVY=0" \
-  && ! printf '%s' "$out" | grep -q '^REOPEN='; } \
+  && ! grep -q '^REOPEN=' <<< "$out"; } \
   && ok "breaker: a loop-back that held (no reopen) → TRIP=none, PHASE8_ROUNDS=2, ROUND_CAP=3" || bad "breaker no trip (out=$out)"
 
 P="$(plan <<'EOF'
@@ -444,7 +444,7 @@ P="$(plan <<'EOF'
 EOF
 )"
 out="$(run "$P")"
-{ has "$out" "PHASE8_ROUNDS=2" && has "$out" "TRIP=none" && ! printf '%s' "$out" | grep -q '^REOPEN='; } \
+{ has "$out" "PHASE8_ROUNDS=2" && has "$out" "TRIP=none" && ! grep -q '^REOPEN=' <<< "$out"; } \
   && ok "breaker: advisory rounds count neither as Phase-8 rounds nor as reopens; an open Light never trips" || bad "breaker advisory (out=$out)"
 
 P="$(plan <<'EOF'
@@ -563,7 +563,7 @@ out_base="$(run "$P_BASE")"
 { has "$out" "OPEN_COUNT=1" && [[ "$(line_for "$out" R1-8)" == *"OPEN=yes"* ]] \
   && [[ "$(line_for "$out" R1-6)" == *"OPEN=no"* ]] && [[ "$(line_for "$out" R1-7)" == *"OPEN=no"* ]] \
   && [[ "$(line_for "$out" R1-6)" == *"RESOLUTION=fixed in-phase"* ]] \
-  && ! printf '%s' "$out" | grep -q '^MALFORMED=' && ! printf '%s' "$out" | grep -q '^FINDING=note'; } \
+  && ! grep -q '^MALFORMED=' <<< "$out" && ! grep -q '^FINDING=note' <<< "$out"; } \
   && ok "fix cap guide value: over-the-guide-value fixes are closed, only the not-small line is open, the exceeded note is no finding" \
   || bad "guide-value record (out=$out)"
 [[ "$(printf '%s\n' "$out" | grep '^ROUND_CAP=')" == "$(printf '%s\n' "$out_base" | grep '^ROUND_CAP=')" ]] \
@@ -586,7 +586,7 @@ mkdir -p "$NOHELP/scripts"
 cp "$HELPER" "$NOHELP/scripts/"
 printf '## Review Findings\n\n- Heavy · Rethink · x · escalated → route pending\n' > "$NOHELP/plan.md"
 out="$(bash "$NOHELP/scripts/$(basename "$HELPER")" "$NOHELP/plan.md" 2>&1)"; rc=$?
-{ [[ $rc -ne 0 ]] && [[ "$out" == *"example_regions_helper_missing"* ]] && ! printf '%s' "$out" | grep -q '^OPEN_COUNT='; } \
+{ [[ $rc -ne 0 ]] && [[ "$out" == *"example_regions_helper_missing"* ]] && ! grep -q '^OPEN_COUNT=' <<< "$out"; } \
   && ok "without example-regions.sh the parser fails closed — non-zero, named error, no OPEN_COUNT to misread" \
   || bad "fail-closed (rc=$rc out=$out)"
 

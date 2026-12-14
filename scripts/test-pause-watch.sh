@@ -396,8 +396,8 @@ PY
 python3 -c 'import json,sys; sys.exit(0 if "pause-watch" in json.load(open(sys.argv[1]))["description"] else 1)' "$HOOKS_JSON" && ok "hooks.json: the description names pause-watch" || bad "hooks.json: the description does not name pause-watch"
 
 echo "== the sites of the rule"
-cat "$WORKFLOW" "$WORKFLOW_REF" | grep -q 'pause-request.sh' && cat "$WORKFLOW" "$WORKFLOW_REF" | grep -q 'pause-requested' && ok "skills/workflow/SKILL.md: the Auto flow rule names pause-request.sh and pause-requested" || bad "skills/workflow/SKILL.md does not carry the pause rule"
-cat "$WORKFLOW" "$WORKFLOW_REF" | grep -q 'pause-request.sh" request' && ok "the rule: the agent records a queued pause word itself (pause-request.sh request)" || bad "the rule does not tell the agent to record a queued pause word"
+grep -q 'pause-request.sh' "$WORKFLOW" "$WORKFLOW_REF" && grep -q 'pause-requested' "$WORKFLOW" "$WORKFLOW_REF" && ok "skills/workflow/SKILL.md: the Auto flow rule names pause-request.sh and pause-requested" || bad "skills/workflow/SKILL.md does not carry the pause rule"
+grep -q 'pause-request.sh" request' "$WORKFLOW" "$WORKFLOW_REF" && ok "the rule: the agent records a queued pause word itself (pause-request.sh request)" || bad "the rule does not tell the agent to record a queued pause word"
 grep -qi 'sub-task' <(sed -n '/^<!-- craft:anchor auto-flow -->$/,/^<!-- craft:anchor rule-conflict -->$/p' "$WORKFLOW_REF") && ok "the rule names the sub-task boundary" || bad "the rule does not name the sub-task boundary"
 grep -q 'pause-request.sh' "$PAUSE_MD" && grep -q 'consume' "$PAUSE_MD" && ok "commands/pause.md consumes the request" || bad "commands/pause.md does not consume the request"
 grep -q 'pause-request.sh' "$HANDOFF_MD" && grep -q 'consume' "$HANDOFF_MD" && ok "commands/handoff.md consumes the request" || bad "commands/handoff.md does not consume the request"
@@ -408,7 +408,7 @@ done
 for f in commit abort; do
   grep -q 'pause-request.sh" consume' "$REPO_ROOT/commands/$f.md" && ok "commands/$f.md settles a pending request (no leak into the next slice)" || bad "commands/$f.md does not settle a pending pause request"
 done
-cat "$WORKFLOW" "$WORKFLOW_REF" | grep -q 'Any `STOP=` settles a pending pause request' && ok "the rule: any STOP= at a phase end settles a pending request" || bad "the rule does not settle a request on another STOP="
+grep -q 'Any `STOP=` settles a pending pause request' "$WORKFLOW" "$WORKFLOW_REF" && ok "the rule: any STOP= at a phase end settles a pending request" || bad "the rule does not settle a request on another STOP="
 BUILD_MD="$REPO_ROOT/commands/build.md"
 grep -q 'pause-requested' "$BUILD_MD" && ok "commands/build.md checks the pause request at the sub-task boundary" || bad "commands/build.md does not check the pause request at the sub-task boundary"
 # The hook's copies are bound, not trusted (rules.md): its "in flight" statuses to flow-state's map, its writer to the
@@ -416,7 +416,7 @@ grep -q 'pause-requested' "$BUILD_MD" && ok "commands/build.md checks the pause 
 want="$(bash "$FLOW" --map | awk -F'\t' '$2 == "NEXT" && $1 != "planning" { print $1 }' | sort | tr '\n' ' ')"
 have="$(printf '%s' "$(sed -n 's/^ACTIVE = (\(.*\))$/\1/p' "$HOOK")" | tr ',' '\n' | tr -d '" ' | sort | tr '\n' ' ')"
 expect "the hook's in-flight statuses = flow-state --map's NEXT statuses minus planning" "$have" "$want"
-if grep -v '^[[:space:]]*#' "$HOOK" | grep -qE 'Slice Flow|craft-profile|flow_is_auto'; then bad "the hook reads the Slice Flow profile (it must not: a pause word works in both modes)"; else ok "the hook's code reads no Slice Flow / profile (no Mode condition)"; fi
+if grep -qE 'Slice Flow|craft-profile|flow_is_auto' <<< "$(grep -v '^[[:space:]]*#' "$HOOK")"; then bad "the hook reads the Slice Flow profile (it must not: a pause word works in both modes)"; else ok "the hook's code reads no Slice Flow / profile (no Mode condition)"; fi
 if grep -qE 'undocu''mented' "$HOOK" "$HELPER" "$0"; then bad "the finding is not on record: the old reason (the hook's firing for a queued message is unknown) still stands in the hook, the helper or this harness"; else ok "the hook, the helper and this harness state the finding instead of the old reason"; fi
 grep -q 'did NOT' "$HOOK" && grep -qi 'prompt of its own' "$HOOK" && ok "the hook's header carries the finding (did NOT fire mid-turn; prompt of its own only)" || bad "the hook's header does not carry the finding"
 reset; helper request --project "$P" >/dev/null; run_hook bash "$(payload 'pause')"
@@ -447,7 +447,7 @@ pause_word_errs() {
     [[ -f "$f" ]] || continue
     rel="${f#"$root"/}"
     n="$(grep -cE '(^|[^`])<!-- craft:pause-word -->' "$f")"
-    declared=0; printf '%s\n' "$PAUSE_SITES" | grep -qxF "$rel" && declared=1
+    declared=0; grep -qxF "$rel" <<< "$PAUSE_SITES" && declared=1
     [[ "$n" == "$declared" ]] || echo "ERR $rel: $n pause-word marker(s), declared $declared"
   done
   while IFS= read -r rel; do
@@ -476,18 +476,18 @@ pause_md_errs() {
   pre="$(sed -n '/^## Pre-flight/,/^## Procedure/p' "$pm")"      # Pre-flight lies above Step 2's write marker (line $w)
   [[ -n "$pre" ]] || echo "ERR pause.md: no Pre-flight section"
   # the exits that pause nothing name Step 3
-  printf '%s\n' "$pre" | grep -F 'If none' | grep -q 'Step 3' || echo "ERR pause.md: the Pre-flight 'If none' exit does not name Step 3"
-  printf '%s\n' "$pre" | grep -F 'names none' | grep -q 'Step 3' || echo "ERR pause.md: the Pre-flight pick that names no slice does not name Step 3"
-  grep -F '| Slice is in `committed` status' "$pm" | grep -q 'Step 3' || echo "ERR pause.md: the committed row does not name Step 3"
-  grep -F '| Slice is `blocked`' "$pm" | grep -q 'Step 3' || echo "ERR pause.md: the blocked row does not name Step 3"
+  grep -q 'Step 3' <<< "$(grep -F 'If none' <<< "$pre")" || echo "ERR pause.md: the Pre-flight 'If none' exit does not name Step 3"
+  grep -q 'Step 3' <<< "$(grep -F 'names none' <<< "$pre")" || echo "ERR pause.md: the Pre-flight pick that names no slice does not name Step 3"
+  grep -q 'Step 3' <<< "$(grep -F '| Slice is in `committed` status' "$pm")" || echo "ERR pause.md: the committed row does not name Step 3"
+  grep -q 'Step 3' <<< "$(grep -F '| Slice is `blocked`' "$pm")" || echo "ERR pause.md: the blocked row does not name Step 3"
   # the handoff, before Step 2's write marker
-  printf '%s\n' "$pre" | grep -q '/craft:handoff' || echo "ERR pause.md: Pre-flight does not name /craft:handoff before the status=paused write"
-  printf '%s\n' "$pre" | grep -F 'prompt of its own' | grep -qF "pause action's run" || echo "ERR pause.md: no Pre-flight line carries both 'prompt of its own' and \"pause action's run\""
+  grep -q '/craft:handoff' <<< "$pre" || echo "ERR pause.md: Pre-flight does not name /craft:handoff before the status=paused write"
+  grep -qF "pause action's run" <<< "$(grep -F 'prompt of its own' <<< "$pre")" || echo "ERR pause.md: no Pre-flight line carries both 'prompt of its own' and \"pause action's run\""
   step1="$(sed -n '/^### 1\./,/^### 2\./p' "$pm")"
-  printf '%s\n' "$step1" | grep -qF 'prompt of its own' || echo "ERR pause.md: Step 1's no-ask sentence does not name 'prompt of its own'"
-  printf '%s\n' "$step1" | grep -qF 'do not ask' || echo "ERR pause.md: Step 1 lost its no-ask clause"
+  grep -qF 'prompt of its own' <<< "$step1" || echo "ERR pause.md: Step 1's no-ask sentence does not name 'prompt of its own'"
+  grep -qF 'do not ask' <<< "$step1" || echo "ERR pause.md: Step 1 lost its no-ask clause"
   rule3="$(cat "$sk" "$skref" | sed -n '/^3\. \*\*The pause action\.\*\*/,/^4\. \*\*Settle/p')"
-  printf '%s\n' "$rule3" | grep -F '`/craft:pause`' | grep -qF 'commands/pause.md' || echo "ERR SKILL.md: rule 3 has no line carrying /craft:pause and commands/pause.md"
+  grep -qF 'commands/pause.md' <<< "$(grep -F '`/craft:pause`' <<< "$rule3")" || echo "ERR SKILL.md: rule 3 has no line carrying /craft:pause and commands/pause.md"
 }
 
 echo "== the marked pause-word sentence: six declared sites, four steps in order"
@@ -500,7 +500,7 @@ echo "== mutations: each pin must go red on a copy (the binding holds text, not 
 MUT="$ROOT/mut"
 mk_copy() { rm -rf "$MUT"; mkdir -p "$MUT/commands" "$MUT/skills/debug" "$MUT/skills/workflow" "$MUT/references"; cp "$REPO_ROOT"/commands/*.md "$MUT/commands/"; cp "$REPO_ROOT/skills/debug/SKILL.md" "$MUT/skills/debug/"; cp "$WORKFLOW" "$MUT/skills/workflow/"; cp "$WORKFLOW_REF" "$MUT/references/"; }
 mut_red() { # <label> <error text it must produce> <errs>
-  if printf '%s\n' "$3" | grep -qF -- "$2"; then ok "RED as it must: $1"; else bad "did not go red: $1 ($(printf '%s' "$3" | head -n 1))"; fi
+  if grep -qF -- "$2" <<< "$3"; then ok "RED as it must: $1"; else bad "did not go red: $1 ($(printf '%s' "$3" | head -n 1))"; fi
 }
 sub_file() { # <file> <old> <new> — literal replace in a copy; fails the harness when the text is not there
   python3 - "$1" "$2" "$3" <<'PY' || bad "mutation edit failed: no '$2' in $1"

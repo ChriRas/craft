@@ -50,7 +50,7 @@ run() {
   OUT="$(bash "$HELPER" --project "$1" --plugin-root "$2" 2>&1)"
   RC=$?
 }
-has() { printf '%s\n' "$OUT" | grep -qxF "$1"; }
+has() { grep -qxF "$1" <<< "$OUT"; }
 
 echo "IN-SYNC:"
 setup
@@ -122,13 +122,13 @@ run "$FIX/repo" "$FIX/repo"
 echo "UNKNOWN:"
 setup
 run "$FIX/repo" "$FIX/does-not-exist"
-{ [[ $RC -eq 3 ]] && has "STATUS=unknown" && printf '%s\n' "$OUT" | grep -q '^REASON=plugin root not found'; } \
+{ [[ $RC -eq 3 ]] && has "STATUS=unknown" && grep -q '^REASON=plugin root not found' <<< "$OUT"; } \
   && ok "missing cache path → unknown with reason, exit 3" || bad "missing plugin root (rc=$RC, out=$OUT)"
 
 setup
 printf 'not an index\n' > "$FIX/repo/.git/index"
 run "$FIX/repo" "$FIX/cache"
-{ [[ $RC -eq 3 ]] && has "STATUS=unknown" && ! printf '%s\n' "$OUT" | grep -q '^DIFF=removed:'; } \
+{ [[ $RC -eq 3 ]] && has "STATUS=unknown" && ! grep -q '^DIFF=removed:' <<< "$OUT"; } \
   && ok "failing git ls-files (corrupt index) → unknown, never a false all-removed diverged" || bad "git failure (rc=$RC, out=$OUT)"
 
 setup
@@ -136,7 +136,7 @@ mkdir -p "$FIX/cache/commands/locked"; printf 'x\n' > "$FIX/cache/commands/locke
 chmod 000 "$FIX/cache/commands/locked"
 run "$FIX/repo" "$FIX/cache"
 chmod 755 "$FIX/cache/commands/locked"
-{ [[ $RC -eq 3 ]] && has "STATUS=unknown" && ! printf '%s\n' "$OUT" | grep -q '^DIFF='; } \
+{ [[ $RC -eq 3 ]] && has "STATUS=unknown" && ! grep -q '^DIFF=' <<< "$OUT"; } \
   && ok "unreadable directory in the cache → unknown, never a partial diff" || bad "unreadable cache dir (rc=$RC, out=$OUT)"
 
 setup

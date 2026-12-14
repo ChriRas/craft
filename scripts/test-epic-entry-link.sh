@@ -84,8 +84,8 @@ line_of() { grep -E "^$1" "$P/$EPIC"; }   # a decomposition line by its start
 # the value of KEY on the output line whose ENTRY= is <entry> (or the first KEY= anywhere when entry is empty)
 field() { # output entry key
   local l
-  if [[ -n "$2" ]]; then l="$(printf '%s\n' "$1" | grep -m1 -E "(^| )ENTRY=$2( |\$)")" || return 0
-  else l="$(printf '%s\n' "$1" | grep -m1 -E "(^| )$3=")" || return 0; fi
+  if [[ -n "$2" ]]; then l="$(grep -m1 -E "(^| )ENTRY=$2( |\$)" <<< "$1")" || return 0
+  else l="$(grep -m1 -E "(^| )$3=" <<< "$1")" || return 0; fi
   printf '%s\n' "$l" | tr ' ' '\n' | sed -n "s/^$3=//p" | head -1
 }
 expect() { # name output entry key want
