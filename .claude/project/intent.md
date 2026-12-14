@@ -127,6 +127,10 @@ the build blueprint in `plugin-architecture.md`. Headline decisions:
   `## Dev Access`, which the guard checks and then answers with `ask` — only the human's click (or a
   recorded approval of that exact content, `remember=always`) lets its values in; a required
   `Production-Hosts:` tripwire keeps live credentials out, and doubt still means deny.
+  Declarations are written only from the human's answers — by `/craft:onboard` / `/craft:prime`
+  word for word (F15, slice-108), never on an agent's own initiative; their helper may name an
+  existing secret file in its arguments (the guard leaves the `--dev-file` / `--secret-files`
+  values of its plain call unjudged) because it never opens one.
 
 ## Non-Goals
 
