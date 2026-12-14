@@ -27,7 +27,7 @@
   missing-tools abort — that abort is how prime reports an old bash; `scripts/test-prime-report.sh` runs both under a
   real `/bin/bash` 3.2 (slice-094).
 - **Test Framework:** none conventional — plugin integrity is checked with
-  `claude plugin validate .`. Thirty-two standalone Bash harnesses cover what is
+  `claude plugin validate .`. Thirty-three standalone Bash harnesses cover what is
   mechanically checkable; keep all green:
   `bash scripts/test-readonly-context.sh` (read-only guard + sync helper, incl.
   the guard↔helper normalizer agreement and the settings helpers' `GITIGNORED=` verdict for the
@@ -136,6 +136,12 @@
   recorded by `hooks/dev-access-approve.sh` — under `/bin/bash` 3.2 too), its own
   `hooks.json` entry with `"onFailure": "block"`, and the marked rule sentence (`craft:secrets-rule`) bound from the
   Senior-Developer baseline into each `agents/*.md`.
+  Plus `bash scripts/test-secrets-setup.sh` (slice-108, F15) — `scripts/secrets-setup.sh`, which writes the human's
+  secret-files and dev-access answers from `/craft:onboard` and `/craft:prime` (step 4i): fixture git repos, the sections
+  taken from the template (placeholder replaced in place), the dev file created with its header only (mode 600,
+  gitignored, never overwritten, never opened when it exists), a real Read event against the guard answering `ask`,
+  real Bash events in which the guard passes only the plain helper call naming an existing dev file or pattern (B1),
+  every refusal writing nothing, and mutated template / guard copies proving the helper keeps no copy of either.
   A marker moves into `references/<command>.md` with the sentence it binds (`craft:writes` / `craft:reads`,
   `craft:choice`, `craft:pause-word`, `craft:flow`, the cache-guard arm blocks), and every harness that reads the
   command reads its reference as part of it (epic-008): a marker left in the router, apart from its procedure, binds

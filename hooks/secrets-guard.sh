@@ -82,6 +82,15 @@
 #           walked (its *.pem / *.key are package fixtures). A tree past the walk budget, a
 #           nesting deeper than three shells / substitutions, or a git probe that fails or times
 #           out is denied.
+#           The two words stage 1 does not judge (F15, slice-108): the values of `--dev-file` and
+#           `--secret-files` in a plain `bash <script> …` call of CRAFT's onboarding helper, the script
+#           by its real path the scripts/secrets-setup.sh next to this hook — that helper takes the
+#           human's dev file and patterns and never opens an existing file. Plain means: `bash` (by
+#           name or an absolute path) directly followed by the script, each option at most once with a
+#           value that is no option (a `--dev-file` value no glob either), no `` ` `` `$` `<` `>` `|`
+#           `;` `&` `(` `)` `{` `}` `\` `#` `*` `?` `[` outside quotes, no `` ` `` `$` `\` inside
+#           double quotes, every quote closed, no line break.
+#           The values are replaced by a neutral word; the rest of the command is judged as every other.
 #
 # KNOWN LIMITS — no hook sees them: a script or program that opens a secret itself (a test
 # suite, `python app.py`, a dotenv loader); a name built at run time (`cat $(echo LmVudg== |
@@ -1096,6 +1105,64 @@ RG_FULL = {"--no-ignore", "--no-ignore-vcs", "--no-ignore-dot", "--no-ignore-par
            "--no-ignore-global", "--no-ignore-files", "--no-ignore-exclude", "--unrestricted"}
 
 
+# The Bash words stage 1 does not judge (header: WHAT IS DENIED → Bash, F15): the `--dev-file` and `--secret-files`
+# values of a plain call of CRAFT's onboarding helper. Returns the command with them replaced, or None when it does not
+# qualify.
+SETUP_SPECIAL = set("&`$<>|;(){}\\#*?[")   # outside quotes
+SETUP_SPECIAL_DQ = set("`$\\")              # inside double quotes (single quotes: nothing is special)
+SETUP_VALUED = ("--dev-file", "--secret-files")
+
+
+def setup_plain(cmd):
+    """True when CMD makes the shell do nothing but run one command: no special character outside quotes, none of
+    `$` `` ` `` `\\` inside double quotes, every quote closed, no line break anywhere."""
+    if "\n" in cmd or "\r" in cmd:
+        return False
+    q = None
+    for ch in cmd:
+        if q == "'":
+            q = None if ch == "'" else q
+        elif q == '"':
+            if ch == '"':
+                q = None
+            elif ch in SETUP_SPECIAL_DQ:
+                return False
+        elif ch in "'\"":
+            q = ch
+        elif ch in SETUP_SPECIAL:
+            return False
+    return q is None
+
+
+def setup_values_exempt(cmd, cwd):
+    if not setup_plain(cmd):
+        return None
+    try:
+        w = shlex.split(cmd)
+    except ValueError:
+        return None
+    if len(w) < 4 or os.path.basename(w[0]) != "bash" or (w[0] != "bash" and not os.path.isabs(w[0])):
+        return None
+    own = os.path.realpath(os.path.join(HOOK_DIR, "..", "scripts", "secrets-setup.sh"))
+    script = os.path.realpath(absolute(w[1], cwd))
+    if script != own or not os.path.isfile(own):
+        return None
+    replaced = 0
+    for opt in SETUP_VALUED:
+        hits = [k for k in range(2, len(w)) if w[k] == opt]
+        if not hits:
+            continue
+        if len(hits) != 1 or hits[0] + 1 >= len(w):
+            return None
+        value = w[hits[0] + 1]
+        if not value or value.startswith("-") or \
+                (opt == "--dev-file" and any(c in GLOB_CHARS for c in value)):
+            return None
+        w[hits[0] + 1] = "CRAFT_SETUP_VALUE"
+        replaced += 1
+    return shlex.join(w) if replaced else None
+
+
 class BashJudge:
     def __init__(self, judge, cwd):
         self.judge = judge
@@ -1830,7 +1897,7 @@ def main():
         else:
             cmd = ti.get("command") or ""
             if cmd:
-                BashJudge(judge, cwd).run(cmd)
+                BashJudge(judge, cwd).run(setup_values_exempt(cmd, cwd) or cmd)
     except Deny as d:
         deny(str(d))
     except Ask as a:

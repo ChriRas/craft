@@ -96,7 +96,7 @@ commands/onboard.md 0 0 0
 references/onboard.md 13 0 1
 commands/pause.md 2 0 0
 commands/plan.md 7 0 0
-references/prime.md 4 0 0
+references/prime.md 6 0 0
 commands/recap.md 3 0 0
 commands/refactor.md 3 0 0
 commands/release.md 2 0 1
@@ -112,6 +112,7 @@ skills/debug/SKILL.md 6 0 0
 # the `sequence` sites among them, "<file> <n>" (a file not listed declares 0); read off the run's INFO lines
 SEQUENCES='
 commands/abort.md 5
+references/prime.md 1
 '
 SEQ_PHRASE='in an `AskUserQuestion` call of its own'
 # the `content` sites among them (slice-098), "<file> <n>" (a file not listed declares 0); read off the run's INFO lines

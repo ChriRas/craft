@@ -33,7 +33,7 @@ bad() { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); }
 ROOT="$(mktemp -d)"
 trap 'rm -rf "$ROOT"' EXIT
 PLUG="$ROOT/plugin"; STUBS="$ROOT/stubs"; BIN="$ROOT/bin"; P="$ROOT/proj"; FHOME="$ROOT/home"
-HELPERS="check-toolchain check-plugin-cache-drift flow-state usage-state ensure-readonly-context ensure-gitignore delete-mode ensure-statusline-tap"
+HELPERS="check-toolchain check-plugin-cache-drift flow-state usage-state ensure-readonly-context ensure-gitignore delete-mode ensure-statusline-tap secrets-setup"
 
 MD="$REPO/model-defaults.md"
 ENUM_MARK='<!-- craft:model-enum canonical -->'; SPAWN_MARK='<!-- craft:spawn-enum canonical -->'
@@ -89,6 +89,7 @@ green() {
   printf 'ENTRY=.claude/plans/.primed STATUS=covered\nENTRY=.craft/ STATUS=covered\nGITIGNORE=exists\nMISSING=0\nSTATUS=present\n' | stub ensure-gitignore 0
   printf 'MODE=delete\nCLOSED_COUNT=0\nCLOSED_OLDEST_DAYS=-\nHINT=no\n' | stub delete-mode 0
   printf 'SETTINGS=/x/settings.json\nWIRING=ok\nREFRESH=yes\nSTATUS=wired\n' | stub ensure-statusline-tap 0
+  printf 'SECTION=secret-files STATUS=present\nSECTION=dev-access STATUS=placeholder\nSTATUS=present\n' | stub secrets-setup 0
 }
 
 profile() { printf '# CRAFT Profile\n\n> Preset: balanced\n\n%s\n' "$1" > "$P/.claude/project/craft-profile.md"; }
@@ -123,6 +124,7 @@ SLOT=baseline
 ✓ Autopilot budget: 85/95/90 — five_hour 10 %, seven_day 20 %
 ✓ Local state gitignored
 ✓ Statusline tap wired
+✓ Secret files / dev access: answered in rules.md
 
 No active slices.
 
@@ -445,6 +447,25 @@ green; printf 'ERROR=python3_not_found\n' | stub ensure-statusline-tap 3; run
 line "helper error → incomplete" "⚠ Statusline tap check incomplete: python3_not_found"
 
 # ======================================================================================================
+echo "secret files and dev access (4i):"
+green; printf 'SECTION=secret-files STATUS=absent\nSECTION=dev-access STATUS=absent\nSTATUS=absent\n' | stub secrets-setup 10; run
+line "both absent → · line naming both" "· Secret files / dev access not asked yet: rules.md has no ## Secret Files, ## Dev Access — the secrets guard runs on its defaults"
+line "both absent → the offer" "ACTION=offer-secrets-setup ANCHOR=secrets-setup"
+line "the offer: HELPER" "DATA=offer-secrets-setup HELPER=$PLUG/scripts/secrets-setup.sh"
+line "the offer: MISSING names both" "DATA=offer-secrets-setup MISSING=secret-files dev-access"
+green; printf 'SECTION=secret-files STATUS=placeholder\nSECTION=dev-access STATUS=absent\nSTATUS=absent\n' | stub secrets-setup 10; run
+line "only dev access absent → names only it" "· Secret files / dev access not asked yet: rules.md has no ## Dev Access — the secrets guard runs on its defaults"
+line "only dev access absent → MISSING=dev-access" "DATA=offer-secrets-setup MISSING=dev-access"
+green; printf 'SECTION=secret-files STATUS=placeholder\nSECTION=dev-access STATUS=placeholder\nSTATUS=present\n' | stub secrets-setup 0; run
+line "a placeholder (an earlier no) → ✓, not asked again" "✓ Secret files / dev access: answered in rules.md"
+noline "placeholder → no offer" 'ACTION=offer-secrets-setup'
+green; printf 'ERROR=example_regions_failed\n' | stub secrets-setup 5; run
+line "helper error → incomplete" "⚠ Secret files / dev access check incomplete: example_regions_failed"
+noline "helper error → no offer" 'ACTION=offer-secrets-setup'
+green; rm -f "$PLUG/scripts/secrets-setup.sh"; run
+line "helper missing → incomplete" "⚠ Secret files / dev access check incomplete: scripts/secrets-setup.sh not found"
+
+# ======================================================================================================
 echo "ACTION lines follow the block:"
 green; printf 'ENTRY=.craft/ STATUS=absent\nSTATUS=absent\n' | stub ensure-gitignore 10
 printf 'SETTINGS=/s.json\nREFRESH=no\nSTATUS=no-refresh\n' | stub ensure-statusline-tap 10; run
@@ -652,10 +673,13 @@ setup_hook() { printf 'STATUS=hook-mismatch\nBASH_VERSION=5.2.0\nPYTHON3_VERSION
 setup_neg()  { printf 'ENTRY=.craft/ STATUS=negated\nSTATUS=present\n' | stub ensure-gitignore 0; }
 setup_inert(){ ovr '- alpha: inherit'; }
 setup_tap()  { printf 'SETTINGS=/s.json\nCURRENT=a b\nTAP_CURRENT=/c/t.sh\nSTATUS=misrouted\n' | stub ensure-statusline-tap 10; }
+setup_sec()  { printf 'SECTION=secret-files STATUS=absent\nSECTION=dev-access STATUS=present\nSTATUS=absent\n' | stub secrets-setup 10; }
 mutant "gitignore offer dropped"  '/action offer-gitignore-apply local-state-gitignore/d' setup_gi "ACTION=offer-gitignore-apply ANCHOR=local-state-gitignore"
 mutant "hook line dropped"        '/Hook bash: /d' setup_hook "  · Hook bash: r"
 mutant "negated mapping dropped"  's/STATUS=negated/STATUS=never/' setup_neg "  · .craft/ kept visible — your .gitignore un-ignores it (!rule); left as is"
 mutant "inert line dropped"       '/is inert — it is dropped/d' setup_inert "  ⚠ Override 'alpha: inherit' is inert — it is dropped at spawn time; CRAFT asks for alpha's own model: opus instead."
+mutant "secrets offer dropped"    '/action offer-secrets-setup secrets-setup/d' setup_sec "ACTION=offer-secrets-setup ANCHOR=secrets-setup"
+mutant "a present section asked"  's|STATUS=absent\$/|STATUS=[a-z]*$/|' setup_sec "DATA=offer-secrets-setup MISSING=secret-files"
 mutant "TAP_CURRENT read as CURRENT" 's/kv TAP_CURRENT/kv CURRENT/' setup_tap "⚠ Statusline tap misrouted: the tap runs from \`/c/t.sh\`, which moves or disappears — the marketplace clone's is the stable one"
 
 setup_p9()    { PH=9 sp slice-001 alpha committing 2026-11-01; }
@@ -686,6 +710,7 @@ count "real run: one language line" '^✓ Language: ' 1
 count "real run: one profile line" '^✓ CRAFT profile: ' 1
 count "real run: one budget line" 'Autopilot budget' 1
 count "real run: one statusline line" 'Statusline tap' 1
+count "real run: one secret files line" 'Secret files / dev access' 1
 agents_line="$(grep '^✓ Agent models: ' <<<"$OUT")"
 missing_agents=""
 for f in "$REPO"/agents/*.md; do a="$(basename "$f" .md)"; grep -q "[ ,]$a=" <<<" ${agents_line#*: }" || missing_agents+=" $a"; done
@@ -694,7 +719,7 @@ noline "real run: no incomplete check" 'incomplete'
 count "real run: one slice section" '^(Active slices:|No active slices\.)$' 1
 count "real run: one recommendation" '^(Recommended next: |Multiple active slices — )' 1
 order_ok=yes; prev=0
-for pfx in '✓ CRAFT plugin v' '✓ Tools: ' '✓ Agent models: ' '✓ Language: ' '✓ CRAFT profile: ' 'Autopilot budget' 'Statusline tap'; do
+for pfx in '✓ CRAFT plugin v' '✓ Tools: ' '✓ Agent models: ' '✓ Language: ' '✓ CRAFT profile: ' 'Autopilot budget' 'Statusline tap' 'Secret files / dev access'; do
   n="$(grep -nF -- "$pfx" <<<"$OUT" | head -n 1 | cut -d: -f1)"
   if [[ -z "$n" || "$n" -le "$prev" ]]; then order_ok=no; break; fi; prev="$n"
 done

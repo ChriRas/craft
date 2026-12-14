@@ -336,6 +336,52 @@ after `TAP_CURRENT=`, without a leading `--`, and a `sh -c '…'` the helper wra
 statusline is empty. `CHANGED=no` → `· No statusline tap to remove`. Exit 11 (`STATUS=unrecognized`) → the line above,
 nothing written. Exits 6 and 7 → as for `--apply`.
 
+<!-- craft:anchor secrets-setup -->
+### 4i. Secret files and dev access (ask once)
+
+> In `/craft:prime` the script already ran this step and printed its line — act on the `ACTION=` offer only.
+> `/craft:onboard` runs it too, for each section its `--check` reports `absent` or `placeholder`.
+
+The secrets guard (F11) runs on its defaults with or without `## Secret Files` and `## Dev Access` in rules.md; a project
+onboarded before they existed was never asked (F15). What counts as there, what is written and every refusal are defined
+once, in `scripts/secrets-setup.sh` (its header) — never write rules.md, the dev file or `.gitignore` by hand here. Ask
+only for the sections `MISSING=` names, in the chat language. <!-- craft:choice --> Ask both in one `AskUserQuestion` call (where the tool is not available, as text):
+
+1. **Secret files** — *"Does the project keep secrets in files beyond the guard's defaults (`.env*`, private keys,
+   `*.pem` / `*.key` …)?"* **No** → `--secret-files none` · **Yes** → ask for the patterns as text (comma-separated;
+   without `/` a file name at any depth, with `/` a path from the project root) → `--secret-files <patterns>` ·
+   **Later** → nothing (prime asks again; not offered in `/craft:onboard`). Never offer an exception (`!<pattern>`): it
+   frees a file from the guard, and only the human writes one, by hand.
+2. **Dev access** — *"Should the agent use the credentials of a local, development, staging or test system — never a
+   live one?"* **No** → `--dev-access none` · **Yes** → the follow-ups · **Later** → as above.
+   <!-- craft:choice sequence --> Each follow-up is asked in an `AskUserQuestion` call of its own, since an answer shapes the next: the
+   environment (`--environment`, the `DEV_ENV=` values of `bash "<helper's dir>/../hooks/secrets-guard.sh" --defaults` as options); the hosts
+   its values may point at (`--hosts`, text, `host[:port]`, comma-separated); the live hosts, the required tripwire
+   (`--production-hosts`, text, or `none` when no live system exists); the file (`--dev-file`, `.env.<environment>` at the
+   project root proposed, "Other" types a path); and whether one approval lasts until the content changes, in later
+   sessions, subagents and headless runs too (`--remember`), or every Read asks.
+
+Then run the helper once with every answer (`DATA HELPER=`; in `/craft:onboard` resolve it like step 4f):
+
+```
+bash "<helper>" --apply --project "<project-root>" <the options above>
+```
+
+Run it exactly so, nothing appended or wrapped (no `;`, `&&`, `$?`, pipe or redirection): only that plain form lets the
+secrets guard pass a `--dev-file` or pattern naming an existing secret (its header: *WHAT IS DENIED*, Bash). Denied
+anyway → never retry another way: print the command under `### ⚠ Your action` for the human to run with `!`.
+
+- **exit 0** → per `SECTION=… RESULT=written` one line (*commit rules.md*), and per `PATTERN=<p> DEFAULT=yes` *"<p> is
+  covered by the guard's defaults already"*; `DEV_FILE=… RESULT=created` → `✓ <file>
+  created with its header — add the KEY=value lines yourself`; `RESULT=exists` → show `HEADER=` as its own code block:
+  *"put this line first in <file> yourself — CRAFT never opens it"*; `GITIGNORE=added` → *commit .gitignore*;
+  `GUARD=ask` → `✓ a Read of it asks you first`; with `RESULT=exists`, `GUARD=deny` is expected → `· a Read is denied
+  until that line is first`; any other `GUARD=` → `⚠ the guard answers <GUARD>`, with `REASON=` when printed.
+- **exit 3** (`ERROR=`) → name the refused answer in one line and ask that question again; nothing was written.
+- **any other exit**, or the helper not found → `⚠ Secret files / dev access not written: <ERROR or cause>`.
+
+Never abort prime. The agent writes no pattern, exception or declaration the human did not give in this dialog.
+
 ### 5c. Plugin runtime drift (dev repo only, informational)
 
 Claude Code executes the plugin's **installed copy** (`${CLAUDE_PLUGIN_ROOT}`, a cache directory

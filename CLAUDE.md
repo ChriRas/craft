@@ -391,7 +391,7 @@ bash scripts/test-stack-packs.sh
 
 # Prime report — scripts/prime-report.sh (slice-094, epic-007) runs /craft:prime's deterministic checks in one call
 # (toolchain, plugin version, runtime drift, stack-pack, agent models, language, profile + autopilot budget + slice flow,
-# read-only context, local-state gitignore, delete-safe, statusline tap) and prints their status lines in prime's Output
+# read-only context, local-state gitignore, delete-safe, statusline tap, secret files / dev access — slice-108) and prints their status lines in prime's Output
 # Format, SLOT= lines where the agent puts what only it can write (project, drift check, baseline), the active-slice
 # section with the recommended next action (slice-095: phase labels bound to commands/status.md, both directions) and one
 # ACTION= line (with DATA= lines) per question or abort. It writes nothing and carries no copy of another helper's values
@@ -438,17 +438,30 @@ bash scripts/test-reference-sections.sh
 # agents/*.md, nowhere else) — mutated copies go red. Keep green.
 bash scripts/test-secrets-guard.sh
 
+# Secrets setup — scripts/secrets-setup.sh (slice-108, F15) writes the human's answers about project secret files and a
+# dev / staging system into a project: /craft:prime step 4i asks when rules.md lacks `## Secret Files` or `## Dev Access`
+# (detected by the missing section, never by a version), /craft:onboard asks too (also over the template's placeholder
+# sections, which --apply replaces where they stand). It takes the section texts from templates/rules.md.template and the
+# dev environments from the guard's --defaults — no copy — creates the dev file with its header line only (mode 600,
+# gitignored by an in-repo rule, never overwritten; an existing one is never opened, its header is printed to paste) and
+# probes the real guard. The harness runs fixture git repos end to end: --check (absent / placeholder / present, fences),
+# --apply (placement, CRLF, a subdirectory project, .gitignore blocks, a global excludes rule not counting), a Read event
+# against hooks/secrets-guard.sh answering `ask` (and `deny` once a value names a production host), real Bash events in
+# which the guard passes the plain helper call naming an existing dev file or pattern and denies every other form (B1), every
+# refusal writing nothing, mutated template / guard copies and a /bin/bash 3.2 run. Keep green.
+bash scripts/test-secrets-setup.sh
+
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
 # verified with Claude Code 2.1.270):
 claude --plugin-dir /path/to/this/repo
 ```
 
 This repo has no build tooling and no conventional test framework — it ships Markdown
-commands/skills, JSON manifests, and Bash hooks. The thirty-two harnesses above are the
+commands/skills, JSON manifests, and Bash hooks. The thirty-three harnesses above are the
 exception: they cover the `hooks/` + `scripts/` Bash surface, the phase-transition
 graph the command Markdown encodes, the published docs-site's sync with the
 plugin surface, the plugin runtime's drift from the working tree, the required toolchain,
-the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the secrets guard, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the one reader of a reference section, the statusline tap's wiring, the single declaration of the allowed model values, the
+the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the secrets guard, its onboarding helper, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the one reader of a reference section, the statusline tap's wiring, the single declaration of the allowed model values, the
 single definition of what counts as an example rather than content, delete-safe closing, and the autopilot's verification by command.
 
 ## Dogfooding Is Not Self-Verification

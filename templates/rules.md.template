@@ -108,7 +108,8 @@ Things that must never happen.
 > or mode answers it for them; headless and in the autopilot it is a deny. With `remember=always` in
 > its header it asks once, until the content changes — that one approval then covers later sessions,
 > subagents and headless or autopilot runs too. Every other access stays denied. Declarations are
-> the human's — an agent never adds one.
+> the human's — an agent never adds one; `/craft:onboard` and `/craft:prime` write one only from the
+> human's answers.
 
 (no dev access declared)
 

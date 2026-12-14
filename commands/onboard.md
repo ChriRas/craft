@@ -25,7 +25,8 @@ mode needs (`## Sections`).
 > **Its own reference, borrowed steps from `references/prime.md`, and the plugin root.** This command follows its
 > procedures in `references/onboard.md` (`## Sections`) and steps of `references/prime.md` — prime's reference,
 > slice-096 — (Pre-flight Step 1 here = its `tool-health` section; step 4f in the Local-State Gitignore sub-procedure =
-> its `local-state-gitignore` section; step 4h in the Statusline Tap sub-procedure = its `statusline-tap` section — the
+> its `local-state-gitignore` section; step 4h in the Statusline Tap sub-procedure = its `statusline-tap` section; step 4i
+> in the Secrets Setup sub-procedure = its `secrets-setup` section — the
 > same names as onboard's own, so give the file with the anchor) by reading those files. Claude Code fills in the plugin-root placeholder (a dollar sign and braces
 > around `CLAUDE_PLUGIN_ROOT`) only in the command it loaded, never in a file read with `Read`, and
 > the Bash tool does not export it as a variable. Wherever a text read from either file shows that
@@ -143,6 +144,7 @@ The shared sub-procedures — read one when a step says to run it (greenfield st
 - `permission-allowlist` — Permission Allowlist
 - `local-state-gitignore` — Local-State Gitignore
 - `statusline-tap` — Statusline Tap
+- `secrets-setup` — Secrets Setup: secret files and dev access
 
 Both modes, at the end:
 

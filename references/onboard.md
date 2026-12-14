@@ -56,6 +56,7 @@ Generate using the plugin templates:
 - `.claude/project/craft-profile.md` — rendered from `templates/craft-profile.md.template`: the `> Preset:` line and the Execution / Commit Policy / Merge Workflow / Epic Mode / Slice Flow (`{{slice_flow_mode}}`) / Permissions placeholders take the **Profile Config sub-procedure's resolved values** (`[D]` fast-defaults → the `balanced` preset's literals from `templates/profiles/balanced.md`; `[G]` guided → the per-knob answers), the `## Operational Language` placeholders (`{{chat_language_or_system}}` etc.) take the Language Config sub-procedure's values, and `## Agent Model Overrides` is left at its default (empty). Immediately after writing the profile, run the Permission Allowlist sub-procedure to write the chosen scope's read-only allowlist into `.claude/settings.local.json`.
 - `.claude/project/roadmap.md` (only if user provided roadmap content)
 - `CLAUDE.md` in repo root — slim index pointing to the above
+- secret files and dev access — run the Secrets Setup sub-procedure (it fills rules.md's two sections from the human's answers)
 - `.gitignore` — last, run the Local-State Gitignore sub-procedure
 
 Then run the Statusline Tap sub-procedure — it changes no project file, only the user's own settings, and only on a yes.
@@ -254,7 +255,7 @@ After writing `intent.md` and `rules.md`, count their lines:
 
 If `CLAUDE.md` did not previously exist, generate one from `templates/claude-md-index.template`. If it did exist and was the knowledge-split source, replace its content with the index template (the prior content has been distributed into `.claude/project/`).
 
-Then run the Local-State Gitignore sub-procedure, and after it the Statusline Tap sub-procedure.
+Then run the Secrets Setup sub-procedure, the Local-State Gitignore sub-procedure, and after it the Statusline Tap sub-procedure.
 
 **6. Drift validation**
 
@@ -540,6 +541,27 @@ the `--check` run, the line per status, the offer and the `--apply` on a yes. Ma
 
 Never a blocker: the onboarding files stay written whatever the outcome.
 
+<!-- craft:anchor secrets-setup -->
+## Secrets Setup (shared sub-procedure)
+
+The secrets guard (F11) keeps every agent out of secret files with or without rules.md's `## Secret Files` and
+`## Dev Access`; onboarding is where the human says which project files it should add, and whether the agent may use a
+test system's credentials (F14). The dialog is defined once, in
+`${CLAUDE_PLUGIN_ROOT}/references/prime.md` → **step 4i** (`secrets-setup`; plugin root as the Pre-flight note says) — read
+it and run it as written, with these differences: first run `bash "<helper>" --check --project "<project-root>"`
+(`scripts/secrets-setup.sh`, resolved like step 4f) and ask about each section it reports `absent` **or** `placeholder`
+— a greenfield rules.md is rendered from the template, so both sections stand there as placeholders, and `--apply`
+replaces them where they stand; and offer no **Later** — a section left as the placeholder reads as answered (no), and
+prime does not ask again. A section `present` (migration: the project's own content) is not asked about. Map the
+outcome for the output block:
+
+- **written** → `secret files / dev access  (<what was written: patterns, none, the dev file created or to fill in>)`,
+  plus step 4i's `HEADER=` code block when the file existed.
+- **nothing asked** (both `present`) → no line.
+- **refused or failed** → step 4i's line; the onboarding files stay written.
+
+Never a blocker: the other onboarding files stay written whatever the outcome.
+
 <!-- craft:anchor post-assertions -->
 ## Post-Assertions
 
@@ -629,6 +651,7 @@ Created:
   [.claude/project/roadmap.md]
   [.claude/project/design/<topic>.md …]
   CLAUDE.md
+  [secret files / dev access  (<outcome from the Secrets Setup sub-procedure>)]
   .gitignore  (<outcome from the Local-State Gitignore sub-procedure>)
   [⚠ <gitignore warning(s), if any>]
   [<statusline tap line from the Statusline Tap sub-procedure — your user settings, not a project file>]

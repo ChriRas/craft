@@ -52,6 +52,7 @@
 #     offer-gitignore-apply   (local-state-gitignore)  DATA HELPER, PATHS
 #     print-cleanup-hint      (delete-safe)            DATA CMD — print it after the block as its own code block
 #     offer-statusline-apply  (statusline-tap)         DATA HELPER, SETTINGS, SETTINGS_EXISTS, CURRENT, PROPOSED, REFRESH
+#     offer-secrets-setup     (secrets-setup)          DATA HELPER, MISSING (secret-files and/or dev-access, space-separated)
 #
 # EXIT: 0 report printed · 20 missing tools (abort) · 2 usage error (ERROR= on stderr).
 #
@@ -761,6 +762,27 @@ if ST_HELPER="$(resolve scripts/ensure-statusline-tap.sh)"; then
   fi
 else
   out "⚠ Statusline tap check incomplete: scripts/ensure-statusline-tap.sh not found"
+fi
+
+# ---- Secret files and dev access (4i) ----------------------------------------------------------------
+# Asked only for a section rules.md lacks (F15): a "no" is written as the template's placeholder, so it is not asked
+# again; which section counts as there is scripts/secrets-setup.sh's answer, never a version compare.
+if SS_HELPER="$(resolve scripts/secrets-setup.sh)"; then
+  SS_OUT="$(bash "$SS_HELPER" --project "$PROJECT" --check 2>&1)"; SS_RC=$?
+  case "$SS_RC" in
+    0)  out "✓ Secret files / dev access: answered in rules.md" ;;
+    10) missing="$(printf '%s\n' "$SS_OUT" | sed -n 's/^SECTION=\(.*\) STATUS=absent$/\1/p' | paste -sd ' ' -)"
+        names="$(printf '%s\n' "$missing" | tr ' ' '\n' | sed -e 's/^secret-files$/## Secret Files/' -e 's/^dev-access$/## Dev Access/' \
+                 | paste -sd ',' - | sed 's/,/, /g')"
+        out "· Secret files / dev access not asked yet: rules.md has no $names — the secrets guard runs on its defaults"
+        action offer-secrets-setup secrets-setup
+        data offer-secrets-setup HELPER "$SS_HELPER"
+        data offer-secrets-setup MISSING "$missing" ;;
+    *)  e="$(kv ERROR "$SS_OUT")"; [[ -z "$e" ]] && e="exit $SS_RC"
+        out "⚠ Secret files / dev access check incomplete: $e" ;;
+  esac
+else
+  out "⚠ Secret files / dev access check incomplete: scripts/secrets-setup.sh not found"
 fi
 
 # ---- Active slices (6), stale slices (7), recommended next action (8) ---------------------------------
