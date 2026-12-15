@@ -98,7 +98,43 @@
 # `git archive` / `format-patch --stdout`; other search tools (ag, ack, tar, zip); an MCP tool
 # that searches or reads by an argument the guard does not know (an IDE's project-wide text
 # search, a browser opening file://). The rule in skills/senior-developer/SKILL.md covers them by
-# conduct. Masking a value that slips through is a follow-up (roadmap F13).
+# conduct. A secret value from a secret file under the project's roots that slips through this way
+# is masked after the call (MASKING, below).
+#
+# MASKING (F13, slice-110) ---------------------------------------------------
+# `--mask` is the PostToolUse hook hooks/secrets-mask.sh, every tool. It finds the secret files
+# under the roots (git lists a repository's files, tracked and untracked, ignored ones included,
+# with this file's probe flags, node_modules/ left out, and recurses into a submodule or a nested
+# repository; os.walk elsewhere; a prefilter on names and project path patterns, then this file's
+# own classify — no second definition), reads their values on each call, keeps them only in its own
+# process and replaces each one found in the tool's output by ‹masked:KEY› (`updatedToolOutput`,
+# every string replaced in place, so the shape stays). A value of 8 characters and more is secret
+# by a whole part of its key's name (PASSWORD, SECRET, TOKEN, KEY, AUTH, CREDENTIALS, PRIVATE, DSN
+# …, not when the last part names a setting: _TTL, _HOST, _PATH, _FILE, _NAME, _DRIVER …) or by
+# looking random (20+ characters with upper, lower and digits, no . : @ -, high entropy, or hex of
+# 32+); a glued or numbered name counts by its parts too (PGPASSWORD, dbPassword, DB_PASSWORD2);
+# always: the lines of a PEM block (a key file, or inside a value in any quoting), a JWT, a URL's
+# userinfo (its password, or a colon-less token user; it runs to the last @) and a bare one-line
+# value (Rails master.key, base64 with padding). Dotenv as value_text reads it, a quoted value over
+# several lines (no closing quote: the one line), a double-quoted one with its escapes resolved
+# too. Never masked: a ${VAR} reference (not single-quoted), a number, a host name or dotted words
+# (under a secret name only without mixed letters and digits and with a letter label last), a path
+# (a / without mixed letters and digits), a URL without userinfo, a value a tracked example file (.env.example …)
+# publishes, and a declared dev file the guard's own dev checks pass (F14). Longer values are
+# replaced first; no hit prints nothing, and an output without a string of 8 characters is not
+# searched. A missing, unreadable or dangling file or directory holds no value (the same uid's tools
+# cannot print it either; sudo / a container is the limit). In doubt — the time bound of 4 s, an
+# internal error — every string but the shape keys (type, mode, filePath, isImage) and image blocks
+# is replaced by a notice (fail-closed). Known limits: JSON / .netrc / .npmrc values, a value
+# encoded another way (base64, URL-encoded beyond the URL password), secret files outside the
+# roots (a `~/` pattern elsewhere, ~/.netrc), files under node_modules/, a short value or one that
+# does not look random under a harmless name, an all-lowercase dotted or a pure-number password, a
+# secret in a URL's path or query (a webhook URL), a 32+-hex value such as a commit SHA kept in a
+# secret file (masked wherever it appears), an unclosed quote closed by a later quoted line, a
+# symlink with a harmless name to a secret file outside the roots, a file only sudo or a container
+# can read, the withheld form of a response shape no probe captured (a notebook, a PDF), and a
+# failed call's error text when Claude Code hands it to PostToolUseFailure (no replacement is
+# documented there); telemetry keeps the original.
 #
 # DEV ACCESS (F14, slice-107) ------------------------------------------------
 # The one exception: credentials of a test system the human declared. `.claude/project/rules.md`
@@ -166,7 +202,7 @@ deny_static() {  # deny_static REASON — REASON must be JSON-safe (fixed text o
 }
 
 IFS= read -r -d '' PYSRC <<'PY'
-import fnmatch, glob, hashlib, json, os, re, shlex, subprocess, sys, tempfile, time
+import fnmatch, glob, hashlib, json, math, os, re, shlex, subprocess, sys, tempfile, time, urllib.parse
 
 HOOK_DIR = sys.argv[1]
 MODE = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -1862,7 +1898,413 @@ def judge_mcp(judge, tool, ti, cwd):
     visit(ti, 0)
 
 
+# --- masking (F13, slice-110) ---------------------------------------------------------------
+# PostToolUse, every tool: a secret value from a secret file under the roots that a tool printed
+# anyway reaches the model as ‹masked:KEY›. The values are read on each call and live only in this
+# process; nothing is written. In doubt the output is withheld, its shape kept (fail-closed).
+
+MASK_MIN = 8
+MASK_TIME_BUDGET = 4.0
+MASK_READ_LIMIT = 2000000
+# keys whose string values describe the shape, not the output: kept when an output is withheld
+MASK_KEEP_KEYS = {"type", "mode", "filePath", "isImage"}
+# A value is secret by a whole part of its key's name (review R2-1, the human's answer) …
+NAME_PARTS = {"PASS", "PASSWD", "PASSWORD", "PASSPHRASE", "PWD", "SECRET", "SECRETS", "TOKEN", "TOKENS",
+              "KEY", "KEYS", "APIKEY", "AUTH", "CREDENTIAL", "CREDENTIALS", "PRIVATE", "DSN"}
+# … unless the name's last part says it holds a setting, not the secret
+NAME_STOP = {"TTL", "TIMEOUT", "HOST", "HOSTS", "PORT", "PATH", "FILE", "DIR", "NAME", "DRIVER", "MODE", "ID",
+             "TYPE", "EXPIRY", "EXPIRES", "LIFETIME", "LENGTH", "SIZE", "ENABLED", "PROVIDER", "ALGO", "ALGORITHM",
+             "PREFIX", "SUFFIX", "NAMESPACE"}
+# a glued name part ending in one of these is secret too (PGPASSWORD, DBSECRET — review R3-2); never KEY
+# or PASS, which would hit MONKEY and BYPASS
+NAME_ENDS = ("PASSWORD", "PASSWD", "SECRET", "TOKEN", "APIKEY")
+# … or by looking random: 20+ characters with upper, lower and digits and no . : @ -, or hex of 32+
+RANDOM_MIN = 20
+RANDOM_ENTROPY = 3.5
+DOTENV_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*?)\s*$")
+PEM_BEGIN_RE = re.compile(r"-----BEGIN [A-Z0-9 ]+-----")
+PEM_END_RE = re.compile(r"-----END [A-Z0-9 ]+-----")
+URL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+# the userinfo of a URL, up to the last @ before the path (an unencoded @ in a password included)
+URL_USERINFO_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://([^/\s]*)@")
+JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}")
+HOST_RE = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]+)?")
+NUMBER_RE = re.compile(r"[0-9]+([.,][0-9]+)*")
+
+
+class Doubt(Exception):
+    pass
+
+
+def mask_needed(resp):
+    """No string of MASK_MIN characters in the response: no value can stand in it."""
+    return any(len(t) >= MASK_MIN for t in mask_strings(resp, []))
+
+
+def candidate_test(judge, root):
+    """A test on a path relative to ROOT that every secret file passes (a prefilter: classify
+    decides). Basename globs for name patterns, the whole relative path for a pattern with a `/`
+    (its `*` crosses `/`, as in classify) and for a `~/` pattern that points under ROOT (R2-11)."""
+    base, path = [], []
+    r = root.lower().rstrip("/") + "/"
+    for pat in judge.secret:
+        p = pat.strip().rstrip("/").lower()
+        if not p:
+            continue
+        if p.startswith("~"):
+            a = os.path.expanduser(pat.strip()).lower()
+            if a.startswith(r):
+                path.append(fnmatch.translate(a[len(r):]))
+            continue
+        if p.startswith("./"):
+            p = p[2:]
+        if "/" in p:
+            path.append(fnmatch.translate(p.lstrip("/")))
+            base.append(fnmatch.translate(p.rsplit("/", 1)[-1]))   # `**/x` at the root too
+        else:
+            base.append(fnmatch.translate(p))
+    base += [re.escape(c) + r"\Z" for c in CONTENT_FILES]
+    base += [fnmatch.translate(e.lower()) for e in DEFAULT_EXCEPT]   # example files: public values
+    rb = re.compile("|".join(base)) if base else None
+    rp = re.compile("|".join(path)) if path else None
+    def test(rel):
+        lr = rel.lower()
+        return bool((rb and rb.match(lr.rsplit("/", 1)[-1])) or (rp and rp.match(lr)))
+    return test
+
+
+def git_list(root):
+    """[(rel, tracked)] from git with the guard's probe flags (R2-6), node_modules left out of the
+    untracked listing (R2-12); None outside a repository or when git cannot run."""
+    try:
+        r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                            "-C", root, "ls-files", "-z", "-t", "--cached", "--others",
+                            "--exclude=node_modules/"],
+                           capture_output=True, timeout=MASK_TIME_BUDGET,
+                           env=dict(os.environ, GIT_PAGER="cat", PAGER="cat"))
+    except Exception:
+        return None
+    if r.returncode != 0:
+        return None
+    out = []
+    for ent in r.stdout.decode("utf-8", "surrogateescape").split("\0"):
+        if len(ent) > 2:
+            out.append((ent[2:], ent[0] != "?"))   # -t: "? " marks an untracked file
+    return out
+
+
+def root_files(judge, root, seen_dirs=None):
+    """(absp, tracked) of the candidate files under ROOT: git lists a repository's files (tracked
+    and untracked, ignored ones included) and this recurses into a submodule or a nested
+    repository it names as one entry (R2-4); os.walk outside git. An unreadable directory holds
+    no value and is skipped (R2-8: the same uid's tools cannot print what is in it either)."""
+    seen_dirs = set() if seen_dirs is None else seen_dirs
+    real = os.path.realpath(root)
+    if real in seen_dirs:
+        return
+    seen_dirs.add(real)
+    test = candidate_test(judge, root)
+    listed = git_list(root)
+    if listed is not None:
+        subs = set()   # submodules: one gitlink entry each, named in .gitmodules
+        for ln in read_text(os.path.join(root, ".gitmodules")).splitlines():
+            m = re.match(r"\s*path\s*=\s*(.+?)\s*$", ln)
+            if m:
+                subs.add(m.group(1).strip("/"))
+        for rel, tracked in listed:
+            nested = rel.endswith("/")   # an untracked nested repository, listed as one entry
+            rel = rel.rstrip("/")
+            parts = rel.split("/")
+            if not rel or any(part in SKIP_DIRS for part in parts):
+                continue
+            absp = os.path.normpath(os.path.join(root, rel))
+            if (nested or rel in subs) and os.path.isdir(absp) and not os.path.islink(absp):
+                for hit in root_files(judge, absp, seen_dirs):
+                    yield hit
+            elif test(rel):
+                yield absp, tracked
+            if time.time() - START > MASK_TIME_BUDGET:
+                raise Doubt("the project tree is too large to find its secret files in time")
+        return
+    count = 0
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
+        count += len(dirs) + len(files)
+        if count > WALK_BUDGET or time.time() - START > MASK_TIME_BUDGET:
+            raise Doubt("the project tree is too large to find its secret files in time")
+        for fn in files:
+            p = os.path.join(d, fn)
+            if test(os.path.relpath(p, root)):
+                yield p, False
+
+
+def dev_trusted(judge, p):
+    """True when P is a declared dev file the guard would offer to the human (review R1-2): its own
+    dev_file + dev_checks decide; a failed check (Deny) means its values are masked."""
+    if not judge.dev["trusted"] or judge.dev["broken"]:
+        return False
+    df = dev_file(judge, p)
+    if not df:
+        return False
+    try:
+        dev_checks(judge, *df)
+        return True
+    except Exception:
+        return False
+
+
+def mask_files(judge):
+    """The secret files under the roots, and the tracked example files: ([(absp, display)], [absp])."""
+    ex_rx = re.compile("|".join(fnmatch.translate(e.lower()) for e in DEFAULT_EXCEPT))
+    seen, out, examples, dirs = set(), [], [], set()
+    for root in judge.roots():
+        if not os.path.isdir(root):
+            continue
+        for p, tracked in root_files(judge, root, dirs):
+            r = os.path.realpath(p)
+            if r in seen:
+                continue
+            seen.add(r)
+            if ex_rx.match(os.path.basename(p).lower()):
+                if tracked:   # published in the repository (R2-13)
+                    examples.append(p)
+            elif judge.classify(p) and not dev_trusted(judge, p):
+                out.append((p, judge.display(p)))
+    return out, examples
+
+
+def read_text(path):
+    """A file's text; "" when it is missing (deleted, sparse, a dangling symlink — R2-5) or
+    unreadable (R2-8): no value can come from it."""
+    if not os.path.isfile(path):
+        return ""   # a FIFO or a device would block the read (review R3-9)
+    try:
+        with open(path, "rb") as f:
+            return f.read(MASK_READ_LIMIT).decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def unescape_dq(v):
+    return re.sub(r"\\(.)", lambda m: {"n": "\n", "r": "\r", "t": "\t"}.get(m.group(1), m.group(1)), v)
+
+
+def dotenv_entries(text):
+    """(key, [forms]) per dotenv entry: the guard's value_text for one line, a quoted value that
+    runs on over several lines up to its closing quote (no closing quote before the end: the one
+    line, R2-7), a double-quoted one with its escapes resolved too (review R1-3, R1-5)."""
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        m = DOTENV_RE.match(lines[i])
+        i += 1
+        if not m:
+            continue
+        key, raw = m.group(1), m.group(2)
+        q = raw[:1]
+        v = None
+        if q in ("'", '"') and not re.match(r"""^"(?:[^"\\]|\\.)*"|^'[^']*'""", raw):
+            close = re.compile(r'(?<!\\)"' if q == '"' else "'")
+            for k in range(i, len(lines)):
+                if close.search(lines[k]):
+                    v = "\n".join([raw] + lines[i:k + 1]).rstrip()
+                    v = v[1:-1] if v.endswith(q) else v[1:]
+                    i = k + 1
+                    break
+        if v is None:
+            v = value_text(raw)
+        forms = [v]
+        if q == '"':
+            forms.append(unescape_dq(v))
+        yield key, forms, q
+
+
+def secret_name(key):
+    """A whole part of the name (camelCase split, trailing digits dropped — review R3-2) is a secret
+    word or ends in one of NAME_ENDS, and the last part names no setting."""
+    key = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", key)
+    parts = [x.rstrip("0123456789") for x in re.split(r"[_.-]", key.upper())]
+    parts = [x for x in parts if x]
+    return bool(parts) and parts[-1] not in NAME_STOP \
+        and any(x in NAME_PARTS or x.endswith(NAME_ENDS) for x in parts)
+
+
+def looks_random(v):
+    if re.fullmatch(r"[0-9a-fA-F]{32,}", v):
+        return True
+    if len(v) < RANDOM_MIN or re.search(r"[\s.:@-]", v) or not re.search(r"[a-z]", v) \
+            or not re.search(r"[A-Z]", v) or not re.search(r"[0-9]", v):
+        return False
+    n = float(len(v))
+    ent = -sum(c / n * math.log(c / n, 2) for c in (v.count(ch) for ch in set(v)))
+    return ent >= RANDOM_ENTROPY
+
+
+def mixed(v):
+    return bool(re.search(r"[a-z]", v) and re.search(r"[A-Z]", v) and re.search(r"[0-9]", v))
+
+
+def harmless(v, named=False, quote=""):
+    """A value shape that holds no secret: a variable reference (not single-quoted: dotenv reads
+    that literally), a number, a host name or dotted words, a path (a `/` without the mixed classes
+    of a key — R2-10), a URL without userinfo. Under a secret name a host shape counts only without
+    mixed classes and with a letter label last (Summer.2024, SG.<id>.<key> — review R3-1)."""
+    if (VARREF_RE.fullmatch(v) and quote != "'") or NUMBER_RE.fullmatch(v):
+        return True
+    if HOST_RE.fullmatch(v):
+        last = v.split(":", 1)[0].rsplit(".", 1)[-1]
+        if not named or (not mixed(v) and last.isalpha()):
+            return True
+    if URL_RE.match(v):
+        return not URL_USERINFO_RE.match(v)
+    return "/" in v and not mixed(v)
+
+
+def pem_lines(v):
+    out, pem = [], False
+    for ln in v.replace("\\n", "\n").splitlines():
+        if PEM_BEGIN_RE.search(ln):
+            pem = True
+            continue
+        if PEM_END_RE.search(ln):
+            pem = False
+            continue
+        t = ln.strip().strip('",')
+        if pem and len(t) >= MASK_MIN and ":" not in t:   # a PEM header line (Proc-Type: …) is no value
+            out.append(t)
+    return out
+
+
+def url_secrets(v, key):
+    """The userinfo of every URL in V and the password in it (split at the first `:`; the userinfo
+    runs to the last @ — R2-2); a colon-less userinfo (a token as user) when it is long or the
+    name is secret."""
+    out = []
+    for ui in URL_USERINFO_RE.findall(v):
+        if ":" in ui:   # user:password — the user name stays
+            pw = ui.split(":", 1)[1]
+            cands = [pw, urllib.parse.unquote(pw)]
+        elif len(ui) >= 16 or secret_name(key):
+            cands = [ui, urllib.parse.unquote(ui)]
+        else:
+            cands = []
+        out += [c for c in dict.fromkeys(cands) if len(c) >= MASK_MIN]
+    return out
+
+
+def mask_values(path):
+    """[(value, key)] of one secret file: secret dotenv values (by name or randomness), PEM lines
+    (in the file or inside a value, any quoting — R2-3), JWTs, URL credentials, and a bare one-line
+    value (R1-6, R2-9)."""
+    text = read_text(path)
+    base = os.path.basename(path)
+    vals = []
+    entries = list(dotenv_entries(text))
+    if len(entries) == 1 and re.fullmatch(r"=+", entries[0][1][0]) and len(text.strip().splitlines()) == 1:
+        entries = []   # `<base64>==`: a padded bare value, not KEY=value
+    for key, forms, q in entries:
+        named = secret_name(key)
+        for v in forms:
+            if "-----BEGIN" in v:
+                vals += [(t, key) for t in pem_lines(v)]
+            vals += [(t, key) for t in JWT_RE.findall(v)]
+            vals += [(t, key) for t in url_secrets(v, key)]
+            if len(v) < MASK_MIN or harmless(v, named, q):
+                continue
+            if named or looks_random(v):
+                vals.append((v, key))
+                vals += [(ln.strip(), key) for ln in v.splitlines()[1:] if len(ln.strip()) >= MASK_MIN]
+    vals += [(t, base) for t in pem_lines(text)]   # a key file; inside .env the entry's own key came first
+    if not entries and not vals:
+        body = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+        if len(body) == 1 and len(body[0]) >= MASK_MIN and not re.search(r"\s", body[0]):
+            vals.append((body[0], base))   # a bare value: Rails master.key, a raw token (review R1-6)
+    return vals
+
+
+def public_values(paths):
+    """Values of the tracked example files (.env.example …): published, never secret."""
+    out = set()
+    for p in paths:
+        for _, forms, _q in dotenv_entries(read_text(p)):
+            out.update(forms)
+    return out
+
+
+def mask_strings(x, out):
+    if isinstance(x, str):
+        out.append(x)
+    elif isinstance(x, list):
+        for v in x:
+            mask_strings(v, out)
+    elif isinstance(x, dict):
+        for v in x.values():
+            mask_strings(v, out)
+    return out
+
+
+def mask_walk(x, fn, keep=False):
+    """X with every string replaced by FN(string); KEEP spares the shape keys (withholding)."""
+    if isinstance(x, str):
+        return fn(x)
+    if isinstance(x, list):
+        return [mask_walk(v, fn, keep) for v in x]
+    if isinstance(x, dict):
+        if keep and x.get("type") == "image":
+            return x   # an image payload: no text notice can stand in for it (R2-14)
+        return {k: (v if keep and k in MASK_KEEP_KEYS else mask_walk(v, fn, keep))
+                for k, v in x.items()}
+    return x
+
+
+def mask_emit(resp):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",
+                                             "updatedToolOutput": resp}}))
+
+
+def mask_main():
+    try:
+        ev = json.loads(sys.stdin.read())
+    except Exception:
+        return   # no event, no output whose shape could be kept: nothing to replace
+    if not isinstance(ev, dict) or ev.get("tool_response") is None:
+        return
+    resp = ev["tool_response"]
+    if not mask_needed(resp):
+        return
+    try:
+        cwd = absolute(ev.get("cwd") or os.getcwd(), os.getcwd())
+        project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+        judge = Judge(absolute(project, os.getcwd()), cwd)
+        if os.environ.get("CRAFT_MASK_FORCE_DOUBT"):
+            raise Doubt("forced by the test seam")   # it can only withhold, never free a value
+        files, examples = mask_files(judge)
+        public = public_values(examples) if files else set()
+        keys = {}
+        for p, disp in files:
+            for v, k in mask_values(p):
+                if v not in public:
+                    keys.setdefault(v, k)
+        if not keys:
+            return
+        joined = "\0".join(mask_strings(resp, []))
+        present = sorted((v for v in keys if v in joined), key=len, reverse=True)
+        if not present:
+            return
+        rx = re.compile("|".join(re.escape(v) for v in present))
+        mask_emit(mask_walk(resp, lambda t: rx.sub(
+            lambda m: "‹masked:" + keys[m.group(0)] + "›", t)))
+    except Exception as e:
+        why = str(e) if isinstance(e, Doubt) else "an internal error kept it from being checked"
+        note = ("‹output withheld by the CRAFT secrets mask: " + why + " (fail-closed, F13). "
+                "Do not try to get it another way; tell the human.›")
+        mask_emit(mask_walk(resp, lambda t: note, keep=True))
+
+
 def main():
+    if MODE == "--mask":
+        mask_main()
+        sys.exit(0)
     if MODE == "--post-read":
         try:
             ev = json.loads(sys.stdin.read())
@@ -1925,6 +2367,15 @@ fi
 if [ "${1:-}" = "--post-read" ]; then
   input="$(cat)"
   printf '%s' "$input" | python3 -I -c "$PYSRC" "$HOOK_DIR" --post-read >/dev/null 2>&1
+  exit 0
+fi
+
+# PostToolUse (masking, F13): prints an updatedToolOutput when a secret value stands in the output,
+# nothing otherwise. Without python3 it prints nothing: the PreToolUse guard above denies every
+# Read, Grep, Bash and MCP call then, so none of them produced an output to mask.
+if [ "${1:-}" = "--mask" ]; then
+  command -v python3 >/dev/null 2>&1 || exit 0
+  python3 -I -c "$PYSRC" "$HOOK_DIR" --mask 2>/dev/null
   exit 0
 fi
 

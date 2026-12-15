@@ -453,17 +453,35 @@ bash scripts/test-secrets-guard.sh
 # refusal writing nothing, mutated template / guard copies and a /bin/bash 3.2 run. Keep green.
 bash scripts/test-secrets-setup.sh
 
+# Secrets mask — hooks/secrets-mask.sh (slice-110, F13) is the PostToolUse hook, every tool, that masks what the guard
+# cannot stop: a value from one of the project's secret files that a tool printed anyway (a test log, a stack trace)
+# reaches the model as ‹masked:KEY›. It runs hooks/secrets-guard.sh --mask, so the guard stays the one definition of a
+# secret file; a value is secret by a whole part of its key's name or by looking random (PEM lines, JWTs, a URL's
+# userinfo and a bare value always; ${VAR} references, numbers, hosts and paths never), read per call and never stored;
+# git lists the files (submodules and nested repositories too, with the guard's probe flags); a declared dev file that
+# passes the guard's dev checks (F14) is left out; a missing or unreadable file holds no value, and in doubt (the time
+# bound, an internal error) the output is withheld with its shape kept. The harness feeds real PostToolUse events in the tool_response shapes a headless probe
+# captured (Bash, Read, Grep, MCP content blocks, a failed call's string) against fixtures of real secret files (nested,
+# CRLF, multi-line and escaped quotes, a key inside .env, a bare value, in a git worktree, outside git), each value a
+# canary: the output equals the input with exactly those values masked by key (PEM in any quoting, URL userinfo forms,
+# an unclosed quote, padded base64, a project path pattern, a submodule, a nested repository); what stays (ordinary
+# values — hosts, versions, TTLs, key file paths — in a filePath too, the dev file, what a tracked .env.example
+# publishes, short values, a dangling symlink, a deleted tracked file, an unreadable file or directory), the dev checks
+# (tripwire, nested name, glob declaration), fail-closed (image blocks kept), that a repository's core.fsmonitor never
+# runs, a time bound (1 MB over 10,000 files), the hooks.json pin and mutated guard copies that go red — under the running bash and a real /bin/bash 3.2. Keep green.
+bash scripts/test-secrets-mask.sh
+
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
 # verified with Claude Code 2.1.270):
 claude --plugin-dir /path/to/this/repo
 ```
 
 This repo has no build tooling and no conventional test framework — it ships Markdown
-commands/skills, JSON manifests, and Bash hooks. The thirty-three harnesses above are the
+commands/skills, JSON manifests, and Bash hooks. The thirty-four harnesses above are the
 exception: they cover the `hooks/` + `scripts/` Bash surface, the phase-transition
 graph the command Markdown encodes, the published docs-site's sync with the
 plugin surface, the plugin runtime's drift from the working tree, the required toolchain,
-the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the secrets guard, its onboarding helper, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the one reader of a reference section, the statusline tap's wiring, the single declaration of the allowed model values, the
+the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the secrets guard, its onboarding helper, the secrets mask, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the one reader of a reference section, the statusline tap's wiring, the single declaration of the allowed model values, the
 single definition of what counts as an example rather than content, delete-safe closing, and the autopilot's verification by command.
 
 ## Dogfooding Is Not Self-Verification

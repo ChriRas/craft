@@ -873,7 +873,7 @@ printf '%s\n' '> defaults e.g. `.env*`' > "$MUT/tpl.md"
 red "a template without the --defaults pointer" "$(pin_pointer "$MUT/tpl.md")"
 
 mk_tree() { rm -rf "$MUT/tree"; mkdir -p "$MUT/tree/skills/senior-developer" "$MUT/tree/agents"; cp "$BASELINE" "$MUT/tree/skills/senior-developer/"; cp "$REPO_ROOT"/agents/*.md "$MUT/tree/agents/"; }
-mk_tree; sed -i.bak "s/word for word from the human's answers\. <!-- craft:secrets-rule -->/from the human's answers. <!-- craft:secrets-rule -->/" "$MUT/tree/agents/slice-builder.md"
+mk_tree; sed -i.bak "s/word for word from the human's answers\./from the human's answers./" "$MUT/tree/agents/slice-builder.md"
 red "an agent's copy reworded" "$(pin_rule "$MUT/tree")"
 mk_tree; sed -i.bak 's/ <!-- craft:secrets-rule -->//' "$MUT/tree/agents/code-reviewer.md"
 red "an agent's marker removed" "$(pin_rule "$MUT/tree")"

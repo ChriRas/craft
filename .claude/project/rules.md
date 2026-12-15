@@ -142,6 +142,14 @@
   gitignored, never overwritten, never opened when it exists), a real Read event against the guard answering `ask`,
   real Bash events in which the guard passes only the plain helper call naming an existing dev file or pattern (B1),
   every refusal writing nothing, and mutated template / guard copies proving the helper keeps no copy of either.
+  Plus `bash scripts/test-secrets-mask.sh` (slice-110, F13) — the secrets mask: `hooks/secrets-mask.sh` runs
+  `hooks/secrets-guard.sh --mask` on every tool's output; real PostToolUse events in the shapes a headless probe captured
+  (Bash, Read, Grep, MCP content blocks, a failed call's string) against fixtures of real secret files (dotenv in its
+  forms, PEM in a key file and inside `.env`, a bare value, nested, CRLF, a worktree, a project outside git), each value a
+  canary: the output equals the input with exactly those values masked as `‹masked:KEY›` (secret by key name or
+  randomness); what stays (harmless values, the dev file passing the guard's dev checks, what `.env.example` publishes,
+  short values, a dangling symlink, no hit = no output), fail-closed withholding, a time bound, the hooks.json pin and
+  mutated guard copies — under `/bin/bash` 3.2 too.
   A marker moves into `references/<command>.md` with the sentence it binds (`craft:writes` / `craft:reads`,
   `craft:choice`, `craft:pause-word`, `craft:flow`, the cache-guard arm blocks), and every harness that reads the
   command reads its reference as part of it (epic-008): a marker left in the router, apart from its procedure, binds
