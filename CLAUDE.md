@@ -12,7 +12,7 @@ through the CRAFT workflow.
 
 ## Design Records
 
-- [`brainstorm-decisions.md`](./brainstorm-decisions.md) — the full decision log (D1–D43).
+- [`brainstorm-decisions.md`](./brainstorm-decisions.md) — the full decision log (D1–D44).
 - [`plugin-architecture.md`](./plugin-architecture.md) — the build blueprint.
 - [`README.md`](./README.md) — plugin overview and command reference.
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md) ([deutsch](./CONTRIBUTING.de.md)) — developer workflow: `--plugin-dir`, harnesses, conventions, release mechanics.

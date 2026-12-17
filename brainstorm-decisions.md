@@ -531,6 +531,8 @@ No separate `/migrate` command. `/onboard` detects whether `.claude/` already ex
 
 ### D21 — Phase 5 Mechanics (User Testing)
 
+> Extended by D44 (2026-12-17): for a slice with a UI, 5a runs the browser check before the human gets the demo.
+
 Phase 5 is the only place the human exercises the artifact before Phase 6/7/8 progress. It cannot be skipped even if Phase-4 automated tests are green.
 
 #### Sub-steps
@@ -1249,6 +1251,7 @@ Decision:
 
 > Decided 2026-09-30 while planning slice-051 (epic-003 entry `autonomous-verification`, design
 > record Q2). Scope: Phase 5 inside an autopilot run only; outside it, D21 / D33 apply unchanged.
+> Extended by D44 (2026-12-17): for a slice with a UI, Phase 5 adds a browser check to the checks by command.
 
 Q2 replaced the autopilot's Phase-5 stop with an agent-run end-to-end check. slice-045 and slice-049
 showed that an agent's report is no evidence — a worker misreported its wait, probed masters reported
@@ -1538,6 +1541,91 @@ Decision:
   teaches only its modern default would lead the agent to `uv add` where `pip install` is right.
 - *Not decided here:* composing packs from each other (D27 stays monolithic) and re-verifying `stack-php-laravel`'s
   content.
+
+### D44 — No UI Reaches the Human Unchecked: a Browser Check per Slice and per Epic, Locked Before a5
+
+> Decided 2026-12-17 in slice-112 (epic-009, entry `visual-check-design`), one question per item with the user.
+> Extends D35: Phase 5 in an autopilot run is the checks by command **and**, for a slice with a UI, a browser check;
+> D35's verification by command is unchanged. Also extends D21's 5a: in an interactive run `/craft:test` 5a runs the
+> same check for a slice with a UI before the human gets the demo. Absorbs roadmap F10. Background, causes and the tool research:
+> `.claude/project/design/visual-check.md`; this entry's answers stand there under `## Decided`, each with the epic
+> entry that builds it.
+
+Twice an autopilot presented an epic as done while its UI had visible defects (easyBeleg epic-003, epic-010): every
+check by command was green, the review clean, because D35 tests function, not what the page shows — and nobody between
+the builder and a5 looked at the running UI. A memory rule of the agent did not prevent the repeat, and after a
+compaction a5's flow text won over it. So the check has to be a step of the flow, and a5 has to be unreachable without
+its evidence.
+
+Decision:
+
+- **A check of its own, by an agent of its own.** A new agent (working name `ui-checker`, model opus) with a fresh
+  context drives `agent-browser` through Bash, sees its screenshots through Read, and classifies only — it never fixes.
+  The builder does not sign off its own work. *Why opus:* the judgment — readable, aligned, no raw or English values in
+  a localised UI, "would an experienced developer show this to a client?" — is the code-reviewer's kind of judgment; the
+  cost is bounded because the measurable part (horizontal overflow per width) is a helper's, not the agent's.
+- **When.** In an autopilot run per slice after the checks by command and before Phase 8, and once across the epic on
+  the epic branch before a5. In an interactive run `/craft:test` 5a runs the same check before the human gets the demo
+  (F10: "interactive or autopilot"). One helper and one agent for all three.
+- **Which slices.** The stack-pack declares its UI paths (views, CSS, components), matched against the slice's diff; a
+  plan field names the pages to check and overrides the match; without a pack only the plan field counts; in doubt the
+  slice has a UI. A slice without a UI keeps D35 alone; a backend-only project's API / end-to-end tests take the browser
+  check's place.
+- **Evidence.** A helper writes `## Visual Evidence` into the slice plan — pages × widths (768 / 1024 / 1280 / 1920) ×
+  modes (light / dark where both exist), the measured overflow, the findings, the screenshot paths. Screenshots live in
+  `.craft/visual/<id>/`, gitignored, never committed. The a5 digest shows one line per slice and one for the epic check.
+  A visible layout defect is at least a Light finding, an unusable page a Heavy one (F10).
+- **The lock before a5 is mechanical.** A helper, in the pattern of `plan-gate-state.sh`, derives from the evidence
+  whether a5 may run: a passed epic check newer than the epic branch's last commit, and no slice with a UI without its
+  passed check. A slice with a UI does not land without a passed check.
+- **Loop cap 3.** Check → finding → the builder fixes → check again, at most three rounds, then a stop with every
+  round's evidence; a finding that comes back after it was fixed stops earlier, like the ping-pong breaker (slice-052).
+  Overridable per project.
+- **Login: the project's seed account, otherwise a session agent-browser keeps outside the project.** A test account in
+  the project's seed (local, public in the repo) is used as it stands. Otherwise the human logs in once in a headed
+  browser started with `agent-browser --restore <project key>`; agent-browser saves cookies and localStorage in its own
+  state directory under the home directory, and the check restores them through the same key (`--restore-check-url` /
+  `-text` tell whether the session still holds). CRAFT names a key, never a file, so the check's own call needs no
+  guard exception and F11's rules stay as they are. CRAFT recommends `AGENT_BROWSER_ENCRYPTION_KEY` (AES-256-GCM at
+  rest); without it the saved session lies unencrypted in the home directory, readable by Read. Encryption protects the
+  file at rest, not against the agent: the checker drives the restored session and could print its token through
+  agent-browser's `cookies` / `storage` / `eval`, and the key through an environment dump. CRAFT names this residual
+  risk to the human — not a stop; how the checker keeps the session out of its context is handed on below. The agent never reads or types a real password; F14's dev file is not used for this login. An expired session
+  (agent-browser drops states after 30 days by default) is a stop. *Why:* F10's "login stays the human's" holds for
+  every real credential, and a seed account is no secret. *Why not a `--state` file in `.craft/`* (the first answer,
+  revised after review R1-1): registered as a secret file, the guard denies every Bash call that names it, the check's
+  own included; unregistered, it leaves the session open to Read inside the project. *Verify when building:* the exact
+  state directory and the encryption behaviour on the version CRAFT pins (`slice-visual-check`).
+- **Test data is asked for when the human is there.** The planner names per demo step the data it needs; missing data
+  is asked at the plan gate (in an interactive run by `/craft:plan`): generate it or not, which variations — business
+  cases that hang together, never meaningless mutations. Generated data goes into the project's seed, where the
+  stack-pack says. A step the check still cannot reach is a finding, never a pass.
+- **A design reference is compared in words.** When the plan or rules.md names one, the checking agent puts screenshot
+  and reference side by side and states the deviation: "matches in principle", or a finding. No pixel diff, no
+  configured tolerance (out of scope per the epic's Vision).
+- **A check that cannot run stops.** No browser, a server that does not start, an expired session: in an autopilot run
+  a ⛔ stop with the reason and the exact command to go on — the slice does not land, a5 stays locked; in an interactive
+  run the human gets the reason and decides. Never a silent skip, never a marked line instead.
+- **The hand-over.** Only after every check passed does the human get a compact acceptance brief and the choice: a demo
+  (`agent-browser --headed --input-mode smooth`, one chat line per step — "now: …, expected: …" — and a recording kept as
+  `.craft/visual/<epic>/demo.webm`) or a scenario list to click through; then the merge question. `agent-browser` is the
+  one required browser tool; Claude in Chrome is used for the demo only when connected and wanted.
+- *Not decided here:* the agent's final name and its prompt, the helpers' names and formats, the stack-pack field's
+  syntax and the plan field's — the building slices settle them within these lines. Also handed on:
+  - whether a check with Light findings only counts as passed for landing, and whether visual findings are recorded
+    in `## Review Findings` (F10 calls them review findings) — `slice-visual-check`;
+  - where the evidence's result lives once a slice has landed (its plan is gone at a5; the slice archive is the likely
+    home), which the lock and the a5 digest read — `epic-visual-check-gate`;
+  - how epic-check findings are routed (a correction slice or a loop back, the design record's flow step 2) and
+    whether the loop cap of 3 also binds the epic check — `epic-visual-check-gate`;
+  - keeping the restored session out of the agent's context: the checker runs no `cookies` / `storage` / `state save`
+    command (agent-browser's `--action-policy` can gate them), `~/.agent-browser/sessions/` may be registered as a `~/`
+    secret pattern under F11's existing grammar, and the check's `--restore-save` policy must not let a check that logs
+    out save a logged-out state over the human's session — `slice-visual-check`;
+  - which checkout holds `.craft/visual/` (slice worktree, epic worktree, main checkout) and its lifetime relative to
+    a5 and worktree removal, how it stays ignored in a project without CRAFT's `.craft/` ignore rule (slice-066's nested
+    `.craft/.gitignore`), and that `scripts/tree-dirt-state.sh` accounts for it — `slice-visual-check`,
+    `epic-visual-check-gate`.
 
 ---
 
