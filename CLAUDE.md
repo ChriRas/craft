@@ -63,7 +63,10 @@ bash scripts/test-plugin-cache-drift.sh
 
 # Toolchain check — scripts/check-toolchain.sh reports bash (>= 5.0, one constant) and python3
 # with an OS-aware install command (brew / apt / dnf / yum / pacman / apk / zypper / Windows), and
-# compares the bash the SessionStart hook recorded in .claude/plans/.hook-env. /craft:prime runs
+# compares the bash the SessionStart hook recorded in .claude/plans/.hook-env. It also reports agent-browser against its
+# minimum version (one constant beside the source and the install / upgrade commands; too old or unreadable only warns,
+# never aborts — slice-111); README and the docs site carry bound copies of those values, checked here against real
+# helper runs. /craft:prime runs
 # it in pre-flight. The harness drives every platform via test-only overrides and runs the hook
 # under /bin/bash (3.2 on macOS) — hooks/, this helper, the handoff-marker helper the hook calls and the
 # review-findings parser that helper calls must stay bash-3.2-compatible. It also pins prime's hook-bash line

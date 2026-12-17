@@ -53,7 +53,13 @@ stub() { cat > "$STUBS/$1.out"; printf '%s' "$2" > "$STUBS/$1.rc"; }
 
 GREEN_TC='STATUS=ok
 BASH_VERSION=5.2.0
-PYTHON3_VERSION=3.12.0'
+PYTHON3_VERSION=3.12.0
+AGENT_BROWSER=ok
+AGENT_BROWSER_VERSION=0.41.0
+AGENT_BROWSER_MIN=0.38.0
+AGENT_BROWSER_SOURCE=https://example.invalid/agent-browser
+INSTALL_AGENT_BROWSER=brew install agent-browser && agent-browser install
+UPGRADE_AGENT_BROWSER=agent-browser upgrade'
 GREEN_US='LIMIT_BEFORE=85
 LIMIT_DURING=95
 LIMIT_SEVEN_DAY=90
@@ -116,7 +122,7 @@ rc "green: exit 0" 0
 EXPECTED='SLOT=project
 ✓ CRAFT plugin v9.9.9
 SLOT=drift
-✓ Tools: context-mode ✓ (1.2.3), agent-browser ✓ (0.1.0), git ✓ (2.0.0), gh ✓ (3.0.0), bash ✓ (5.2.0), python3 ✓ (3.12.0)
+✓ Tools: context-mode ✓ (1.2.3), agent-browser ✓ (0.41.0), git ✓ (2.0.0), gh ✓ (3.0.0), bash ✓ (5.2.0), python3 ✓ (3.12.0)
 SLOT=baseline
 ✓ Agent models: alpha=opus, beta=sonnet
 ✓ Language: chat=system, commits=English, comments=English
@@ -134,7 +140,7 @@ Recommended next: /craft:plan <feature-name> to start a new slice'
 noline "green: no ACTION= line" '^ACTION='
 noline "green: no runtime line outside CRAFT's repo" 'Plugin runtime'
 run --ctx ok
-line "context-mode answered without a version" "✓ Tools: context-mode ✓, agent-browser ✓ (0.1.0), git ✓ (2.0.0), gh ✓ (3.0.0), bash ✓ (5.2.0), python3 ✓ (3.12.0)"
+line "context-mode answered without a version" "✓ Tools: context-mode ✓, agent-browser ✓ (0.41.0), git ✓ (2.0.0), gh ✓ (3.0.0), bash ✓ (5.2.0), python3 ✓ (3.12.0)"
 
 # ======================================================================================================
 echo "tool health (Pre-flight Step 1):"
@@ -159,8 +165,35 @@ green; OUT="$(HOME="$FHOME" PATH="$BIN:$PATH" CRAFT_TEST_MISSING="git gh agent-b
 count "every missing tool listed at once (4)" '^✗ ' 4
 line "git missing" "✗ git is required. macOS: \`brew install git\`. Linux: use your distro package manager. Windows: https://git-scm.com/downloads"
 line "gh missing" "✗ gh (GitHub CLI) is required. macOS: \`brew install gh\`. Linux: see https://github.com/cli/cli#installation"
-line "agent-browser missing" "✗ agent-browser is required. Install per upstream documentation: https://github.com/snadi/agent-browser"
+line "agent-browser missing → the helper's install command and source (slice-111)" "✗ agent-browser is required. Install: \`brew install agent-browser && agent-browser install\`. Source: https://example.invalid/agent-browser"
 count "one ACTION line" '^ACTION=' 1
+green; rm "$PLUG/scripts/check-toolchain.sh"
+OUT="$(HOME="$FHOME" PATH="$BIN:$PATH" CRAFT_TEST_MISSING="agent-browser" bash "$HELPER" --project "$P" --plugin-root "$PLUG" --context-mode ok 2>&1)"; RC=$?
+rc "agent-browser missing, toolchain helper missing → exit 20" 20
+line "agent-browser missing without the helper → no invented command, a pointer to the README" "✗ agent-browser is required. Install commands unavailable (the toolchain check did not run) — see the CRAFT README → Requirements."
+
+echo "agent-browser version (slice-111):"
+green; run
+line "the tools line takes agent-browser's version from the helper (stub binary says 0.1.0)" "✓ Tools: context-mode ✓ (1.2.3), agent-browser ✓ (0.41.0), git ✓ (2.0.0), gh ✓ (3.0.0), bash ✓ (5.2.0), python3 ✓ (3.12.0)"
+noline "current version → no agent-browser warning" '⚠ agent-browser'
+tc_ab() {  # tc_ab <AGENT_BROWSER lines> — the green toolchain stub with agent-browser's status and version replaced
+  { printf '%s\n' "$GREEN_TC" | grep -vE '^AGENT_BROWSER(_VERSION)?='; printf '%b' "$1"; } | stub check-toolchain 0
+}
+green; tc_ab 'AGENT_BROWSER=too-old\nAGENT_BROWSER_VERSION=0.37.9\n'; run
+line "too old → a ⚠ line with the found version, the minimum and the upgrade command" "  ⚠ agent-browser 0.37.9 is older than 0.38.0 — the browser check needs it. Update: \`agent-browser upgrade\`"
+line "too old → the tools line still shows the version" "✓ Tools: context-mode ✓ (1.2.3), agent-browser ✓ (0.37.9), git ✓ (2.0.0), gh ✓ (3.0.0), bash ✓ (5.2.0), python3 ✓ (3.12.0)"
+rc "too old → no abort, exit 0" 0
+noline "too old → no ACTION= line" '^ACTION='
+noline "too old → no ✗ line" '^✗ '
+green; tc_ab 'AGENT_BROWSER=unknown\n'; run
+line "version unknown → a ⚠ line naming the minimum and the upgrade command" "  ⚠ agent-browser version unknown — \`agent-browser --version\` printed none; the browser check needs ≥ 0.38.0. Update: \`agent-browser upgrade\`"
+line "version unknown → the tools line without a version" "✓ Tools: context-mode ✓ (1.2.3), agent-browser ✓, git ✓ (2.0.0), gh ✓ (3.0.0), bash ✓ (5.2.0), python3 ✓ (3.12.0)"
+rc "version unknown → no abort, exit 0" 0
+noline "version unknown → no ACTION= line" '^ACTION='
+count "exactly one agent-browser warning" '^  ⚠ agent-browser' 1
+noline "no line names the old, non-existent install source" 'sna[d]i'
+
+echo "tool health, continued:"
 green; printf 'BASH=too-old\nBASH_VERSION=3.2.57\nBASH_PATH=/bin/bash\nBASH_MIN=5.0\nINSTALL_BASH=brew install bash\nINSTALL_NOTE=then open a new terminal\nPYTHON3=missing\nINSTALL_PYTHON3=brew install python\nSTATUS=missing-tools\n' | stub check-toolchain 20; run
 rc "bash too old → exit 20" 20
 line "bash too old → install line" "✗ bash ≥ 5.0 is required (found 3.2.57 at /bin/bash). Install: \`brew install bash\`."

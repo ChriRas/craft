@@ -343,15 +343,11 @@ is_missing() {
   command -v "$1" >/dev/null 2>&1 || return 0
   return 1
 }
-MISSING_MSGS=()
-[[ "$CTX" == missing ]] && MISSING_MSGS+=("context-mode is required. Install via \`claude /plugin install context-mode@claude-plugins-official\`. See https://code.claude.com/docs/en/plugins for help.")
-is_missing agent-browser && MISSING_MSGS+=("agent-browser is required. Install per upstream documentation: https://github.com/snadi/agent-browser")
-is_missing git && MISSING_MSGS+=("git is required. macOS: \`brew install git\`. Linux: use your distro package manager. Windows: https://git-scm.com/downloads")
-is_missing gh && MISSING_MSGS+=("gh (GitHub CLI) is required. macOS: \`brew install gh\`. Linux: see https://github.com/cli/cli#installation")
-
-TC_OUT=""; TC_EXIT=""; TC_INCOMPLETE=""
+# The toolchain helper runs first: agent-browser's install command, source and minimum are its constants
+# (slice-111), so the missing-tools lines below take them from its output instead of carrying a copy.
+TC_OUT=""; TC_EXIT=""; TC_INCOMPLETE=""; TC_MSGS=()
 if is_missing bash; then
-  MISSING_MSGS+=("bash is required — none found on PATH. Install a current bash (see the CRAFT README → Requirements).")
+  TC_MSGS+=("bash is required — none found on PATH. Install a current bash (see the CRAFT README → Requirements).")
 elif TC_HELPER="$(resolve scripts/check-toolchain.sh)"; then
   TC_OUT="$(bash "$TC_HELPER" --project "$PROJECT" 2>/dev/null)"; TC_EXIT=$?
   TC_STATUS="$(kv STATUS "$TC_OUT")"
@@ -360,15 +356,29 @@ elif TC_HELPER="$(resolve scripts/check-toolchain.sh)"; then
       msg="bash ≥ $(kv BASH_MIN "$TC_OUT") is required (found $(kv BASH_VERSION "$TC_OUT") at $(kv BASH_PATH "$TC_OUT"))."
       if [[ -n "$(kv BASH_OFF_PATH "$TC_OUT")" ]]; then msg+=" $(kv PATH_REMEDY "$TC_OUT")."
       else msg+=" Install: \`$(kv INSTALL_BASH "$TC_OUT")\`."; fi
-      MISSING_MSGS+=("$msg")
+      TC_MSGS+=("$msg")
     fi
-    [[ "$(kv PYTHON3 "$TC_OUT")" == missing ]] && MISSING_MSGS+=("python3 is required. Install: \`$(kv INSTALL_PYTHON3 "$TC_OUT")\`.")
+    [[ "$(kv PYTHON3 "$TC_OUT")" == missing ]] && TC_MSGS+=("python3 is required. Install: \`$(kv INSTALL_PYTHON3 "$TC_OUT")\`.")
   elif [[ "$TC_EXIT" == 2 ]]; then TC_INCOMPLETE="the helper reported a usage error"
   elif [[ -z "$TC_STATUS" ]]; then TC_INCOMPLETE="the helper printed no STATUS= line"
   fi
 else
   TC_INCOMPLETE="scripts/check-toolchain.sh not found"
 fi
+
+MISSING_MSGS=()
+[[ "$CTX" == missing ]] && MISSING_MSGS+=("context-mode is required. Install via \`claude /plugin install context-mode@claude-plugins-official\`. See https://code.claude.com/docs/en/plugins for help.")
+if is_missing agent-browser; then
+  ab_install="$(kv INSTALL_AGENT_BROWSER "$TC_OUT")"; ab_source="$(kv AGENT_BROWSER_SOURCE "$TC_OUT")"
+  if [[ -n "$ab_install" && -n "$ab_source" ]]; then
+    MISSING_MSGS+=("agent-browser is required. Install: \`$ab_install\`. Source: $ab_source")
+  else
+    MISSING_MSGS+=("agent-browser is required. Install commands unavailable (the toolchain check did not run) — see the CRAFT README → Requirements.")
+  fi
+fi
+is_missing git && MISSING_MSGS+=("git is required. macOS: \`brew install git\`. Linux: use your distro package manager. Windows: https://git-scm.com/downloads")
+is_missing gh && MISSING_MSGS+=("gh (GitHub CLI) is required. macOS: \`brew install gh\`. Linux: see https://github.com/cli/cli#installation")
+[[ ${#TC_MSGS[@]} -gt 0 ]] && MISSING_MSGS+=("${TC_MSGS[@]}")
 
 if [[ ${#MISSING_MSGS[@]} -gt 0 ]]; then
   for m in "${MISSING_MSGS[@]}"; do printf '✗ %s\n' "$m"; done
@@ -421,8 +431,15 @@ out "SLOT=drift"
 ctx_part="context-mode ✓"; [[ "$CTX" != ok ]] && ctx_part="context-mode ✓ ($CTX)"
 if [[ -n "$TC_INCOMPLETE" ]]; then bp="bash ?"; pp="python3 ?"
 else bp="$(tool bash "$(kv BASH_VERSION "$TC_OUT")")"; pp="$(tool python3 "$(kv PYTHON3_VERSION "$TC_OUT")")"; fi
-out "✓ Tools: $ctx_part, $(tool agent-browser "$(version_of agent-browser)"), $(tool git "$(version_of git)"), $(tool gh "$(version_of gh)"), $bp, $pp"
+ab_status="$(kv AGENT_BROWSER "$TC_OUT")"; ab_version="$(kv AGENT_BROWSER_VERSION "$TC_OUT")"
+[[ -z "$ab_status" ]] && ab_version="$(version_of agent-browser)"
+out "✓ Tools: $ctx_part, $(tool agent-browser "$ab_version"), $(tool git "$(version_of git)"), $(tool gh "$(version_of gh)"), $bp, $pp"
 [[ "$TC_EXIT" == 10 ]] && out "  · Hook bash: $(kv HOOK_REMEDY "$TC_OUT")"
+# agent-browser below the minimum, or unreadable: a warning, never an abort (slice-111) — only the browser check needs it.
+case "$ab_status" in
+  too-old) out "  ⚠ agent-browser $ab_version is older than $(kv AGENT_BROWSER_MIN "$TC_OUT") — the browser check needs it. Update: \`$(kv UPGRADE_AGENT_BROWSER "$TC_OUT")\`" ;;
+  unknown) out "  ⚠ agent-browser version unknown — \`agent-browser --version\` printed none; the browser check needs ≥ $(kv AGENT_BROWSER_MIN "$TC_OUT"). Update: \`$(kv UPGRADE_AGENT_BROWSER "$TC_OUT")\`" ;;
+esac
 [[ -n "$TC_INCOMPLETE" ]] && out "  ⚠ Toolchain check incomplete: $TC_INCOMPLETE"
 out "SLOT=baseline"
 

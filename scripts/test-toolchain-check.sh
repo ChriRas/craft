@@ -6,8 +6,9 @@
 #
 # The helper reads the OS, /etc/os-release, and the bash/python3 versions from the machine it
 # runs on; its test-only overrides (CRAFT_TEST_UNAME, CRAFT_TEST_OS_RELEASE,
-# CRAFT_TEST_BASH_VERSION, CRAFT_TEST_PYTHON3_VERSION, CRAFT_TEST_BASH_CANDIDATES) let this harness drive every platform
-# branch from one machine. The hook cases run hooks/session-start.sh for real — under
+# CRAFT_TEST_BASH_VERSION, CRAFT_TEST_PYTHON3_VERSION, CRAFT_TEST_BASH_CANDIDATES, CRAFT_TEST_AGENT_BROWSER_OUTPUT) let
+# this harness drive every platform branch from one machine. The agent-browser probe (slice-111) is also run for real
+# against stub binaries, and the minimum version and source the docs name are bound to the helper's constants. The hook cases run hooks/session-start.sh for real — under
 # /bin/bash when it exists, which on macOS is the frozen 3.2 the hooks must keep supporting.
 # Run it directly:
 #
@@ -44,7 +45,8 @@ osrel() {  # osrel <name> <content> → path of an os-release fixture
 # run [VAR=value …] → OUT, RC. Defaults: a current bash, python3 present, no hook record.
 HELPER_BASH="${HELPER_BASH:-bash}"   # the bash that runs the helper; the 3.2 matrix below sets /bin/bash
 run() {
-  OUT="$(env CRAFT_TEST_BASH_VERSION=5.3.15 CRAFT_TEST_PYTHON3_VERSION=3.12.1 CRAFT_TEST_BASH_CANDIDATES= "$@" \
+  OUT="$(env CRAFT_TEST_BASH_VERSION=5.3.15 CRAFT_TEST_PYTHON3_VERSION=3.12.1 CRAFT_TEST_BASH_CANDIDATES= \
+    CRAFT_TEST_AGENT_BROWSER_OUTPUT="agent-browser 0.41.0" "$@" \
     "$HELPER_BASH" "$HELPER" --project "$FIX/empty-project" 2>&1)"
   RC=$?
 }
@@ -53,7 +55,7 @@ lacks_prefix() { ! grep -q "^$1" <<< "$OUT"; }
 
 echo "BASH VERSION:"
 run CRAFT_TEST_UNAME=Darwin
-{ [[ $RC -eq 0 ]] && has "STATUS=ok" && has "BASH=ok" && lacks_prefix "INSTALL_"; } \
+{ [[ $RC -eq 0 ]] && has "STATUS=ok" && has "BASH=ok" && lacks_prefix "INSTALL_BASH" && lacks_prefix "INSTALL_PYTHON3"; } \
   && ok "current bash + python3 → ok, exit 0, no install hint" || bad "all good (rc=$RC, out=$OUT)"
 run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_BASH_VERSION=5.0.0
 { [[ $RC -eq 0 ]] && has "BASH=ok"; } && ok "exactly 5.0 → ok (boundary)" || bad "5.0 boundary (rc=$RC, out=$OUT)"
@@ -256,6 +258,130 @@ run CRAFT_TEST_UNAME=FreeBSD CRAFT_TEST_BASH_VERSION=4.4.0
 { [[ $RC -eq 20 ]] && has "OS=unknown" && has "INSTALL_BASH=install bash >= 5.0"; } \
   && ok "unknown OS → generic hint" || bad "unknown os (rc=$RC, out=$OUT)"
 
+echo "AGENT-BROWSER:"
+# The helper's constants, read at run time — this harness carries no copy of the minimum or the source.
+AB_MIN="$(sed -n 's/^AGENT_BROWSER_MIN="\(.*\)"$/\1/p' "$HELPER")"
+AB_SRC="$(sed -n 's/^AGENT_BROWSER_SOURCE="\(.*\)"$/\1/p' "$HELPER")"
+{ [[ "$AB_MIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ "$AB_SRC" == https://* ]] \
+  && [[ "$(grep -c '^AGENT_BROWSER_MIN=' "$HELPER")" == 1 ]] && [[ "$(grep -c '^AGENT_BROWSER_SOURCE=' "$HELPER")" == 1 ]]; } \
+  && ok "AGENT_BROWSER_MIN ($AB_MIN) and AGENT_BROWSER_SOURCE are each defined once in the helper" \
+  || bad "agent-browser constants (min=$AB_MIN, source=$AB_SRC)"
+run CRAFT_TEST_UNAME=Darwin
+{ [[ $RC -eq 0 ]] && has "AGENT_BROWSER=ok" && has "AGENT_BROWSER_VERSION=0.41.0" && has "AGENT_BROWSER_MIN=$AB_MIN" \
+  && has "AGENT_BROWSER_SOURCE=$AB_SRC" && has "INSTALL_AGENT_BROWSER=brew install agent-browser && agent-browser install" \
+  && has "UPGRADE_AGENT_BROWSER=agent-browser upgrade"; } \
+  && ok "0.41.0 on macOS → ok, version, minimum, source, brew install command, upgrade command" || bad "agent-browser ok (rc=$RC, out=$OUT)"
+ab_case() {  # ab_case <--version output> <expected AGENT_BROWSER> <expected version or -> <label>
+  run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_AGENT_BROWSER_OUTPUT="$1"
+  local vok=yes
+  if [[ "$3" == "-" ]]; then lacks_prefix "AGENT_BROWSER_VERSION=" || vok=no; else has "AGENT_BROWSER_VERSION=$3" || vok=no; fi
+  { [[ $RC -eq 0 ]] && has "STATUS=ok" && has "AGENT_BROWSER=$2" && [[ $vok == yes ]]; } \
+    && ok "$4" || bad "$4 (rc=$RC, out=$OUT)"
+}
+ab_case "agent-browser 0.37.9" too-old 0.37.9 "0.37.9 → too-old; STATUS stays ok, exit 0 (agent-browser never aborts the helper)"
+ab_case "agent-browser 0.38.0" ok 0.38.0      "exactly 0.38.0 → ok (boundary)"
+ab_case "agent-browser 0.38"   ok 0.38        "0.38 (no patch part) → ok, a missing part counts as 0"
+ab_case "agent-browser 0.45.1" ok 0.45.1      "0.45.1 → ok"
+ab_case "agent-browser 1.0.0"  ok 1.0.0       "1.0.0 → ok (major above)"
+ab_case "agent-browser 0.100.0" ok 0.100.0    "0.100.0 → ok (compared as numbers, not as text)"
+ab_case "agent-browser 0.9.0"  too-old 0.9.0  "0.9.0 → too-old (9 < 38 as numbers)"
+ab_case "agent-browser 0.08.1" too-old 0.08.1 "0.08.1 → too-old, a leading zero is no octal error"
+ab_case "v0.45.1-beta.2"       ok 0.45.1      "v0.45.1-beta.2 → ok, the v and the pre-release suffix dropped"
+ab_case "agent-browser 0.45.1+build.7" ok 0.45.1 "a +build suffix dropped"
+ab_case "$(printf 'agent-browser 0.41.0\nchromium 0.1.0')" ok 0.41.0 "only the first output line is read"
+ab_case "agent-browser"        unknown -      "no version word → unknown, no version line"
+ab_case ""                     unknown -      "empty output (a failing --version) → unknown"
+ab_case "agent-browser 1..2"   unknown -      "a malformed version (1..2) → unknown, never too-old"
+ab_case "missing"              missing -      "not installed → missing; STATUS stays ok, exit 0 (the caller decides the abort)"
+AB_UP_SINCE="$(sed -n 's/^AGENT_BROWSER_UPGRADE_SINCE="\(.*\)"$/\1/p' "$HELPER")"
+run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_AGENT_BROWSER_OUTPUT="agent-browser $AB_UP_SINCE"
+has "UPGRADE_AGENT_BROWSER=agent-browser upgrade" \
+  && ok "exactly $AB_UP_SINCE (the first release with \`upgrade\`) → agent-browser upgrade" || bad "upgrade at $AB_UP_SINCE (out=$OUT)"
+run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_AGENT_BROWSER_OUTPUT="agent-browser 0.20.0"
+{ has "AGENT_BROWSER=too-old" && has "UPGRADE_AGENT_BROWSER=brew upgrade agent-browser"; } \
+  && ok "0.20.0 on macOS (no \`upgrade\` yet) → brew upgrade agent-browser" || bad "upgrade below $AB_UP_SINCE, macOS (out=$OUT)"
+run CRAFT_TEST_UNAME=Linux CRAFT_TEST_AGENT_BROWSER_OUTPUT="agent-browser 0.20.0"
+has "UPGRADE_AGENT_BROWSER=npm install -g agent-browser@latest" \
+  && ok "0.20.0 on Linux → npm install -g agent-browser@latest" || bad "upgrade below $AB_UP_SINCE, Linux (out=$OUT)"
+run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_AGENT_BROWSER_OUTPUT="agent-browser"
+has "UPGRADE_AGENT_BROWSER=brew upgrade agent-browser" \
+  && ok "version unreadable → the OS's package command (\`upgrade\` may not exist)" || bad "upgrade for unknown (out=$OUT)"
+run CRAFT_TEST_UNAME=Darwin CRAFT_TEST_AGENT_BROWSER_OUTPUT=missing CRAFT_TEST_BASH_VERSION=4.4.20
+{ [[ $RC -eq 20 ]] && has "AGENT_BROWSER=missing" && has "INSTALL_AGENT_BROWSER=brew install agent-browser && agent-browser install" && has "STATUS=missing-tools"; } \
+  && ok "bash too old as well → exit 20 path still reports agent-browser and its install command" || bad "agent-browser on the exit-20 path (rc=$RC, out=$OUT)"
+f="$(osrel ab-ubuntu 'ID=ubuntu
+VERSION_ID="24.04"')"
+run CRAFT_TEST_UNAME=Linux CRAFT_TEST_OS_RELEASE="$f"
+has "INSTALL_AGENT_BROWSER=npm install -g agent-browser && agent-browser install --with-deps" \
+  && ok "Linux → npm install, then agent-browser install --with-deps (system libraries)" || bad "agent-browser Linux install (out=$OUT)"
+run CRAFT_TEST_UNAME=MINGW64_NT-10.0
+has "INSTALL_AGENT_BROWSER=npm install -g agent-browser && agent-browser install" \
+  && ok "Windows (Git Bash) → npm install, then agent-browser install" || bad "agent-browser Windows install (out=$OUT)"
+run CRAFT_TEST_UNAME=FreeBSD
+has "INSTALL_AGENT_BROWSER=npm install -g agent-browser && agent-browser install" \
+  && ok "an unknown OS → npm install, then agent-browser install" || bad "agent-browser other-OS install (out=$OUT)"
+# The real probe: `agent-browser --version` of a stub binary, the override unset.
+mkdir -p "$FIX/ab-old" "$FIX/ab-fail" "$FIX/ab-none"
+printf '#!/bin/sh\necho "agent-browser 0.37.0"\n' > "$FIX/ab-old/agent-browser"
+printf '#!/bin/sh\necho "error: no such option" >&2\nexit 3\n' > "$FIX/ab-fail/agent-browser"
+chmod +x "$FIX/ab-old/agent-browser" "$FIX/ab-fail/agent-browser"
+probe() {  # probe <PATH> → OUT, RC — the helper with the agent-browser override unset
+  OUT="$(env -u CRAFT_TEST_AGENT_BROWSER_OUTPUT PATH="$1" CRAFT_TEST_UNAME=Darwin CRAFT_TEST_BASH_VERSION=5.3.15 \
+    CRAFT_TEST_PYTHON3_VERSION=3.12.1 CRAFT_TEST_BASH_CANDIDATES= "$HELPER_BASH" "$HELPER" --project "$FIX/empty-project" 2>&1)"
+  RC=$?
+}
+probe "$FIX/ab-old:$PATH"
+{ [[ $RC -eq 0 ]] && has "AGENT_BROWSER=too-old" && has "AGENT_BROWSER_VERSION=0.37.0"; } \
+  && ok "real probe: a stub printing 'agent-browser 0.37.0' → too-old" || bad "real probe old (rc=$RC, out=$OUT)"
+probe "$FIX/ab-fail:$PATH"
+{ [[ $RC -eq 0 ]] && has "AGENT_BROWSER=unknown" && [[ "$OUT" != *"no such option"* ]]; } \
+  && ok "real probe: a stub that fails with stderr only → unknown, its stderr not passed through" || bad "real probe failing (rc=$RC, out=$OUT)"
+if PATH="$FIX/ab-none:/usr/bin:/bin" command -v agent-browser >/dev/null 2>&1; then
+  echo "  SKIP  agent-browser sits in /usr/bin or /bin here — the not-on-PATH probe is not applicable"
+else
+  probe "$FIX/ab-none:/usr/bin:/bin"
+  { [[ $RC -eq 0 ]] && has "AGENT_BROWSER=missing" && has "STATUS=ok"; } \
+    && ok "real probe: no agent-browser on PATH → missing, STATUS stays ok" || bad "real probe missing (rc=$RC, out=$OUT)"
+fi
+# The docs name the minimum, the source and the commands a human reads — bound copies of the helper's values,
+# taken from real helper runs (no list here): every part of each install command (split on " && "), and the upgrade
+# command of a current version, must appear in README.md and docs/index.html (review R1-3).
+for doc in README.md docs/index.html; do
+  { grep -qF "$AB_SRC" "$REPO_ROOT/$doc" && grep -qF "$AB_MIN" "$REPO_ROOT/$doc"; } \
+    && ok "$doc names the helper's source ($AB_SRC) and minimum ($AB_MIN)" || bad "$doc does not name agent-browser's source and minimum $AB_MIN"
+done
+ab_parts=""
+for os in Darwin Linux; do
+  run CRAFT_TEST_UNAME=$os
+  cmd="$(sed -n 's/^INSTALL_AGENT_BROWSER=//p' <<< "$OUT")"
+  while [[ -n "$cmd" ]]; do
+    part="${cmd%% && *}"; ab_parts="$ab_parts|$part"
+    [[ "$cmd" == *" && "* ]] && cmd="${cmd#* && }" || cmd=""
+  done
+done
+run CRAFT_TEST_UNAME=Darwin
+ab_up="$(sed -n 's/^UPGRADE_AGENT_BROWSER=//p' <<< "$OUT")"
+for doc in README.md docs/index.html; do
+  missing_parts=""
+  IFS='|' read -r -a parts <<< "${ab_parts#|}"
+  for part in "${parts[@]}" "$ab_up"; do
+    [[ -z "$part" ]] && continue
+    grep -qF -- "$part" "$REPO_ROOT/$doc" || missing_parts="$missing_parts [$part]"
+  done
+  [[ -z "$missing_parts" ]] && ok "$doc carries every install-command part and the upgrade command the helper prints (${#parts[@]} + 1)" \
+    || bad "$doc lacks agent-browser command part(s):$missing_parts"
+done
+AB_MIN_RE="${AB_MIN//./\\.}"
+ab_de="$(grep -cE "agent-browser.*$AB_MIN_RE|$AB_MIN_RE.*agent-browser" "$REPO_ROOT/docs/index.html")"
+[[ "${ab_de:-0}" -ge 2 ]] && ok "docs/index.html names the minimum next to agent-browser in both languages ($ab_de lines)" \
+  || bad "docs/index.html: agent-browser ≥ $AB_MIN on $ab_de line(s), expected one per language"
+{ ! grep -rqF "$AB_MIN" "$REPO_ROOT/scripts/prime-report.sh" "$REPO_ROOT/references/prime.md"; } \
+  && ok "prime-report.sh and references/prime.md carry no copy of the minimum (they read AGENT_BROWSER_MIN=)" \
+  || bad "a copy of the agent-browser minimum in prime-report.sh or references/prime.md"
+for f in scripts/prime-report.sh references/prime.md; do
+  { ! grep -qF "$AB_SRC" "$REPO_ROOT/$f"; } && ok "$f carries no copy of the source URL" || bad "$f copies the agent-browser source URL"
+done
+
 echo "HOOK RECORD:"
 mkdir -p "$FIX/p-old/.claude/plans" "$FIX/p-new/.claude/plans"
 printf 'HOOK_BASH_VERSION=3.2.57(1)-release\nHOOK_BASH_PATH=/bin/bash\n' > "$FIX/p-old/.claude/plans/.hook-env"
@@ -317,6 +443,15 @@ if [[ "$HOOK_BASH" == "/bin/bash" ]] && [[ "${hook_version%%.*}" -lt 5 ]]; then
   OUT="$(/bin/bash "$HELPER" --project "$FIX/empty-project" 2>&1)"; RC=$?
   { [[ $RC -eq 20 ]] && has "BASH=too-old" && has "BASH_PATH=/bin/bash"; } \
     && ok "helper run BY /bin/bash $hook_version reports itself too old, with its real path" || bad "helper under old bash (rc=$RC, out=$OUT)"
+  OUT="$(env -u CRAFT_TEST_AGENT_BROWSER_OUTPUT PATH="$FIX/ab-old:$PATH" /bin/bash "$HELPER" --project "$FIX/empty-project" 2>&1)"
+  { has "AGENT_BROWSER=too-old" && has "AGENT_BROWSER_VERSION=0.37.0" && [[ -z "$(shell_errors "$OUT")" ]]; } \
+    && ok "the agent-browser probe runs under /bin/bash $hook_version (stub 0.37.0 → too-old), no shell errors" \
+    || bad "agent-browser probe under 3.2 (out=$OUT)"
+  for v in "agent-browser 0.38.0:ok" "agent-browser 0.08.1:too-old" "v0.45.1-beta:ok" "garbage:unknown"; do
+    OUT="$(CRAFT_TEST_AGENT_BROWSER_OUTPUT="${v%:*}" /bin/bash "$HELPER" --project "$FIX/empty-project" 2>&1)"
+    { has "AGENT_BROWSER=${v##*:}" && [[ -z "$(shell_errors "$OUT")" ]]; } \
+      && ok "under /bin/bash $hook_version: '${v%:*}' → ${v##*:}" || bad "3.2 version compare '${v%:*}' (out=$OUT)"
+  done
 
   # `bash -n` is not enough: it accepts ${x,,}, declare -A, mapfile, readarray — all of which
   # fail only at runtime under 3.2. So the hooks also have to RUN under /bin/bash.
@@ -331,8 +466,11 @@ if [[ "$HOOK_BASH" == "/bin/bash" ]] && [[ "${hook_version%%.*}" -lt 5 ]]; then
     || bad "guard under 3.2 (shim=$shim_version, rc=$GRC, shell errors: $(shell_errors "$GOUT" | head -2), tail=$(printf '%s\n' "$GOUT" | tail -1))"
 
   # worktree-handoff-notify.sh under /bin/bash against a real worktree carrying a handoff marker.
-  git init -q "$FIX/wt-repo" && git -C "$FIX/wt-repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init \
-    && git -C "$FIX/wt-repo" worktree add -q "$FIX/wt-slice" -b slice-999-probe 2>/dev/null
+  # The fixture ignores the user's git config, like the other harnesses' fixtures: a global commit.gpgsign
+  # through a locked signing agent failed the commit, and the case went red with empty output (slice-111).
+  fixgit() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"; }
+  fixgit init -q "$FIX/wt-repo" && fixgit -C "$FIX/wt-repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init \
+    && fixgit -C "$FIX/wt-repo" worktree add -q "$FIX/wt-slice" -b slice-999-probe 2>/dev/null
   mkdir -p "$FIX/wt-slice/.craft"
   printf -- '---\nSlice-ID: slice-999\nStatus: awaiting-test\n---\n\n# Handoff: probe marker\n' > "$FIX/wt-slice/.craft/handoff.md"
   NOUT="$(CLAUDE_PROJECT_DIR="$FIX/wt-repo" /bin/bash "$REPO_ROOT/hooks/worktree-handoff-notify.sh" 2>&1)"; NRC=$?

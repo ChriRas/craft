@@ -77,7 +77,8 @@ when one is missing:
 
 | Tool | Notes |
 |---|---|
-| `context-mode`, `agent-browser`, `git`, `gh` | Companion plugin and CLIs the workflow relies on. |
+| `context-mode`, `git`, `gh` | Companion plugin and CLIs the workflow relies on. |
+| **`agent-browser` ≥ 0.38.0** | Browser CLI for checking what a slice built, from https://github.com/vercel-labs/agent-browser — `brew install agent-browser` (macOS) or `npm install -g agent-browser`, then `agent-browser install` (Linux: `agent-browser install --with-deps`). An older version only warns; update with `agent-browser upgrade`. |
 | **bash ≥ 5.0** | macOS still ships `/bin/bash` 3.2 — `brew install bash`. Linux distributions mostly package 5.x; RHEL/Alma/Rocky 8, openSUSE Leap 15.6 and Amazon Linux 2 ship 4.x and need a newer release or a source build. |
 | `python3` | Used by the helper scripts. |
 
@@ -168,7 +169,7 @@ code conventions in full — every other section is read when a phase needs it. 
 ```
 ✓ Project: <name> (<stack summary>)
 ✓ Rules ↔ State drift check: clean
-✓ Tools: context-mode ✓ (activated), agent-browser ✓, git ✓, gh ✓, bash ✓ (5.3.15), python3 ✓ (3.12.1)
+✓ Tools: context-mode ✓ (activated), agent-browser ✓ (0.45.1), git ✓, gh ✓, bash ✓ (5.3.15), python3 ✓ (3.12.1)
 
 Active slices:
   → slice-007 "PWA reservation button" — Phase 4, 3/7 sub-tasks done

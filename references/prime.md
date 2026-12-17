@@ -33,47 +33,68 @@ Where the script deliberately differs from the step prose below, it is the rule:
 <!-- craft:anchor tool-health -->
 ### Step 1 — Tool health (strict — collect first, abort once)
 
-**Collect every missing tool, then abort once with the complete list** — never stop at the first: a user must not need
-a second install round. Run both probes in the same turn, as parallel tool calls; decide only after both returned:
+**Collect every missing tool, then abort once with the complete list** — a user must not need a second install round.
+Run both probes in the same turn, as parallel tool calls; decide only after both returned:
 
 - **(a) context-mode** — call `mcp__plugin_context-mode_context-mode__ctx_stats`; if it cannot be called, it is missing.
-- **(b) everything else — one Bash command that always exits 0**, so no `&&` chain skips a check and no non-zero exit
-  cancels a parallel call. `<helper>` is `${CLAUDE_PLUGIN_ROOT}/scripts/check-toolchain.sh`; else
-  `<project-root>/scripts/check-toolchain.sh`, only when the project root holds a `.claude-plugin/plugin.json` whose
-  `name` is `craft`. Put the resolved path in as-is — a missing one reports `HELPER=not-found`, not a failure:
+- **(b) everything else — one Bash command that always exits 0**, so no check is skipped or cancelled.
+  `<helper>` is `${CLAUDE_PLUGIN_ROOT}/scripts/check-toolchain.sh`; else `<project-root>/scripts/check-toolchain.sh`,
+  only when the project root holds a `.claude-plugin/plugin.json` whose `name` is `craft`. Put the resolved path in as-is — a missing one reports `HELPER=not-found`, not a failure:
 
   ```
   for t in agent-browser git gh bash; do command -v "$t" >/dev/null 2>&1 || echo "MISSING=$t"; done
   [ -f "<helper>" ] && { bash "<helper>" --project "<project-root>"; echo "HELPER_EXIT=$?"; } || echo "HELPER=not-found"
   ```
 
-  `bash` here is the one your shell PATH resolves — the one CRAFT's scripts run with.
+  `bash` here is the one your PATH resolves, which CRAFT's scripts run with.
 
 | Tool | Missing when | Add to the missing-tools list |
 |---|---|---|
 | **context-mode** | probe (a) fails | *"context-mode is required. Install via `claude /plugin install context-mode@claude-plugins-official`. See https://code.claude.com/docs/en/plugins for help."* |
-| **agent-browser** | `MISSING=agent-browser` | *"agent-browser is required. Install per upstream documentation: https://github.com/snadi/agent-browser"* |
+| **agent-browser** | `MISSING=agent-browser` | *"agent-browser is required. Install: `<INSTALL_AGENT_BROWSER>`. Source: <AGENT_BROWSER_SOURCE>"* · no helper output → *"agent-browser is required. Install commands unavailable (the toolchain check did not run) — see the CRAFT README → Requirements."* — never a command of your own |
 | **git** | `MISSING=git` | *"git is required. macOS: `brew install git`. Linux: use your distro package manager. Windows: https://git-scm.com/downloads"* |
 | **gh** | `MISSING=gh` | *"gh (GitHub CLI) is required. macOS: `brew install gh`. Linux: see https://github.com/cli/cli#installation"* |
-| **bash** | `MISSING=bash` (no `bash` on PATH at all), or `HELPER_EXIT=20` with `BASH=too-old` | too old → *"bash ≥ `<BASH_MIN>` is required (found `<BASH_VERSION>` at `<BASH_PATH>`). Install: `<INSTALL_BASH>`."* · too old **but `BASH_OFF_PATH` is reported** (a current bash is installed, just not on this session's PATH — typical for a desktop-app or IDE launch) → *"bash ≥ `<BASH_MIN>` is required (found `<BASH_VERSION>` at `<BASH_PATH>`). `<PATH_REMEDY>`."* — never an install command in that case · `MISSING=bash` → *"bash is required — none found on PATH. Install a current bash (see the CRAFT README → Requirements)."* |
+| **bash** | `MISSING=bash`, or `HELPER_EXIT=20` with `BASH=too-old` | too old → *"bash ≥ `<BASH_MIN>` is required (found `<BASH_VERSION>` at `<BASH_PATH>`). Install: `<INSTALL_BASH>`."* · too old **but `BASH_OFF_PATH` is reported** → *"bash ≥ `<BASH_MIN>` is required (found `<BASH_VERSION>` at `<BASH_PATH>`). `<PATH_REMEDY>`."* — never an install command in that case · `MISSING=bash` → *"bash is required — none found on PATH. Install a current bash (see the CRAFT README → Requirements)."* |
 | **python3** | `HELPER_EXIT=20` with `PYTHON3=missing` | *"python3 is required. Install: `<INSTALL_PYTHON3>`."* |
 
 Add the helper's `INSTALL_NOTE` **once**, after the last toolchain entry. Render `<PATH_REMEDY>`, `<HOOK_REMEDY>` and
-`<INSTALL_NOTE>` **verbatim** — no shortening, no example configuration of your own (a settings `env.PATH` must hold a
-literal PATH).
+`<INSTALL_NOTE>` **verbatim** — no shortening, no configuration of your own.
 
 The helper's other outcomes are **not** missing tools:
 
 - `HELPER_EXIT=0` (`STATUS=ok`) — report `BASH_VERSION` and `PYTHON3_VERSION` in the Tools line.
 - `HELPER_EXIT=10` (`STATUS=hook-mismatch`) — **do not abort**: the SessionStart hook recorded an older bash than the
-  Bash tool's (Claude Code's PATH differs from your shell's). Report the versions and add the output-block line
+  Bash tool's. Report the versions and add the output-block line
   `· Hook bash: <HOOK_REMEDY>` — informational, not a warning: nothing CRAFT ships is affected.
+- `AGENT_BROWSER=too-old` / `unknown` — a `⚠` line with `<AGENT_BROWSER_MIN>` and `<UPGRADE_AGENT_BROWSER>` (Step
+  1b); no abort.
 - `MISSING=bash` — the helper could not run (`HELPER_EXIT=127`); report bash as missing, ignore the helper line.
 - `HELPER=not-found`, `HELPER_EXIT=2`, or no `STATUS=` line — emit `⚠ Toolchain check incomplete: <reason>` and render
-  `bash ?, python3 ?` in the Tools line: the tools are unconfirmed, not proven missing.
+  `bash ?, python3 ?` in the Tools line (unconfirmed, not missing).
 
 **Once (a) and (b) have both returned:** a non-empty list → print every entry and abort; do not partially proceed.
 Otherwise continue.
+
+### Step 1b — agent-browser's version (warn, never abort; slice-111)
+
+The helper owns agent-browser's minimum, source and commands (`AGENT_BROWSER_MIN`, `AGENT_BROWSER_SOURCE`,
+`INSTALL_AGENT_BROWSER`, `UPGRADE_AGENT_BROWSER`, defined in `scripts/check-toolchain.sh`); `prime-report.sh` and this
+file carry no copy, and README / docs carry bound copies (`scripts/test-toolchain-check.sh`). Its `AGENT_BROWSER=` verdict never changes `STATUS=` or the exit code — only a missing agent-browser
+aborts, as the table above says.
+
+- Missing, and the helper printed no `INSTALL_AGENT_BROWSER` (not found, or bash missing) → the table row's
+  no-helper-output text — never a command of your own.
+- `AGENT_BROWSER=ok` → the Tools line shows `agent-browser ✓ (<AGENT_BROWSER_VERSION>)`.
+- `AGENT_BROWSER=too-old` → below the Tools line: *"⚠ agent-browser `<AGENT_BROWSER_VERSION>` is older than
+  `<AGENT_BROWSER_MIN>` — the browser check needs it. Update: `<UPGRADE_AGENT_BROWSER>`"*. Continue.
+- `AGENT_BROWSER=unknown` (present, but `--version` printed no version) → *"⚠ agent-browser version unknown —
+  `agent-browser --version` printed none; the browser check needs ≥ `<AGENT_BROWSER_MIN>`. Update:
+  `<UPGRADE_AGENT_BROWSER>`"*, the Tools line without a version. Continue.
+- `UPGRADE_AGENT_BROWSER` is `agent-browser upgrade`, or the OS's package command where that does not exist yet
+  (below 0.21.1, or the version unreadable) — render it as the helper printed it.
+
+Only the browser check needs the minimum, so an old agent-browser does not block projects without a UI; what a run
+does when that check cannot run is the check's own rule.
 
 ## Procedure (the reference steps)
 
@@ -434,8 +455,9 @@ The full status block — emit exactly this shape:
 <plugin-runtime line — only in CRAFT's own source repo; ✓ if runtime = working tree, ⚠ if it diverges, ⚠ drift check incomplete if the check could not run (see step 5c)>
 ✓ Rules ↔ State drift check: <clean | ⚠ N drifts>
   <one line per drift, if any>
-✓ Tools: context-mode ✓ (<version>), agent-browser ✓, git ✓ (<version>), gh ✓ (<version>), bash ✓ (<version>), python3 ✓ (<version>)   (bash ?, python3 ? when the toolchain check was incomplete)
+✓ Tools: context-mode ✓ (<version>), agent-browser ✓ (<version>), git ✓ (<version>), gh ✓ (<version>), bash ✓ (<version>), python3 ✓ (<version>)   (bash ?, python3 ? when the toolchain check was incomplete)
   · Hook bash: <HOOK_REMEDY>   (only when the helper reports STATUS=hook-mismatch)
+  ⚠ agent-browser <version> is older than <minimum> … / ⚠ agent-browser version unknown …   (only for AGENT_BROWSER=too-old / unknown — Pre-flight Step 1b)
   ⚠ <Toolchain check incomplete: … — only when the check could not run (see Pre-flight Step 1)>
 ✓ Senior-Developer baseline loaded
 <stack-pack line — only when a pack is declared; ✓ if found, ⚠ if missing (the script's stack-pack check)>
@@ -480,6 +502,7 @@ After emitting the block, prime prints step 4g's cleanup command as its own code
 | One or more tools missing | Abort with concrete install instructions, do not proceed. |
 | bash or python3 missing / too old, or a current bash only off PATH | Part of the one missing-tools abort; the messages are defined in Pre-flight Step 1 (table and helper outcomes). |
 | Hooks ran an older bash than the Bash tool (`check-toolchain.sh` exit 10) | Emit the informational `· Hook bash: <HOOK_REMEDY>` line and continue. Not a blocker, not a warning. |
+| agent-browser older than the helper's minimum, or its version unreadable (`AGENT_BROWSER=too-old` / `unknown`) | Emit the `⚠ agent-browser …` line of Pre-flight Step 1b and continue. Never a blocker. |
 | `check-toolchain.sh` not found, exits 2, or prints something unexpected | Emit `⚠ Toolchain check incomplete: <reason>` and continue. |
 | `context-mode` outdated | Warn, suggest `/ctx-upgrade`, continue priming. |
 | `.claude/project/intent.md` missing | Emit onboarding nudge, do not proceed. |

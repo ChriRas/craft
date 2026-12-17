@@ -35,6 +35,15 @@
 #   INSTALL_NOTE=<text>                                  bash-specific note (only when bash is too old)
 #                                                        and/or a platform caveat
 #   HOOK_REMEDY=<text>                                   only when HOOK_BASH=too-old
+#   AGENT_BROWSER=ok|too-old|missing|unknown  AGENT_BROWSER_VERSION=<x.y.z>  AGENT_BROWSER_MIN=<x.y.z>
+#   AGENT_BROWSER_SOURCE=<url>  INSTALL_AGENT_BROWSER=<command>  UPGRADE_AGENT_BROWSER=<command>
+#                                                        always printed; UPGRADE_ is `agent-browser upgrade`
+#                                                        from AGENT_BROWSER_UPGRADE_SINCE on, else the OS's
+#                                                        package command; unknown = present, but `--version`
+#                                                        printed no readable version. agent-browser never
+#                                                        changes STATUS or the exit code: whether it is
+#                                                        missing is the caller's verdict (prime aborts on
+#                                                        it), too old or unknown only warns (slice-111)
 #   STATUS=ok|hook-mismatch|missing-tools
 #
 # Exit codes: 0 ok · 10 hook-mismatch only (informational, do not abort) · 20 missing-tools (abort)
@@ -43,13 +52,23 @@
 # Test-only overrides (used by scripts/test-toolchain-check.sh, never set in normal use):
 #   CRAFT_TEST_UNAME, CRAFT_TEST_OS_RELEASE (path to an os-release file),
 #   CRAFT_TEST_BASH_VERSION, CRAFT_TEST_PYTHON3_VERSION (a version, or "missing"),
-#   CRAFT_TEST_BASH_CANDIDATES (space-separated off-PATH bash locations to probe; empty = none)
+#   CRAFT_TEST_BASH_CANDIDATES (space-separated off-PATH bash locations to probe; empty = none),
+#   CRAFT_TEST_AGENT_BROWSER_OUTPUT (what `agent-browser --version` printed, or "missing")
 
 set -uo pipefail
 
 # The single definition of the required bash, as major.minor.
 BASH_MIN_MAJOR=5
 BASH_MIN_MINOR=0
+
+# The single definition of the required agent-browser, as major.minor.patch, and where it comes from.
+# 0.38.0 is the first release with every feature the browser check uses — `--input-mode` (smooth / human)
+# is the newest of them (upstream CHANGELOG, checked 2026-12-17; slice-111). Raise it here, nowhere else.
+AGENT_BROWSER_MIN="0.38.0"
+AGENT_BROWSER_SOURCE="https://github.com/vercel-labs/agent-browser"
+# `agent-browser upgrade` exists from 0.21.1 on (upstream CHANGELOG, "Built-in `upgrade` command"). Below it, or when
+# the version is unreadable, the update is the OS's package command instead (slice-111, review R1-1).
+AGENT_BROWSER_UPGRADE_SINCE="0.21.1"
 
 PROJECT=""
 while [[ $# -gt 0 ]]; do
@@ -79,6 +98,38 @@ at_least() {
   else
     (( 10#$minor >= BASH_MIN_MINOR ))
   fi
+}
+
+# version_at_least <version> <minimum> — true when the x.y.z <version> is >= <minimum>; a missing part
+# counts as 0. Both must be digits and dots only (the caller normalizes).
+version_at_least() {
+  local v="$1" m="$2" a b i
+  for i in 1 2 3; do
+    a="${v%%.*}"; b="${m%%.*}"
+    [[ -z "$a" ]] && a=0
+    [[ -z "$b" ]] && b=0
+    if (( 10#$a != 10#$b )); then (( 10#$a > 10#$b )); return; fi
+    if [[ "$v" == *.* ]]; then v="${v#*.}"; else v=""; fi
+    if [[ "$m" == *.* ]]; then m="${m#*.}"; else m=""; fi
+  done
+  return 0
+}
+
+# version_word <text> — the first word of <text> that reads as a version (an optional leading "v",
+# digits and dots, a suffix from "-" or "+" on dropped), normalized to digits and dots; or nothing.
+version_word() {
+  local word w
+  for word in $1; do
+    w="${word#v}"
+    w="${w%%[-+]*}"
+    case "$w" in
+      [0-9]*.[0-9]*)
+        case "$w" in *[!0-9.]*|*..*|*.) continue ;; esac
+        printf '%s' "$w"
+        return 0 ;;
+    esac
+  done
+  return 0
 }
 
 # os_release_value <key> — the unquoted value of <key> from the os-release file, or empty.
@@ -125,9 +176,33 @@ fi
 python_status="ok"
 [[ "$python_version" == "missing" ]] && python_status="missing"
 
+# --- agent-browser (the browser check's tool; its verdict never changes STATUS) ----------------
+ab_output="${CRAFT_TEST_AGENT_BROWSER_OUTPUT-}"
+if [[ -z "${CRAFT_TEST_AGENT_BROWSER_OUTPUT+set}" ]]; then
+  if command -v agent-browser >/dev/null 2>&1; then
+    # The whole output first, then its first line: a `| head -n 1` could SIGPIPE the probe under pipefail.
+    ab_output="$(LC_ALL=C agent-browser --version </dev/null 2>/dev/null)"
+  else
+    ab_output="missing"
+  fi
+fi
+ab_version=""
+if [[ "$ab_output" == "missing" ]]; then
+  ab_status="missing"
+else
+  ab_version="$(version_word "${ab_output%%$'\n'*}")"
+  if [[ -z "$ab_version" ]]; then ab_status="unknown"
+  elif version_at_least "$ab_version" "$AGENT_BROWSER_MIN"; then ab_status="ok"
+  else ab_status="too-old"; fi
+fi
+
 # --- OS and install hints ----------------------------------------------------------------------
 uname_s="${CRAFT_TEST_UNAME:-$(uname -s 2>/dev/null)}"
 os="unknown"; os_id=""; install_bash=""; install_python=""
+# agent-browser: the upstream install commands (https://agent-browser.dev/installation, 2026-12-17) —
+# the CLI, then `agent-browser install` downloads Chrome for Testing; Linux adds the system libraries.
+install_agent_browser="npm install -g agent-browser && agent-browser install"
+upgrade_agent_browser_pkg="npm install -g agent-browser@latest"
 bash_note=""       # only relevant when bash itself is too old
 platform_note=""   # relevant for any missing tool on this platform
 case "$uname_s" in
@@ -135,9 +210,12 @@ case "$uname_s" in
     os="darwin"
     install_bash="brew install bash"
     install_python="brew install python"
+    install_agent_browser="brew install agent-browser && agent-browser install"
+    upgrade_agent_browser_pkg="brew upgrade agent-browser"
     bash_note="Homebrew: https://brew.sh — then start a new terminal so the new bash comes first on PATH" ;;
   Linux)
     os="linux"
+    install_agent_browser="npm install -g agent-browser && agent-browser install --with-deps"
     os_id="$(os_release_value ID)"
     os_like="$(os_release_value ID_LIKE)"
     version_id="$(os_release_value VERSION_ID)"
@@ -238,6 +316,16 @@ echo "OS=$os"
 echo "HOOK_BASH=$hook_status"
 [[ -n "$hook_version" ]] && echo "HOOK_BASH_VERSION=$hook_version"
 [[ -n "$hook_path" ]] && echo "HOOK_BASH_PATH=$hook_path"
+echo "AGENT_BROWSER=$ab_status"
+[[ -n "$ab_version" ]] && echo "AGENT_BROWSER_VERSION=$ab_version"
+echo "AGENT_BROWSER_MIN=$AGENT_BROWSER_MIN"
+echo "AGENT_BROWSER_SOURCE=$AGENT_BROWSER_SOURCE"
+echo "INSTALL_AGENT_BROWSER=$install_agent_browser"
+upgrade_agent_browser="agent-browser upgrade"
+if [[ -z "$ab_version" ]] || ! version_at_least "$ab_version" "$AGENT_BROWSER_UPGRADE_SINCE"; then
+  upgrade_agent_browser="$upgrade_agent_browser_pkg"
+fi
+echo "UPGRADE_AGENT_BROWSER=$upgrade_agent_browser"
 
 if [[ "$bash_status" != "ok" || "$python_status" != "ok" ]]; then
   if [[ -n "$off_path" ]]; then

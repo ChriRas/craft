@@ -761,13 +761,13 @@ The plugin assumes the following tools are installed and current. `/craft:prime`
 | Tool | Why |
 |---|---|
 | **context-mode** | Activated by `/craft:prime` on every session; preserves the dumb-zone discipline. |
-| **agent-browser** | Browser automation for Phase 5a demos in web stacks. |
+| **agent-browser** | Browser automation for Phase 5a demos in web stacks; `/craft:prime` warns below its minimum version (a constant in `scripts/check-toolchain.sh`). |
 | **git** | Slice tracking, commit history is the durable archive layer. |
 | **gh** | PR creation in Phase 9 for hosted repos. |
 | **bash ≥ 5.0** | CRAFT's `scripts/` may use current bash features; macOS still ships a frozen `/bin/bash` 3.2. `hooks/` deliberately stay bash-3.2-compatible — they run with whatever bash Claude Code hands them, and the SessionStart hook records that bash so `/craft:prime` can warn when it is older than the Bash tool's. |
 | **python3** | JSON handling in the helper scripts (settings merges, manifest parsing). |
 
-The plugin cannot declare these as installable dependencies in the Claude Code plugin manifest. Detection and abort happen at `/craft:prime` runtime; bash and python3 are checked by `scripts/check-toolchain.sh`, which prints an install command that fits the OS.
+The plugin cannot declare these as installable dependencies in the Claude Code plugin manifest. Detection and abort happen at `/craft:prime` runtime; bash, python3 and agent-browser's version are checked by `scripts/check-toolchain.sh`, which prints an install command that fits the OS.
 
 <!-- craft:anchor priming-gate -->
 ## Session Priming Gate
