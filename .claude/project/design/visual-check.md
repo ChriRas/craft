@@ -64,7 +64,7 @@ end to end) take its place.
 **Test data.** When the agent sees that the test data does not suffice to check a scenario, it says so ("Attention: test
 data for <scenario> is missing") and asks the user whether it should generate test data and how far the variations
 should go. The data must hang together as a business case (a payment with its receipt, a booking, a lock-in …), no
-meaningless mutations. How this is mapped is open (below).
+meaningless mutations. How this is mapped: `## Decided` → *Test data* (D44).
 
 ## Tool: `agent-browser` or Claude in Chrome?
 
@@ -117,33 +117,67 @@ Folded into the epic's first slice (user, 2026-12-17).
 
 - **Lock before a5.** a5 is reachable only when a helper finds evidence (a log line "epic check without finding" plus a
   screenshot / video directory newer than the last commit), like `plan-gate-state.sh`. Without such a mechanism cause 2
-  repeats. *(Accepted in the Vision as "a helper makes a5 unreachable without fresh evidence"; the evidence's shape is
-  open.)*
+  repeats. *(Accepted in the Vision as "a helper makes a5 unreachable without fresh evidence"; the evidence's
+  form is in `## Decided` → *Evidence*, the helper's exact format is `epic-visual-check-gate`'s.)*
 - **Layout checks as a test.** A reusable check (Playwright or `agent-browser eval`): no horizontal overflow in dialogs
   and tables (`scrollWidth ≤ clientWidth`), column headers do not overlap (bounding boxes), optionally a screenshot
   comparison. Belongs in the project's tests rather than in CRAFT; CRAFT could recommend it in the stack-pack.
 - **Test data in the plan.** Every step of the UX Demo Script names the data it needs; the check reports an unreachable
-  step as a finding, never as a silent pass.
+  step as a finding, never as a silent pass. *(Decided: `## Decided` → *Test data*.)*
 - **A hard lock independent of CRAFT** (project level): a hook that refuses `git merge` into `main` without a run
   protocol. Only needed if the CRAFT lock does not suffice. *(Out of scope per the Vision.)*
 
-## Open (to settle in the design slice, a D-entry first)
+## Decided (slice-112, D44 — user, 2026-12-17)
 
-- Extend D35 or a new decision: Phase 5 in the autopilot = checks by command **and** a browser check.
-- Which agent checks: `slice-builder` itself, or a checking agent of its own with fresh context (like `code-reviewer`, so
-  the builder does not sign off its own work)? Model and cost per slice.
-- How CRAFT knows whether a slice has a UI (the stack in `rules.md`, touched paths a stack-pack declares, a plan field).
-- Where the evidence lives (screenshots, video, a table expected / actual) and how a5 shows it to the human.
-- The loop cap: how often check → fix before the ping-pong breaker calls the human.
-- Login during the check: a test account from the project (seed / sample configuration), never real passwords;
-  `agent-browser auth` or `--state`. **Tension to resolve:** F10's notes say "login stays the human's, no credentials
-  read or typed", while this handover wants an autonomous check with a project test account — and F14 (`## Dev Access`,
-  `.claude/project/design/dev-access.md`) now offers a declared, human-approved dev file. Decide which applies.
-- Test data: the dialog "missing — generate? which variations?", business coherence, where the seed lives, whether it
-  becomes part of the project.
-- Demo mode: pace, narration per step, a recording for later.
-- What the autopilot does when the check cannot run (no browser, no server, no session): a stop — never a silent skip
-  (the Vision fixes the direction; the exact stop is open).
+Settled one question per item with the user; the reasoning is D44 in `brainstorm-decisions.md`. Each bullet names the
+epic entry that builds it. Two items came from F10's notes, not from the handover: *When* (does the interactive flow get
+a check?) and *Design reference*. D44 is the decision: where a bullet here says less or differs, D44 governs. What
+D44 hands on to a building slice stands under its *Not decided here*.
+
+- **D35** — a new D44 extends D35: Phase 5 in an autopilot run is the checks by command and, for a slice with a UI, a
+  browser check; D35 itself is unchanged and points to D44. *Builds it:* `slice-visual-check`.
+- **Checker** — an agent of its own with a fresh context (working name `ui-checker`), model opus: it drives
+  `agent-browser` through Bash, sees the screenshots through Read, classifies only, never fixes; the builder does not
+  sign off its own work. The measurable part (overflow per width) is a helper's. *Builds it:* `slice-visual-check`.
+- **When** — autopilot: per slice after the checks by command, before Phase 8; once across the epic on the epic branch
+  before a5. Interactive: `/craft:test` 5a runs the same check before the human gets the demo. One helper, one agent.
+  *Builds it:* `slice-visual-check` (per slice, interactive 5a), `epic-visual-check-gate` (the epic check).
+- **UI detection** — the stack-pack declares its UI paths (views, CSS, components), matched against the slice's diff; a
+  plan field names the pages to check and overrides the match; without a pack only the plan field counts; in doubt the
+  slice has a UI. A slice without a UI keeps D35 alone; a backend-only project's API / end-to-end tests take the
+  browser check's place. *Builds it:* `stack-pack-ui-hooks` (the pack field), `slice-visual-check` (the plan field, the match).
+- **Evidence** — a helper writes `## Visual Evidence` into the slice plan: pages × widths (768 / 1024 / 1280 / 1920) ×
+  modes (light / dark where both exist), measured overflow, findings, screenshot paths; screenshots in `.craft/visual/<id>/`, gitignored, never
+  committed; the a5 digest shows one line per slice and one for the epic check. A visible layout defect is at least
+  Light, an unusable page Heavy. The lock before a5 is a helper: a passed epic check newer than the epic branch's last
+  commit, and no slice with a UI without its passed check. *Builds it:* `slice-visual-check` (the section),
+  `epic-visual-check-gate` (the digest lines and the lock before a5).
+- **Loop cap** — three rounds of check → finding → fix → check, then a stop with every round's evidence; a finding that
+  comes back stops earlier, like the ping-pong breaker; overridable per project. *Builds it:* `slice-visual-check`.
+- **Login** — a test account from the project's seed (local, public in the repo) is used as it stands; otherwise the
+  human logs in once, headed, with `agent-browser --restore <project key>`, and agent-browser keeps the session in its
+  own state directory outside the project; the check restores it through the key. CRAFT names a key, never a file — the
+  check needs no guard exception, F11's rules stay as they are; `AGENT_BROWSER_ENCRYPTION_KEY` is recommended. The
+  residual risk CRAFT names to the human: without the key the session lies unencrypted in the home directory, and with
+  it the checker could still print the session through agent-browser's `cookies` / `storage` / `eval` — keeping it out
+  of the context is `slice-visual-check`'s (D44 → *Not decided here*). The agent never reads or types a real password; F14's
+  dev file is not used for this login; an expired session is a stop. This settles the tension between F10, the handover
+  and F14 (revised after review R1-1: a `--state` file in `.craft/` cannot be both a guarded secret and usable by the
+  check). *Builds it:* `slice-visual-check`.
+- **Test data** — the planner names per demo step the data it needs; missing data is asked at the plan gate (in an
+  interactive run by `/craft:plan`): generate or not, which variations, business-coherent; it goes into the project's
+  seed where the stack-pack says; a step the check cannot reach is a finding, never a pass. *Builds it:*
+  `test-data-coverage` (with the seed location from `stack-pack-ui-hooks`).
+- **Demo** — `agent-browser --headed --input-mode smooth`, one chat line per step ("now: …, expected: …"), the recording
+  kept as `.craft/visual/<epic>/demo.webm`; Claude in Chrome only when connected and wanted. *Builds it:*
+  `acceptance-demo`.
+- **Design reference** — when the plan or rules.md names one, the checking agent puts screenshot and reference side by
+  side and states the deviation in words: "matches in principle", or a finding. No pixel diff, no configured tolerance. *Builds
+  it:* `slice-visual-check`.
+- **Cannot run** — no browser, no server, an expired session: autopilot — a ⛔ stop with the reason and the exact
+  command to go on, the slice does not land, a5 stays locked; interactive — the human gets the reason and decides. Never
+  a silent skip, never a marked line instead. *Builds it:* `slice-visual-check` (per slice), `epic-visual-check-gate`
+  (before a5).
 
 ## Sources
 
