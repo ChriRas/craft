@@ -27,7 +27,7 @@
   missing-tools abort — that abort is how prime reports an old bash; `scripts/test-prime-report.sh` runs both under a
   real `/bin/bash` 3.2 (slice-094).
 - **Test Framework:** none conventional — plugin integrity is checked with
-  `claude plugin validate .`. Thirty-three standalone Bash harnesses cover what is
+  `claude plugin validate .`. Thirty-five standalone Bash harnesses cover what is
   mechanically checkable; keep all green:
   `bash scripts/test-readonly-context.sh` (read-only guard + sync helper, incl.
   the guard↔helper normalizer agreement and the settings helpers' `GITIGNORED=` verdict for the
@@ -150,6 +150,11 @@
   randomness); what stays (harmless values, the dev file passing the guard's dev checks, what `.env.example` publishes,
   short values, a dangling symlink, no hit = no output), fail-closed withholding, a time bound, the hooks.json pin and
   mutated guard copies — under `/bin/bash` 3.2 too.
+  Plus `bash scripts/test-visual-measure.sh` (slice-113, D44) — the browser check's measurement:
+  `scripts/visual-measure.sh` reads a slice plan's `<!-- craft:visual -->` block, judges the server and browser
+  commands against the user's deny / ask rules, and measures horizontal overflow per page × width × mode with
+  agent-browser into `## Visual Evidence`; a check that cannot run reads `cannot-run`, never a pass. Against a stub
+  and in a real browser run (SKIP when agent-browser is unusable).
   A marker moves into `references/<command>.md` with the sentence it binds (`craft:writes` / `craft:reads`,
   `craft:choice`, `craft:pause-word`, `craft:flow`, the cache-guard arm blocks), and every harness that reads the
   command reads its reference as part of it (epic-008): a marker left in the router, apart from its procedure, binds
