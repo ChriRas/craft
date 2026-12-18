@@ -1,6 +1,6 @@
 ---
 description: Phase 5 — hands-on user verification. Prepares a demo (5a), the user exercises the artifact (5b), structured feedback is captured (5c). Bugs trigger /craft:debug; UX issues iterate.
-allowed-tools: ["Bash", "Read", "Edit", "Glob"]
+allowed-tools: ["Bash", "Read", "Edit", "Glob", "Task"]
 ---
 
 # /craft:test — User Verification of the Slice
@@ -49,6 +49,51 @@ If `Status` is not `testing`, set it to `testing` and write back.
 ## Procedure
 
 ### Sub-step 5a — Demo-Setup (Autonomy Level 1)
+
+#### Visual check first (D44)
+
+When the slice plan's `## Test Strategy` carries a `<!-- craft:visual -->` block, its pages are checked before the human
+sees them: measured by a helper, judged by the `ui-checker` agent — the builder does not sign off its own work.
+Interactive runs only: in Subagent Mode the slice-builder does not run it (epic-009's `visual-check-loop` builds that).
+Paths below are `${CLAUDE_PLUGIN_ROOT}/scripts/…` (in CRAFT's own source repo: `scripts/…`).
+
+1. **Measure.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-measure.sh" --project "<project-root>" "<slice-plan>"`. Hold
+   `RESULT=`, `MEASURED=`, `FINDINGS=`, `ROUND=`, `DESIGN=` and `REASON=`. `RESULT=none` → the plan has no block: skip
+   this check silently and go on with the demo below. No `RESULT=` at all (a killed run) reads `cannot-run`.
+2. **The demo's server.** When the demo below starts a dev server, start it now, after the measure ended (the measure
+   starts and stops the block's own `server`, and refuses a port already in use) — the checker walks the Try-this
+   steps against it, and the human gets the same server for the demo. Derive the Try-this steps now too.
+3. **Judge** — when `RESULT=` is `pass` or `fail`. Settle the checker's model first: follow `model-defaults.md` →
+   **Spawn-Reachable Values** → *What a spawn site must do*, for the agent `ui-checker`. That procedure decides whether
+   this project's override travels with the spawn or is dropped, leaving the agent's own `model: opus` in force; it is
+   defined once, there. **If that file cannot be resolved** — neither `${CLAUDE_PLUGIN_ROOT}/model-defaults.md` nor
+   `<project-root>/model-defaults.md` exists — spawn `ui-checker` with **no** `model` parameter, and emit `⚠ Could not
+   read model-defaults.md — spawning ui-checker without a model; a project override, if any, was dropped.` (This
+   sentence is no copy of the procedure: it is the one case the pointer cannot deliver.) Then launch `ui-checker` via
+   the `Task` tool with `subagent_type: "ui-checker"`, in the foreground, with the brief its file names: the project root,
+   the slice plan, the slice-ID, the run (`ROUND=`), the measure output, the block's lines, the Try-this steps, the
+   plan's `## Effect` as the Expected, and its checker file `.craft/visual/<slice-id>/run-<ROUND>/checker.md`. It
+   returns one `CHECKED …` line.
+4. **Record.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-findings-state.sh" append --project "<project-root>" --plan
+   "<slice-plan>" --run <ROUND> --from <checker file>` writes the checker round under `## Visual Evidence` and prints
+   `VERDICT=`, the counts and one `FINDING=` line per finding. Never write the round, the IDs or the verdict yourself.
+   No `CHECKED` line, no checker file, or an `ERROR=` → the check reads `cannot-run` with that as its reason.
+5. **Show it**, before the demo block, with every finding as the helper printed it (the text after `FINDING=`):
+
+   ```
+   Phase 5a — Visual check
+     Measure: <RESULT> — <MEASURED> measurements, <FINDINGS> with findings (run <ROUND>)[ · <REASON>]
+     Checker: <VERDICT> — <HEAVY> Heavy, <LIGHT> Light, <DISMISSED> dismissed[ · <REASON>]
+     <finding>
+     …
+   ```
+
+   A measure that could not run shows its line only (`Checker: not run`).
+6. **Decide.** `VERDICT=pass` → go on with the demo. A `fail` or a `cannot-run` (the measure's or the checker's) — the
+   human decides, never a silent skip: <!-- craft:choice content --> ask it with `AskUserQuestion` — the content in the question text (the
+   Heavy findings, or the reason the check could not run) — **Go on to the demo** (the findings stay recorded) /
+   **Stop here** (the slice stays at `testing`; stop the demo server step 2 started; fix, then run `/craft:test`
+   again); where the tool is not available, ask as text.
 
 Derive the demo invocation from the slice's recorded trigger:
 

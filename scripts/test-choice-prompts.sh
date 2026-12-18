@@ -102,7 +102,7 @@ commands/refactor.md 3 0 0
 commands/release.md 2 0 1
 commands/review.md 1 0 0
 references/review.md 6 0 0
-commands/test.md 3 0 1
+commands/test.md 4 0 1
 commands/unblock.md 4 0 2
 commands/upgrade.md 2 0 0
 commands/worktree-clean.md 2 0 0
@@ -128,6 +128,7 @@ references/prime.md 2
 commands/recap.md 1
 commands/release.md 1
 references/review.md 5
+commands/test.md 1
 commands/unblock.md 1
 commands/upgrade.md 1
 skills/debug/SKILL.md 3

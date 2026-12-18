@@ -29,7 +29,7 @@ This is the **single declaration** of the model values CRAFT accepts in an agent
 frontmatter. Every other place that names these values is a copy bound to this line.
 
 **An override reaches only some of them.** Which ones is declared in its own section below —
-`## Spawn-Reachable Values` — because three commands read it at run time and a drift there silently
+`## Spawn-Reachable Values` — because four commands read it at run time and a drift there silently
 changes which overrides arrive. Do not restate the set here. The one value the Agent tool does
 offer and CRAFT forbids itself is `fable` (below).
 
@@ -239,7 +239,7 @@ Spawn-reachable values: `opus`, `sonnet`, `haiku`, `fable`
 `## Agent Model Overrides` to a running agent, because CRAFT cannot rewrite the plugin's
 `agents/*.md` at run time. So an override of `inherit` or a full `<model-id>` never arrives: the
 spawn sites drop it (`/craft:execute` step 5, `/craft:review` Step 2, `skills/debug/SKILL.md` →
-Autonomous Mode step 2) and the agent runs on its
+Autonomous Mode step 2, `/craft:test` 5a) and the agent runs on its
 frontmatter model, which `/craft:prime` resolves to and reports. Write one of the four, or change
 the agent file.
 
@@ -248,15 +248,17 @@ The same limit applies to a **per-spawn** override, for the same reason — see 
 `fable` prohibition that applies there is about *who chooses the value*, not about what the
 parameter can carry (below).
 
-**Three commands read this section at run time** — `/craft:prime` (through `scripts/prime-report.sh`; the rule is
+**Four commands read this section at run time** — `/craft:prime` (through `scripts/prime-report.sh`; the rule is
 `references/prime.md` → step 4b — to resolve past an
 unreachable override and to emit the inert line), `/craft:execute` step 5 and `/craft:review`
 Step 2 (to decide whether to pass the override with the spawn) — and, since slice-053, one skill:
-`skills/debug/SKILL.md` → Autonomous Mode step 2 (`code-reviewer`'s Protocol Freeze spawn). None of
+`skills/debug/SKILL.md` → Autonomous Mode step 2 (`code-reviewer`'s Protocol Freeze spawn); since slice-114 also
+`/craft:test` 5a (`ui-checker`'s spawn). None of
 them carries a copy of the set. That is why the harness binds this line in both directions and
-asserts the rule sentence is still present: a silent edit here changes behaviour in four places at
+asserts the rule sentence is still present: a silent edit here changes behaviour in five places at
 once. *Known limit:* the harness's reader and spawn-site lists name only the three commands (it is
-frozen, `rules.md`), so the skill's pointer and fallback sentence are not asserted there.
+frozen, `rules.md`), so the skill's pointer and fallback sentence are not asserted there; `/craft:test` 5a's two
+sentences are asserted by `scripts/test-visual-findings-state.sh` instead.
 
 ### What a spawn site must do
 
@@ -326,6 +328,7 @@ sites would have started raising `InputValidationError`.
 | 3 — Plan review (autopilot run) | `/craft:execute` | `plan-architect` | `opus` |
 | 4 — Execute | `/craft:execute` | `slice-builder` | `sonnet` |
 | 5 — Test | `/craft:test` | — (user-driven, no delegation) | session |
+| 5 — Test (visual check, 5a) | `/craft:test` | `ui-checker` | `opus` |
 | 6 — Recap | `/craft:recap` | — (user-driven dialog) | session |
 | 7 — Refactor | `/craft:refactor` | — (small, in-session edits) | session |
 | 8 — Review | `/craft:review` | `code-reviewer` | `opus` |
@@ -421,6 +424,7 @@ effort level, which is the cheapest way to check.
 | Builder after a ping-pong trip | deep-reason | — | One stronger round beats more rounds of the same. |
 | E2E verification | execute | — | Runs a Test Strategy that was committed in Phase 3. |
 | `code-reviewer` | deep-reason | — | Independent judgment — the point of the phase. |
+| `ui-checker` | deep-reason | — | Judging what a page shows against the Expected effect and a design reference — no ground truth to check against, and the builder does not sign off its own work (D44). |
 | Digests / recap | execute | — | Haiku saves too little to be worth the risk here. |
 
 Roles without an `agents/<name>.md` today are the later epic-003 slices' agents; they
@@ -450,7 +454,8 @@ So the choice follows the agent's shape, not its tier:
 - **1h** — an agent that waits: long test suites, external services, anything that idles
   inside a tool call. `slice-builder`, E2E verification.
 - **5m (default, no `experimental` block)** — a short-burst agent that reads, reasons and
-  reports without waiting. `code-reviewer`, `slice-planner`, `plan-architect`, digests.
+  reports without waiting. `code-reviewer`, `slice-planner`, `plan-architect`, `ui-checker` (its browser calls are
+  seconds each, and it never waits on the human), digests.
 
 How cache writes count against the 5h / 7d rate windows is not documented, so the
 break-even above is list price only; calibration decides the real figure. The setting
@@ -516,7 +521,8 @@ section to its `.claude/project/craft-profile.md`:
 **Source 2 only exists where a spawn site applies it.** A project override is read by
 `/craft:prime` but *used* by the command that starts the agent, so each spawn site carries the
 instruction: `references/review.md` (Step 2, read by `/craft:review`) and `skills/debug/SKILL.md` → Autonomous Mode (the Protocol
-Freeze spawn) for `code-reviewer`, `references/execute.md` step 5 (read by `/craft:execute`) for `slice-builder`. A new agent whose spawn site omits it gets an override that prime reports and
+Freeze spawn) for `code-reviewer`, `references/execute.md` step 5 (read by `/craft:execute`) for `slice-builder`,
+`commands/test.md` 5a for `ui-checker`. A new agent whose spawn site omits it gets an override that prime reports and
 nothing honours — which is exactly what happened to `slice-builder` until review round 5 found
 it.
 
@@ -546,7 +552,9 @@ run — and **three still fail quietly**:
 
 6. **The harness's reader lists** — add the new command file to `DECLARATION_READERS` **and**
    `SPAWN_SITES` in `scripts/test-model-enum.sh`. Both name their files literally, so until you do,
-   edits 1's two sentences are checked by nothing for the new site. *Fails quietly.*
+   edits 1's two sentences are checked by nothing for the new site. *Fails quietly.* While that harness is frozen
+   (`rules.md`: defect fixes only), the new site's own harness asserts the two sentences instead — `ui-checker`'s
+   (`commands/test.md` 5a) are in `scripts/test-visual-findings-state.sh` (slice-114).
 
 *No **tier** registration in the harness is needed any more.* It used to be obligation 4: the tier
 assertions named two agents literally, so an unregistered third was invisible (review round 7,
