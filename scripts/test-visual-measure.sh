@@ -18,6 +18,9 @@
 #                         a server never ready (its process group killed), a server command refused by a rule
 #   login                 `login :: restore <key>` puts --restore <key> --restore-save never on every browser call; no cookies /
 #                         storage / state command is ever issued
+#   design                `design :: <ref>` (slice-114): a path inside the project or an http(s) URL, printed as
+#                         DESIGN=, never measured or opened; outside / missing / secret / another scheme / twice /
+#                         outside the block → cannot-run, nothing ran
 #   isolation             agent-browser runs with its working directory in .craft/visual/<slice-id>/ (a project's
 #                         ./agent-browser.json is not picked up)
 #   evidence              rounds append (Run 1 stays byte-identical), the section is created after
@@ -45,7 +48,10 @@ TREE_DIRT="$SCRIPT_DIR/tree-dirt-state.sh"
 PASS=0
 FAIL=0
 ok()  { printf '  PASS  %s\n' "$1"; PASS=$((PASS + 1)); }
-bad() { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); }
+# FAILED_CASES is printed again right before RESULT: verify-run.sh keeps only an output's last lines as evidence, and a
+# red case far up the output was invisible there (slice-114: two verify rounds red, the case unknown, never reproduced).
+FAILED_CASES=""
+bad() { printf '  FAIL  %s\n' "$1"; FAIL=$((FAIL + 1)); local first="${1%%$'\n'*}"; FAILED_CASES="${FAILED_CASES:+$FAILED_CASES | }${first:0:120}"; }
 has() { grep -qF -- "$2" <<< "$1"; }
 field() { sed -n "s/^$2=//p" <<< "$1" | head -n 1; }
 
@@ -67,11 +73,12 @@ cat > "$STUB_BIN/agent-browser" <<'STUB'
 #!/usr/bin/env bash
 D="${STUB_DIR:?}"
 flat="$*"; printf '%s\t%s\n' "$PWD" "${flat//$'\n'/ }" >> "$D/calls.log"   # one line per call (the eval script is multi-line)
-[[ -n "${AGENT_BROWSER_RESTORE:-}${AGENT_BROWSER_SESSION_NAME:-}${AGENT_BROWSER_AUTO_CONNECT:-}${AGENT_BROWSER_CDP:-}" ]] && echo leak >> "$D/env-leak"
+[[ -n "${AGENT_BROWSER_RESTORE:-}${AGENT_BROWSER_SESSION_NAME:-}${AGENT_BROWSER_AUTO_CONNECT:-}${AGENT_BROWSER_CDP:-}${AGENT_BROWSER_CONFIG:-}${AGENT_BROWSER_NAMESPACE:-}" ]] && echo leak >> "$D/env-leak"
 if [[ "${1:-}" == "--version" ]]; then echo "agent-browser ${STUB_VERSION:-0.41.0}"; exit 0; fi
 args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --config) [[ "$(cat "${2:-/nonexistent}" 2>/dev/null)" == "{}" ]] || echo "${2:-none}" >> "$D/config-bad"; shift 2 ;;
     --session|--restore|--restore-save) shift 2 ;;
     --json) shift ;;
     *) args+=("$1"); shift ;;
@@ -285,11 +292,14 @@ out="$(run "$F" STUB_NO_MEDIA=1)"
   && ok "dark mode not applied → cannot-run" || bad "media (got: $out)"
 
 F="$(new_fixture)"; P="$(mkpage "$F" list)"
-write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- server :: sleep 30 :: http://127.0.0.1:9/' "$P")"
+# The server is a sleep unique to this harness run: a plain `sleep 30` elsewhere on the machine (another session's
+# polling loop) read as a server left behind and turned three verify rounds red (slice-114).
+SRV_SLEEP="30.$$"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- server :: sleep %s :: http://127.0.0.1:9/' "$P" "$SRV_SLEEP")"
 out="$(READY_TIMEOUT=2 run "$F")"
 [[ "$(field "$out" RESULT)" == cannot-run ]] && has "$(field "$out" REASON)" "server_not_ready" \
   && ok "server never ready → cannot-run" || bad "server not ready (got: $out)"
-left="$(pgrep -f '^sleep 30$' 2>/dev/null || true)"
+left="$(pgrep -f "^sleep ${SRV_SLEEP//./\\.}\$" 2>/dev/null || true)"
 [[ -z "$left" ]] && ok "the server's process group was killed" || bad "server process left behind: $left"
 [[ -z "$(browser_calls "$F")" ]] && ok "no page measured before the server was ready" || bad "measured without a server"
 
@@ -343,9 +353,23 @@ out="$(run "$F")"
 
 F="$(new_fixture)"; P="$(mkpage "$F" list)"
 write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s' "$P")"
-out="$(run "$F" AGENT_BROWSER_RESTORE=human-key AGENT_BROWSER_SESSION_NAME=human AGENT_BROWSER_AUTO_CONNECT=1 AGENT_BROWSER_CDP=9222)"
+out="$(run "$F" AGENT_BROWSER_RESTORE=human-key AGENT_BROWSER_SESSION_NAME=human AGENT_BROWSER_AUTO_CONNECT=1 AGENT_BROWSER_CDP=9222 \
+  AGENT_BROWSER_CONFIG="$F/human-config.json" AGENT_BROWSER_NAMESPACE=human)"
 [[ "$(field "$out" RESULT)" == pass && ! -f "$F/stub/env-leak" ]] \
-  && ok "AGENT_BROWSER_RESTORE / SESSION_NAME / AUTO_CONNECT / CDP from the environment never reach agent-browser" || bad "env leak (got: $out)"
+  && ok "AGENT_BROWSER_RESTORE / SESSION_NAME / AUTO_CONNECT / CDP / CONFIG / NAMESPACE from the environment never reach agent-browser" || bad "env leak (got: $out)"
+
+# The human's own config file (~/.agent-browser/config.json, a ./agent-browser.json) never applies: every call loads
+# the empty config visual-browser.sh --neutral-config writes, afresh even over a file written there before (R1-1).
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+mkdir -p "$F/proj/.craft/visual"; printf '{"profile":"/human/profile"}\n' > "$F/proj/.craft/visual/neutral-config.json"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s' "$P")"
+out="$(run "$F")"
+c="$(browser_calls "$F")"; total="$(grep -vc -- '--version' <<< "$c")"
+withcfg="$(grep -c -- "--config $(cd "$F/proj" && pwd -P)/.craft/visual/neutral-config.json --session" <<< "$c")"
+[[ "$(field "$out" RESULT)" == pass && "$total" -gt 0 && "$total" == "$withcfg" ]] \
+  && ok "every browser call carries --config <the neutral config> ($withcfg)" || bad "config on $withcfg of $total calls (got: $out)"
+[[ ! -f "$F/stub/config-bad" && "$(cat "$F/proj/.craft/visual/neutral-config.json")" == "{}" ]] \
+  && ok "the neutral config is {} on every call, written afresh over a planted one" || bad "config content ($(cat "$F/stub/config-bad" 2>/dev/null))"
 
 F="$(new_fixture)"; mkdir -p "$F/outside"; printf '<html><body>x</body></html>\n' > "$F/outside/page.html"
 write_plan "$F" "$(printf '<!-- craft:visual -->\n- page out :: file://%s/outside/page.html' "$F")"
@@ -369,6 +393,75 @@ write_plan "$F" "$(printf '<!-- craft:visual -->\n- page env :: file://%s/proj/.
 out="$(run "$F")"
 [[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == "refused:secret_file:env" && -z "$(browser_calls "$F")" ]] \
   && ok "a file:// page naming a secret file in the project → refused by the secrets guard, nothing ran" || bad "secret file (got: $out)"
+
+echo "== the dropped AGENT_BROWSER_* list has one home: scripts/visual-browser.sh (slice-114)"
+n="$(grep -c '"AGENT_BROWSER_' "$HELPER")"
+[[ "$n" == 0 ]] && ok "visual-measure.sh names no AGENT_BROWSER_* variable itself" || bad "visual-measure.sh carries its own list ($n quoted names)"
+C="$ROOT/copy"; mkdir -p "$C/scripts" "$C/hooks"; cp "$SCRIPT_DIR"/*.sh "$C/scripts/"; cp "$SCRIPT_DIR/../hooks/"*.sh "$C/hooks/"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$C/scripts/visual-browser.sh"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s' "$P")"
+out="$(env HOME="$F/home" CRAFT_TEST_MANAGED_DIR="$F/managed" STUB_DIR="$F/stub" PATH="$STUB_BIN:$REAL_PATH" \
+  bash "$C/scripts/visual-measure.sh" --project "$F/proj" "$PLAN_REL" 2>&1)"
+[[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == dropped_env_unavailable && -z "$(browser_calls "$F")" ]] \
+  && ok "no list from visual-browser.sh → cannot-run, nothing ran" || bad "no dropped list (got: $out)"
+printf '#!/usr/bin/env bash\n[[ "$1" == --dropped-env ]] && echo AGENT_BROWSER_RESTORE\nexit 0\n' > "$C/scripts/visual-browser.sh"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s' "$P")"
+out="$(env HOME="$F/home" CRAFT_TEST_MANAGED_DIR="$F/managed" STUB_DIR="$F/stub" PATH="$STUB_BIN:$REAL_PATH" \
+  bash "$C/scripts/visual-measure.sh" --project "$F/proj" "$PLAN_REL" 2>&1)"
+[[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == neutral_config_unavailable && -z "$(browser_calls "$F")" ]] \
+  && ok "no neutral config from visual-browser.sh → cannot-run, nothing ran" || bad "no neutral config (got: $out)"
+
+echo "== design reference (slice-114): checked and printed, never measured or opened"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"; mkdir -p "$F/proj/design"; printf 'png' > "$F/proj/design/list.png"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- design :: design/list.png' "$P")"
+out="$(run "$F")"
+[[ "$(field "$out" RESULT)" == pass && "$(field "$out" MEASURED)" == 4 && "$(field "$out" DESIGN)" == design/list.png ]] \
+  && ok "a design path inside the project → pass, MEASURED=4, DESIGN=design/list.png" || bad "design path (got: $out)"
+has "$(browser_calls "$F")" "list.png" && bad "the design file reached the browser" || ok "the design file is never opened by the helper"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- design :: https://design.example.org/list' "$P")"
+out="$(run "$F")"
+[[ "$(field "$out" RESULT)" == pass && "$(field "$out" DESIGN)" == https://design.example.org/list ]] \
+  && ! has "$(browser_calls "$F")" "design.example.org" \
+  && ok "a design URL → pass, DESIGN=<url>, not opened" || bad "design url (got: $out)"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s' "$P")"
+out="$(run "$F")"
+[[ "$(field "$out" DESIGN)" == "-" ]] && ok "no design line → DESIGN=-" || bad "no design (got: $out)"
+F="$(new_fixture)"; write_plan "$F" "No visual block here."
+out="$(run "$F")"
+[[ "$(field "$out" RESULT)" == none && "$(field "$out" DESIGN)" == "-" ]] && ok "no block → DESIGN=-" || bad "none design (got: $out)"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"; mkdir -p "$F/outside"; printf 'png' > "$F/outside/d.png"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- design :: ../outside/d.png' "$P")"
+out="$(run "$F")"
+[[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == refused:design_outside_project && -z "$(browser_calls "$F")" ]] \
+  && ok "a design path outside the project → refused, nothing ran" || bad "design outside (got: $out)"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- design :: design/missing.png' "$P")"
+out="$(run "$F")"
+[[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == malformed:design_not_found && -z "$(browser_calls "$F")" ]] \
+  && ok "a design path that does not exist → cannot-run, nothing ran" || bad "design missing (got: $out)"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"; printf 'X=canary-not-a-value\n' > "$F/proj/.env"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- design :: .env' "$P")"
+out="$(run "$F")"
+[[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == refused:design_secret_file && -z "$(browser_calls "$F")" ]] \
+  && ! has "$(plan_text "$F")" "canary-not-a-value" \
+  && ok "a design path naming a secret file → refused by the secrets guard, nothing ran" || bad "design secret (got: $out)"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- design :: file:///etc/hosts' "$P")"
+out="$(run "$F")"
+has "$(field "$out" REASON)" "malformed:design_ref" && [[ -z "$(browser_calls "$F")" ]] \
+  && ok "a design ref with another scheme (file://) → malformed" || bad "design scheme (got: $out)"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"; mkdir -p "$F/proj/design"; printf 'png' > "$F/proj/design/a.png"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- design :: design/a.png\n- design :: design/a.png' "$P")"
+out="$(run "$F")"
+has "$(field "$out" REASON)" "second_design_line" && ok "two design lines → malformed" || bad "two design (got: $out)"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"; mkdir -p "$F/proj/design"; printf 'png' > "$F/proj/design/a.png"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n\n- design :: design/a.png' "$P")"
+out="$(run "$F")"
+has "$(field "$out" REASON)" "visual_line_outside_block" && ok "a design line outside the block → malformed" || bad "design outside block (got: $out)"
 
 # An internal error (a plan that is not UTF-8) still prints RESULT=cannot-run and exits 0.
 F="$(new_fixture)"; P="$(mkpage "$F" list)"
@@ -542,5 +635,6 @@ HTML
 fi
 
 echo
+[[ -n "$FAILED_CASES" ]] && echo "FAILED CASES: $FAILED_CASES"
 echo "RESULT: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]

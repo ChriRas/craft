@@ -34,9 +34,16 @@
 #                                              in the foreground: a command that detaches (`… up -d`) reads
 #                                              exited_0 and is not stopped. Something already answering
 #                                              <ready-url> before the start is cannot-run (server_port_in_use)
+#   - design :: <ref>                          optional, once; the design reference the ui-checker agent puts
+#                                              beside the screenshots (D44 → Design reference). <ref> is an
+#                                              http:// or https:// URL, or a path relative to the project root
+#                                              to an existing file inside the project, never one the secrets
+#                                              guard refuses to Read. Not measured, not opened: the helper only
+#                                              checks it and prints it as DESIGN= for the checker
 #
-# The block is the run of `- ` lines directly below the marker; each must match one of the four forms. A
-# page / modes / login / server line anywhere else in `## Test Strategy` makes the block malformed. One marker.
+# The block is the run of `- ` lines directly below the marker; each must match one of the five forms. A
+# page / modes / login / server / design line anywhere else in `## Test Strategy` makes the block malformed.
+# One marker.
 #
 # The widths are fixed: 768, 1024, 1280, 1920 (F10), viewport height 900. Per page × mode × width it measures,
 # in the page itself: (1) the page wider than the viewport (documentElement scrollWidth > clientWidth + 1),
@@ -66,15 +73,18 @@
 #                 caller's)
 #   MEASURED=<n>  FINDINGS=<n>  FAILED=<list|->  ROUND=<n|->  EVIDENCE_DIR=<path relative to the project|->
 #   REASON=<why>  (cannot-run / none)
+#   DESIGN=<ref|->  the block's design reference, `-` without one (with every RESULT= but the two printed before
+#                 the parser starts: python3 or scripts/example-regions.sh missing)
 # Every run that gets past its own start (python3 and scripts/example-regions.sh present) appends one round
 # `### Run <r> — <UTC datetime>` under `## Visual Evidence` (created directly after
 # `## Verification Evidence`, else at the end of the plan); earlier rounds and the rest of the plan stay
 # byte-identical. Screenshots: <project>/.craft/visual/<slice-id>/run-<r>/<page>-<width>-<mode>.png;
 # .craft/visual/ carries its own `.gitignore` (`*`), so it is never dirt, whatever the project ignores.
-# agent-browser runs with its working directory in .craft/visual/<slice-id>/, so a project's auto-discovered
-# ./agent-browser.json is not picked up; AGENT_BROWSER_* settings that would save or reuse a session or drive the
-# human's own browser are not passed on: RESTORE, RESTORE_SAVE, SESSION, SESSION_NAME, STATE, PROFILE,
-# AUTO_CONNECT, CDP, PROVIDER and COLOR_SCHEME (the list in the code is this one).
+# agent-browser runs with its working directory in .craft/visual/<slice-id>/ and with `--config` set to the empty
+# config `scripts/visual-browser.sh --neutral-config` writes, so neither the human's ~/.agent-browser/config.json nor
+# a ./agent-browser.json applies; the AGENT_BROWSER_* settings that would save or reuse a session, load another
+# config or drive the human's own browser are not passed on — the names are `scripts/visual-browser.sh
+# --dropped-env`'s, the one definition (no list, or no neutral config: cannot-run).
 # No cookies / storage / state command is ever issued. A signal ends the run through its cleanup (server and
 # browser stopped).
 # Exit 2: usage error; 3: plan not found or not writable (no RESULT=).
@@ -132,8 +142,9 @@ def _on_error(etype, value, tb):
             g["append_round"](["- result · cannot-run · internal_error:" + etype.__name__])
     except Exception:
         pass
-    print("RESULT=cannot-run\nMEASURED=0\nFINDINGS=0\nFAILED=-\nROUND=%s\nEVIDENCE_DIR=-\nREASON=internal_error:%s"
-          % (g.get("ROUND", "-"), etype.__name__))
+    d = g.get("design")
+    print("RESULT=cannot-run\nMEASURED=0\nFINDINGS=0\nFAILED=-\nROUND=%s\nEVIDENCE_DIR=-\nREASON=internal_error:%s\nDESIGN=%s"
+          % (g.get("ROUND", "-"), etype.__name__, str(d).replace("\n", " ") if d else "-"))
     sys.stdout.flush()
     os._exit(0)
 sys.excepthook = _on_error
@@ -157,7 +168,8 @@ PAGE_RE = re.compile(r"- page ([a-z0-9][a-z0-9-]*) :: (\S+)")
 MODES_RE = re.compile(r"- modes :: (.+)")
 LOGIN_RE = re.compile(r"- login :: restore ([A-Za-z0-9][A-Za-z0-9._-]*)")
 SERVER_RE = re.compile(r"- server :: (.+?) :: (\S+)")
-SHAPED_RE = re.compile(r"\s*[-*+]\s+(page|modes|login|server)\b.* :: ")
+DESIGN_RE = re.compile(r"- design :: (\S+)")
+SHAPED_RE = re.compile(r"\s*[-*+]\s+(page|modes|login|server|design)\b.* :: ")
 
 with open(plan, encoding="utf-8", newline="") as fh:
     original = fh.read()
@@ -172,6 +184,7 @@ def emit(result, measured=0, findings=0, failed=(), rnd="-", evdir="-", reason=N
     print("EVIDENCE_DIR=" + evdir)
     if reason:
         print("REASON=" + reason)
+    print("DESIGN=" + (neutral(design) if design else "-"))
 
 def neutral(s):
     # Text copied into the plan must never open an example region (verify-run.sh's rule, slice-051 R1-1).
@@ -198,7 +211,7 @@ for i, raw in enumerate(lines):
         if line.strip() == MARKER:
             markers.append(i)
 
-pages, modes, login, server, reasons = [], None, None, None, []
+pages, modes, login, server, design, reasons = [], None, None, None, None, []
 if len(markers) > 1:
     reasons.append("malformed:%d_markers" % len(markers))
 elif markers:
@@ -206,6 +219,7 @@ elif markers:
     while j < len(lines) and lines[j].rstrip("\r").startswith("- "):
         text = lines[j].rstrip("\r")
         mp, mm, ml, ms = PAGE_RE.fullmatch(text), MODES_RE.fullmatch(text), LOGIN_RE.fullmatch(text), SERVER_RE.fullmatch(text)
+        md = DESIGN_RE.fullmatch(text)
         if mp:
             name, url = mp.group(1), mp.group(2)
             if any(p[0] == name for p in pages):
@@ -228,6 +242,12 @@ elif markers:
             server = (ms.group(1).strip(), ms.group(2))
             if not re.match(r"https?://", server[1]):
                 reasons.append("malformed:ready_url_line_%d" % (j + 1))
+        elif md:
+            if design is not None:
+                reasons.append("malformed:second_design_line_%d" % (j + 1))
+            design = md.group(1)
+            if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", design) and not re.match(r"https?://", design):
+                reasons.append("malformed:design_ref_line_%d" % (j + 1))
         else:
             reasons.append("malformed:line_%d" % (j + 1))
         j += 1
@@ -312,6 +332,37 @@ if server:
     why = refused_by_rule(server[0])
     if why:
         stop("refused:server", ["- server · %s · refused — %s · nothing ran" % (code(server[0]), neutral(why))])
+def guard_verdict(fpath):
+    # The secrets guard judges a file as the Read it amounts to: allow, or deny / ask / error (doubt refuses).
+    event = {"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "craft-visual-measure",
+             "tool_input": {"file_path": fpath}, "cwd": project}
+    try:
+        g = subprocess.run(["bash", GUARD], input=json.dumps(event).encode(), capture_output=True, timeout=20,
+                           env=dict(os.environ, CLAUDE_PROJECT_DIR=project))
+        o = g.stdout.decode("utf-8", "replace").strip()
+        if g.returncode == 0 and not o:
+            return "allow"
+        if o:
+            return json.loads(o).get("hookSpecificOutput", {}).get("permissionDecision", "error")
+    except Exception:
+        pass
+    return "error"
+
+# The design reference as a path: the ui-checker Reads it, so it is held to the same line as a file:// page —
+# inside the project, an existing file, never a secret one. A URL is the checker's to open, under the user's rules.
+if design and not re.match(r"https?://", design):
+    dpath = os.path.realpath(os.path.join(project, design))
+    if os.path.commonpath([dpath, project]) != project:
+        stop("refused:design_outside_project",
+             ["- design · %s · refused — a path outside the project · nothing ran" % code(design)])
+    if not os.path.isfile(dpath):
+        stop("malformed:design_not_found",
+             ["- design · %s · no such file in the project · nothing ran" % code(design)])
+    verdict = guard_verdict(dpath)
+    if verdict != "allow":
+        stop("refused:design_secret_file",
+             ["- design · a path the secrets guard does not allow (%s) · nothing ran" % verdict])
+
 for name, url in pages:
     # A file:// page is read from inside the project only: the screenshot of any other file (a secret one
     # included) would land in .craft/visual/, which the secrets guard does not cover.
@@ -321,19 +372,7 @@ for name, url in pages:
             stop("refused:file_outside_project:%s" % name,
                  ["- %s · %s · refused — a file:// page outside the project · nothing ran" % (name, code(url))])
         # ... and never a secret file: the secrets guard judges it as the Read it amounts to (deny, ask, doubt refuse)
-        event = {"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "craft-visual-measure",
-                 "tool_input": {"file_path": fpath}, "cwd": project}
-        verdict = "error"
-        try:
-            g = subprocess.run(["bash", GUARD], input=json.dumps(event).encode(), capture_output=True, timeout=20,
-                               env=dict(os.environ, CLAUDE_PROJECT_DIR=project))
-            o = g.stdout.decode("utf-8", "replace").strip()
-            if g.returncode == 0 and not o:
-                verdict = "allow"
-            elif o:
-                verdict = json.loads(o).get("hookSpecificOutput", {}).get("permissionDecision", "error")
-        except Exception:
-            verdict = "error"
+        verdict = guard_verdict(fpath)
         if verdict != "allow":
             stop("refused:secret_file:%s" % name,
                  ["- %s · a file:// page the secrets guard does not allow (%s) · nothing ran" % (name, verdict)])
@@ -345,10 +384,16 @@ for name, url in pages:
 # --- the tool: agent-browser present and recent enough (check-toolchain.sh holds the minimum) ----
 # Settings from the human's environment that would save a session, reuse one, or drive their own browser are not
 # passed on: the run uses its own session and saves none (AGENT_BROWSER_ENCRYPTION_KEY stays, --restore needs it).
-AB_ENV = {k: v for k, v in os.environ.items() if k not in (
-    "AGENT_BROWSER_RESTORE", "AGENT_BROWSER_RESTORE_SAVE", "AGENT_BROWSER_SESSION", "AGENT_BROWSER_SESSION_NAME",
-    "AGENT_BROWSER_STATE", "AGENT_BROWSER_PROFILE", "AGENT_BROWSER_AUTO_CONNECT", "AGENT_BROWSER_CDP",
-    "AGENT_BROWSER_PROVIDER", "AGENT_BROWSER_COLOR_SCHEME")}
+# The list is scripts/visual-browser.sh's (--dropped-env), the one definition for every CRAFT browser call;
+# without it the run cannot keep the human's session out, so it does not run.
+try:
+    DROPPED = subprocess.run(["bash", os.path.join(script_dir, "visual-browser.sh"), "--dropped-env"],
+                             capture_output=True, text=True, timeout=20).stdout.split()
+except Exception:
+    DROPPED = []
+if not DROPPED:
+    stop("dropped_env_unavailable", ["- scripts/visual-browser.sh --dropped-env gave no list · nothing ran"])
+AB_ENV = {k: v for k, v in os.environ.items() if k not in DROPPED}
 
 if not shutil.which("agent-browser"):
     stop("agent_browser_missing")
@@ -370,6 +415,13 @@ if not os.path.exists(gi):
     with open(gi, "w") as fh:
         fh.write("# CRAFT visual evidence (scripts/visual-measure.sh) — never committed\n*\n")
 EVDIR = os.path.relpath(rundir, project)
+try:
+    NEUTRAL_CONFIG = subprocess.run(["bash", os.path.join(script_dir, "visual-browser.sh"), "--neutral-config", project],
+                                    capture_output=True, text=True, timeout=20).stdout.strip()
+except Exception:
+    NEUTRAL_CONFIG = ""
+if not NEUTRAL_CONFIG or not os.path.isfile(NEUTRAL_CONFIG):
+    stop("neutral_config_unavailable", ["- scripts/visual-browser.sh --neutral-config wrote no config · nothing ran"])
 
 # --- the server -------------------------------------------------------------------------------
 srv = None
@@ -433,7 +485,7 @@ if server:
 
 # --- the browser -----------------------------------------------------------------------------
 SESSION = "craft-visual-%s-%d" % (SLICE_ID, os.getpid())
-FLAGS = ["--session", SESSION] + (["--restore", login, "--restore-save", "never"] if login else []) + ["--json"]
+FLAGS = ["--config", NEUTRAL_CONFIG, "--session", SESSION] + (["--restore", login, "--restore-save", "never"] if login else []) + ["--json"]
 
 def ab_call(*args):
     try:
