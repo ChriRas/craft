@@ -256,6 +256,9 @@
   `-m` that stops at its first match leaves the producer writing into a closed pipe — SIGPIPE, exit 141, a red check
   that flakes with file size and load. Give grep the files, or the text as a here-string (`grep -q … <<< "$OUT"`); where
   the producer's own exit status mattered, check it apart. `scripts/test-toolchain-check.sh` binds it.
+- **A harness never finds a process by a name another process can carry** (slice-114): `pgrep -f '^sleep 30$'` matched a
+  session's own polling loop beside the verify run and read it as a server left behind — three verify rounds red,
+  thirteen standalone runs green. Give the process an argument unique to the run (`sleep 30.$$`) and match that.
 
 ## Tabus (Anti-Patterns)
 
