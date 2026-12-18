@@ -1,0 +1,593 @@
+#!/usr/bin/env bash
+#
+# craft (Coding with Rules, Autonomy, Feedback, Tests)
+# visual-measure.sh — the measurable half of the per-slice browser check (D44, epic-009 entry `visual-measure`).
+#
+# WHY ------------------------------------------------------------------------
+# Every check by command can be green while the page a slice changed is wider than its screen or a table runs
+# out of its container (easyBeleg epic-003 / epic-010, roadmap F10). This helper measures what can be measured
+# — horizontal overflow per width and mode, with a screenshot each — and writes it into the slice plan as
+# evidence. Judging the rest (readable, aligned, matching a design reference) is the `ui-checker` agent's; when
+# the check runs is its callers' (`/craft:test` 5a, the slice-builder). A check that cannot run says why and
+# never passes.
+#
+# WHAT -----------------------------------------------------------------------
+#   visual-measure.sh --project <root> <slice-plan>
+#
+# The block, inside the plan's `## Test Strategy` (a single-line marker, never a fence — a fenced block is an
+# example to scripts/example-regions.sh and is never found):
+#
+#   <!-- craft:visual -->
+#   - page <name> :: <url>                     one or more; <name> [a-z0-9][a-z0-9-]*, unique;
+#                                              <url> http://, https:// or file:// (a file inside the
+#                                              project only, never one the secrets guard refuses to Read);
+#                                              `agent-browser open <url>` is judged against
+#                                              the user's deny / ask rules before anything runs
+#   - modes :: <mode>[, <mode>]                optional, once; light and / or dark (default: light)
+#   - login :: restore <key>                   optional, once; passed as `agent-browser --restore <key>
+#                                              --restore-save never` — the session under <key> is restored, never
+#                                              written; how it came to be is not this helper's business
+#   - server :: <command> :: <ready-url>       optional, once; judged against the user's deny / ask rules first
+#                                              (scripts/permission-rule-match.sh), run by `bash -c` from the
+#                                              project root in its own process group, ready when <ready-url>
+#                                              answers (status below 500), stopped when the run ends. It must stay
+#                                              in the foreground: a command that detaches (`… up -d`) reads
+#                                              exited_0 and is not stopped. Something already answering
+#                                              <ready-url> before the start is cannot-run (server_port_in_use)
+#
+# The block is the run of `- ` lines directly below the marker; each must match one of the four forms. A
+# page / modes / login / server line anywhere else in `## Test Strategy` makes the block malformed. One marker.
+#
+# The widths are fixed: 768, 1024, 1280, 1920 (F10), viewport height 900. Per page × mode × width it measures,
+# in the page itself: (1) the page wider than the viewport (documentElement scrollWidth > clientWidth + 1),
+# (2) every element whose content reaches past it while it does not scroll on purpose — overflow-x auto /
+# scroll, text-overflow ellipsis and a box hidden by design (at most 1 px wide or high — an .sr-only label —,
+# visibility hidden, clipped) are no finding; an element containing another offender is not listed (the
+# innermost names the place; <body> itself is scanned, so `body { overflow-x: hidden }` hides nothing) — with
+# its widest child. A page must answer below 400 (401 / 403 too when a login is named) and its document must not be
+# an error page in the browser either. After `open` it waits for the network to be idle (a page that never gets
+# quiet is still measured), and each measure is taken only once two measurements 0.3 s apart agree (content a
+# script renders after load is seen; never holding still is cannot-run). The helper verifies its own setup after
+# each switch (the URL is the page's, innerWidth equals the width, prefers-color-scheme matches the mode) instead
+# of trusting a version number. A redirect target is written without its query or fragment.
+#
+# Output (key=value lines; exit 0 whenever RESULT= is printed, an internal error included):
+#   RESULT=pass|fail|cannot-run|none
+#     pass        every measurement without a finding
+#     fail        at least one measurement with a finding (FAILED= names <page>@<width>/<mode>)
+#     cannot-run  the check could not run: REASON= says why (malformed block, a refused server or browser command,
+#                 a file:// page outside the project or one the secrets guard refuses,
+#                 agent-browser missing / too old — check-toolchain.sh's verdict —, python3 missing, a server
+#                 already on its port, never ready or gone during the run, a page unreachable, an error page or
+#                 redirected away, a page that never held still, a setup not applied, a screenshot not
+#                 written, an internal error). Doubt is cannot-run, never a pass. A caller reads a missing
+#                 RESULT= (a killed run) as cannot-run too.
+#     none        no block in `## Test Strategy` — the slice is not measured (judging "in doubt a UI" is the
+#                 caller's)
+#   MEASURED=<n>  FINDINGS=<n>  FAILED=<list|->  ROUND=<n|->  EVIDENCE_DIR=<path relative to the project|->
+#   REASON=<why>  (cannot-run / none)
+# Every run that gets past its own start (python3 and scripts/example-regions.sh present) appends one round
+# `### Run <r> — <UTC datetime>` under `## Visual Evidence` (created directly after
+# `## Verification Evidence`, else at the end of the plan); earlier rounds and the rest of the plan stay
+# byte-identical. Screenshots: <project>/.craft/visual/<slice-id>/run-<r>/<page>-<width>-<mode>.png;
+# .craft/visual/ carries its own `.gitignore` (`*`), so it is never dirt, whatever the project ignores.
+# agent-browser runs with its working directory in .craft/visual/<slice-id>/, so a project's auto-discovered
+# ./agent-browser.json is not picked up; AGENT_BROWSER_* settings that would save or reuse a session or drive the
+# human's own browser are not passed on: RESTORE, RESTORE_SAVE, SESSION, SESSION_NAME, STATE, PROFILE,
+# AUTO_CONNECT, CDP, PROVIDER and COLOR_SCHEME (the list in the code is this one).
+# No cookies / storage / state command is ever issued. A signal ends the run through its cleanup (server and
+# browser stopped).
+# Exit 2: usage error; 3: plan not found or not writable (no RESULT=).
+#
+# Test-only: CRAFT_TEST_VISUAL_READY_TIMEOUT (seconds to wait for the server, default 60).
+# It never removes a file of the project (D34): the plan is rewritten through a temp file and an atomic rename.
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+PROJECT=""
+PLAN=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --project) PROJECT="${2:-}"; shift 2 ;;
+    --*) echo "ERROR=unknown_argument:$1" >&2; exit 2 ;;
+    *) [[ -z "$PLAN" ]] || { echo "ERROR=one_plan_only" >&2; exit 2; }; PLAN="$1"; shift ;;
+  esac
+done
+[[ -n "$PROJECT" && -d "$PROJECT" ]] || { echo "ERROR=missing_project" >&2; exit 2; }
+[[ -n "$PLAN" ]] || { echo "ERROR=missing_plan" >&2; exit 2; }
+case "$PLAN" in /*) ;; *) PLAN="$PROJECT/$PLAN" ;; esac
+[[ -f "$PLAN" && -w "$PLAN" ]] || { echo "ERROR=plan_not_found:$PLAN" >&2; exit 3; }
+
+cannot_run_early() {
+  echo "RESULT=cannot-run"; echo "MEASURED=0"; echo "FINDINGS=0"; echo "FAILED=-"; echo "ROUND=-"
+  echo "EVIDENCE_DIR=-"; echo "REASON=$1"
+  exit 0
+}
+
+# No parser, no measurement: doubt is cannot-run, never a pass.
+command -v python3 >/dev/null 2>&1 || cannot_run_early python3_not_found
+
+# The plan with every example region blanked, line count kept (the one definition of "example").
+BLANKED="$(mktemp)"
+trap 'rm -f "$BLANKED"' EXIT
+bash "$SCRIPT_DIR/example-regions.sh" blank markdown "$PLAN" > "$BLANKED" 2>/dev/null \
+  || cannot_run_early malformed:example_regions_unavailable
+
+PROJECT="$(cd "$PROJECT" && pwd -P)"
+python3 - "$PLAN" "$BLANKED" "$PROJECT" "$SCRIPT_DIR" <<'PY'
+import datetime, json, os, re, shlex, shutil, signal, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+
+plan, blanked, project, script_dir = sys.argv[1:5]
+
+# An internal error is doubt: it reads cannot-run (with a round once the plan is parsed) and exits 0 like every run
+# that prints RESULT= — never a missing RESULT= a caller could misread. Installed first, so a plan that cannot be
+# read is covered too; the `finally` cleanup has already run when the hook is called.
+def _on_error(etype, value, tb):
+    sys.__excepthook__(etype, value, tb)
+    g = globals()
+    try:
+        if "append_round" in g and "ROUND" in g:
+            g["append_round"](["- result · cannot-run · internal_error:" + etype.__name__])
+    except Exception:
+        pass
+    print("RESULT=cannot-run\nMEASURED=0\nFINDINGS=0\nFAILED=-\nROUND=%s\nEVIDENCE_DIR=-\nREASON=internal_error:%s"
+          % (g.get("ROUND", "-"), etype.__name__))
+    sys.stdout.flush()
+    os._exit(0)
+sys.excepthook = _on_error
+
+# A signal (a tool timeout, Esc) ends the run through the `finally` below, so the server's process group and the
+# browser session are stopped instead of orphaned — an orphaned server would answer the next run's ready URL.
+def _on_signal(signum, frame):
+    raise SystemExit(128 + signum)
+for _sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(_sig, _on_signal)
+MATCHER = os.path.join(script_dir, "permission-rule-match.sh")
+GUARD = os.path.join(os.path.dirname(script_dir), "hooks", "secrets-guard.sh")
+TOOLCHAIN = os.path.join(script_dir, "check-toolchain.sh")
+MARKER = "<!-- craft:visual -->"
+WIDTHS = (768, 1024, 1280, 1920)
+HEIGHT = 900
+READY_TIMEOUT = float(os.environ.get("CRAFT_TEST_VISUAL_READY_TIMEOUT") or 60)
+CALL_TIMEOUT = 90
+
+PAGE_RE = re.compile(r"- page ([a-z0-9][a-z0-9-]*) :: (\S+)")
+MODES_RE = re.compile(r"- modes :: (.+)")
+LOGIN_RE = re.compile(r"- login :: restore ([A-Za-z0-9][A-Za-z0-9._-]*)")
+SERVER_RE = re.compile(r"- server :: (.+?) :: (\S+)")
+SHAPED_RE = re.compile(r"\s*[-*+]\s+(page|modes|login|server)\b.* :: ")
+
+with open(plan, encoding="utf-8", newline="") as fh:
+    original = fh.read()
+lines = open(blanked, encoding="utf-8", newline="").read().split("\n")
+
+def emit(result, measured=0, findings=0, failed=(), rnd="-", evdir="-", reason=None):
+    print("RESULT=" + result)
+    print("MEASURED=%d" % measured)
+    print("FINDINGS=%d" % findings)
+    print("FAILED=" + (",".join(failed) if failed else "-"))
+    print("ROUND=%s" % rnd)
+    print("EVIDENCE_DIR=" + evdir)
+    if reason:
+        print("REASON=" + reason)
+
+def neutral(s):
+    # Text copied into the plan must never open an example region (verify-run.sh's rule, slice-051 R1-1).
+    # ... and no line break, which could start a list item, a `## ` or a `### Run` line inside the round.
+    return (str(s).replace("`", "'").replace("~~~", "~ ~ ~")
+            .replace("<!--", "<! --").replace("-->", "-- >").replace("\r", " ").replace("\n", " "))
+
+def code(s):
+    return "`%s`" % neutral(s)
+
+# --- the slice id (the evidence directory's name) -------------------------------------------------
+m = re.search(r"(?m)^> Slice-ID:\s*(\S+)", original)
+SLICE_ID = re.sub(r"[^a-z0-9-]", "-", (m.group(1) if m else os.path.splitext(os.path.basename(plan))[0]).lower())
+
+# --- parse: the marker inside ## Test Strategy, then the run of `- ` lines ------------------------
+in_ts, markers, ts_lines = False, [], []
+for i, raw in enumerate(lines):
+    line = raw.rstrip("\r")
+    if line.startswith("## "):
+        in_ts = line.strip() == "## Test Strategy"
+        continue
+    if in_ts:
+        ts_lines.append(i)
+        if line.strip() == MARKER:
+            markers.append(i)
+
+pages, modes, login, server, reasons = [], None, None, None, []
+if len(markers) > 1:
+    reasons.append("malformed:%d_markers" % len(markers))
+elif markers:
+    j = markers[0] + 1
+    while j < len(lines) and lines[j].rstrip("\r").startswith("- "):
+        text = lines[j].rstrip("\r")
+        mp, mm, ml, ms = PAGE_RE.fullmatch(text), MODES_RE.fullmatch(text), LOGIN_RE.fullmatch(text), SERVER_RE.fullmatch(text)
+        if mp:
+            name, url = mp.group(1), mp.group(2)
+            if any(p[0] == name for p in pages):
+                reasons.append("malformed:duplicate_page_%s" % name)
+            if not re.match(r"(https?|file)://", url):
+                reasons.append("malformed:url_scheme_line_%d" % (j + 1))
+            pages.append((name, url))
+        elif mm:
+            vals = [v.strip() for v in mm.group(1).split(",") if v.strip()]
+            if modes is not None or not vals or any(v not in ("light", "dark") for v in vals):
+                reasons.append("malformed:modes_line_%d" % (j + 1))
+            modes = list(dict.fromkeys(vals))
+        elif ml:
+            if login is not None:
+                reasons.append("malformed:second_login_line_%d" % (j + 1))
+            login = ml.group(1)
+        elif ms:
+            if server is not None:
+                reasons.append("malformed:second_server_line_%d" % (j + 1))
+            server = (ms.group(1).strip(), ms.group(2))
+            if not re.match(r"https?://", server[1]):
+                reasons.append("malformed:ready_url_line_%d" % (j + 1))
+        else:
+            reasons.append("malformed:line_%d" % (j + 1))
+        j += 1
+    if not pages and not any(r.startswith("malformed:line") for r in reasons):
+        reasons.append("malformed:no_pages")
+    block = set(range(markers[0], j))
+    for k in ts_lines:
+        if k not in block and SHAPED_RE.match(lines[k]):
+            reasons.append("malformed:visual_line_outside_block_line_%d" % (k + 1))
+modes = modes or ["light"]
+
+# --- evidence writer: append one round, everything else byte-identical ------------------------
+def next_round():
+    m = re.search(r"(?m)^## Visual Evidence[ \t]*\r?$", original)
+    if not m:
+        return 1
+    nxt = re.search(r"(?m)^## ", original[m.end():])
+    end = m.end() + nxt.start() if nxt else len(original)
+    return len(re.findall(r"(?m)^### Run \d+ — ", original[m.end():end])) + 1
+
+ROUND = next_round()
+
+def append_round(body_lines, header_extra=""):
+    nl = "\r\n" if "\r\n" in original else "\n"
+    text = original
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    heading = "### Run %d — %s%s" % (ROUND, stamp, header_extra)
+    block = nl.join([heading, ""] + body_lines) + nl
+    m = re.search(r"(?m)^## Visual Evidence[ \t]*\r?$", text)
+    if m:
+        nxt = re.search(r"(?m)^## ", text[m.end():])
+        end = m.end() + nxt.start() if nxt else len(text)
+        section = text[m.end():end].rstrip("\r\n") + nl + nl + block + (nl if nxt else "")
+        text = text[:m.end()] + section + text[end:]
+    else:
+        new = "## Visual Evidence" + nl + nl + block
+        ve = re.search(r"(?m)^## Verification Evidence[ \t]*\r?$", text)
+        nxt = re.search(r"(?m)^## ", text[ve.end():]) if ve else None
+        if ve and nxt:
+            at = ve.end() + nxt.start()
+            text = text[:at] + new + nl + text[at:]
+        else:
+            text = text.rstrip("\r\n") + nl + nl + new
+    d = os.path.dirname(plan) or "."
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".visual-", suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    os.chmod(tmp, os.stat(plan).st_mode & 0o7777)
+    os.replace(tmp, plan)
+
+def stop(reason, body=(), measured=0, findings=0, failed=(), evdir="-"):
+    append_round(list(body) + ["- result · cannot-run · " + neutral(reason)])
+    emit("cannot-run", measured, findings, failed, ROUND, evdir, reason)
+    sys.exit(0)
+
+if reasons:
+    stop(reasons[0] if len(reasons) == 1 else ",".join(reasons))
+
+if not markers:
+    append_round(["- result · none · no `%s` block in `## Test Strategy` — nothing measured" % neutral(MARKER)])
+    emit("none", rnd=ROUND, reason="no_block")
+    sys.exit(0)
+
+# --- the user's rules first: every command the plan makes this helper run, before anything runs --
+def refused_by_rule(command):
+    # None when no deny / ask rule applies; otherwise why (a rule, or doubt — doubt refuses)
+    try:
+        out = subprocess.run(["bash", MATCHER, "--project", project, "--command", command],
+                             capture_output=True, text=True, timeout=60).stdout
+    except Exception:
+        out = ""
+    f = {}
+    for line in out.splitlines():
+        k, _, v = line.partition("=")
+        f.setdefault(k, v)
+    if f.get("MATCH") == "no":
+        return None
+    return ("rule %s (%s) in %s" % (f.get("RULE"), f.get("RULE_KIND"), f.get("RULE_SOURCE"))
+            if f.get("MATCH") == "yes" else "doubt: " + (f.get("REASON") or "matcher_failed"))
+
+if server:
+    why = refused_by_rule(server[0])
+    if why:
+        stop("refused:server", ["- server · %s · refused — %s · nothing ran" % (code(server[0]), neutral(why))])
+for name, url in pages:
+    # A file:// page is read from inside the project only: the screenshot of any other file (a secret one
+    # included) would land in .craft/visual/, which the secrets guard does not cover.
+    if url.startswith("file://"):
+        fpath = os.path.realpath(urllib.request.url2pathname(urllib.parse.urlsplit(url).path))
+        if os.path.commonpath([fpath, project]) != project:
+            stop("refused:file_outside_project:%s" % name,
+                 ["- %s · %s · refused — a file:// page outside the project · nothing ran" % (name, code(url))])
+        # ... and never a secret file: the secrets guard judges it as the Read it amounts to (deny, ask, doubt refuse)
+        event = {"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "craft-visual-measure",
+                 "tool_input": {"file_path": fpath}, "cwd": project}
+        verdict = "error"
+        try:
+            g = subprocess.run(["bash", GUARD], input=json.dumps(event).encode(), capture_output=True, timeout=20,
+                               env=dict(os.environ, CLAUDE_PROJECT_DIR=project))
+            o = g.stdout.decode("utf-8", "replace").strip()
+            if g.returncode == 0 and not o:
+                verdict = "allow"
+            elif o:
+                verdict = json.loads(o).get("hookSpecificOutput", {}).get("permissionDecision", "error")
+        except Exception:
+            verdict = "error"
+        if verdict != "allow":
+            stop("refused:secret_file:%s" % name,
+                 ["- %s · a file:// page the secrets guard does not allow (%s) · nothing ran" % (name, verdict)])
+    # the browser call the plan's URL makes is judged as the user would see it run
+    why = refused_by_rule("agent-browser open " + shlex.quote(url))
+    if why:
+        stop("refused:browser:%s" % name, ["- %s · %s · refused — %s · nothing ran" % (name, code(url), neutral(why))])
+
+# --- the tool: agent-browser present and recent enough (check-toolchain.sh holds the minimum) ----
+# Settings from the human's environment that would save a session, reuse one, or drive their own browser are not
+# passed on: the run uses its own session and saves none (AGENT_BROWSER_ENCRYPTION_KEY stays, --restore needs it).
+AB_ENV = {k: v for k, v in os.environ.items() if k not in (
+    "AGENT_BROWSER_RESTORE", "AGENT_BROWSER_RESTORE_SAVE", "AGENT_BROWSER_SESSION", "AGENT_BROWSER_SESSION_NAME",
+    "AGENT_BROWSER_STATE", "AGENT_BROWSER_PROFILE", "AGENT_BROWSER_AUTO_CONNECT", "AGENT_BROWSER_CDP",
+    "AGENT_BROWSER_PROVIDER", "AGENT_BROWSER_COLOR_SCHEME")}
+
+if not shutil.which("agent-browser"):
+    stop("agent_browser_missing")
+try:
+    tc = subprocess.run(["bash", TOOLCHAIN], capture_output=True, text=True, timeout=60, env=AB_ENV).stdout
+except Exception:
+    tc = ""
+ab = dict(l.partition("=")[::2] for l in tc.splitlines() if "=" in l).get("AGENT_BROWSER", "unknown")
+if ab != "ok":
+    stop("agent_browser_" + re.sub(r"[^a-z0-9]", "_", ab or "unknown"))
+
+# --- the evidence directory, ignoring itself --------------------------------------------------
+vroot = os.path.join(project, ".craft", "visual")
+base = os.path.join(vroot, SLICE_ID)
+rundir = os.path.join(base, "run-%d" % ROUND)
+os.makedirs(rundir, exist_ok=True)
+gi = os.path.join(vroot, ".gitignore")
+if not os.path.exists(gi):
+    with open(gi, "w") as fh:
+        fh.write("# CRAFT visual evidence (scripts/visual-measure.sh) — never committed\n*\n")
+EVDIR = os.path.relpath(rundir, project)
+
+# --- the server -------------------------------------------------------------------------------
+srv = None
+def stop_server():
+    if srv is not None:
+        try:
+            os.killpg(srv.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        try:
+            srv.wait(timeout=10)
+        except Exception:
+            pass
+
+def answers(url, timeout=3, below=500, also=()):
+    # True when the URL answers with a status below `below` (or one of `also`). A server is ready at any status
+    # below 500; a page must answer below 400 — an error page measured is no pass.
+    try:
+        # unverified on purpose: the probe sends no credentials and only asks for a status; a local dev CA (mkcert,
+        # valet secure) that the browser trusts is missing from Python's store, and the browser judges the certificate
+        with urllib.request.urlopen(url, timeout=timeout, context=ssl._create_unverified_context()) as r:
+            return r.status < below or r.status in also, "HTTP %d" % r.status
+    except urllib.error.HTTPError as e:
+        return e.code < below or e.code in also, "HTTP %d" % e.code
+    except Exception as e:
+        return False, type(e).__name__
+
+def no_query(url):
+    # a redirect target is written without its query and fragment: a login redirect can carry a code or a token
+    u = urllib.parse.urlsplit(url or "")
+    return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, "", ""))
+
+body = []
+if server:
+    # Something already answering the ready URL (the human's dev server, an orphan) would be measured in place of
+    # the block's server, which then fails to bind — doubt, never a measurement of the wrong server.
+    if answers(server[1], timeout=2)[0]:
+        stop("server_port_in_use", ["- server · %s · %s already answers before the start" % (code(server[0]), code(server[1]))],
+             evdir=EVDIR)
+    log = open(os.path.join(rundir, "server.log"), "wb")
+    try:   # a signal or an error during the ready wait stops the server's group too
+        srv = subprocess.Popen(["bash", "-c", server[0]], cwd=project, stdin=subprocess.DEVNULL,
+                               stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        t0, ready = time.time(), False
+        while time.time() - t0 < READY_TIMEOUT:
+            if srv.poll() is not None:
+                break
+            if answers(server[1], timeout=2)[0]:
+                ready = True
+                break
+            time.sleep(0.5)
+    except BaseException:
+        stop_server()
+        raise
+    if not ready:
+        rc = srv.poll()
+        stop_server()
+        stop("server_not_ready" + (":exited_%d" % rc if rc is not None else ":timeout_%ds" % READY_TIMEOUT),
+             ["- server · %s · not ready at %s" % (code(server[0]), code(server[1]))], evdir=EVDIR)
+    body.append("- server · %s · ready at %s after %.1fs" % (code(server[0]), code(server[1]), time.time() - t0))
+
+# --- the browser -----------------------------------------------------------------------------
+SESSION = "craft-visual-%s-%d" % (SLICE_ID, os.getpid())
+FLAGS = ["--session", SESSION] + (["--restore", login, "--restore-save", "never"] if login else []) + ["--json"]
+
+def ab_call(*args):
+    try:
+        p = subprocess.run(["agent-browser"] + FLAGS + [str(a) for a in args], cwd=base, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=CALL_TIMEOUT, env=AB_ENV)
+    except Exception as e:
+        return False, None, type(e).__name__
+    for line in reversed(p.stdout.strip().splitlines()):
+        try:
+            j = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(j, dict) and "success" in j:
+            return bool(j.get("success")) and p.returncode == 0, (j.get("data") or {}), j.get("error")
+    return False, None, (p.stderr.strip().splitlines() or ["no output"])[-1][:200]
+
+MEASURE_JS = r"""(() => {
+  const de = document.documentElement;
+  const name = (e) => {
+    let s = e.tagName.toLowerCase();
+    if (e.id) return s + '#' + e.id;
+    const c = Array.from(e.classList).slice(0, 2);
+    return c.length ? s + '.' + c.join('.') : s;
+  };
+  const path = (e) => {
+    if (e === document.body || e === de) return e.tagName.toLowerCase();
+    const parts = [];
+    for (let i = 0; i < 3 && e && e.nodeType === 1 && e !== document.body && e !== de; i++) {
+      parts.unshift(name(e));
+      if (e.id) break;
+      e = e.parentElement;
+    }
+    return parts.join(' > ');
+  };
+  const hits = [];
+  for (const el of (document.body ? [document.body, ...document.body.querySelectorAll('*')] : [])) {
+    if (el.clientWidth === 0) continue;
+    const over = el.scrollWidth - el.clientWidth;
+    if (over <= 1) continue;
+    const cs = getComputedStyle(el);
+    if (cs.overflowX === 'auto' || cs.overflowX === 'scroll' || cs.textOverflow === 'ellipsis') continue;
+    // hidden by design (an .sr-only label, a clipped or invisible box) is no visible overflow
+    const box = el.getBoundingClientRect();
+    if (box.width <= 1 || box.height <= 1 || cs.visibility === 'hidden') continue;
+    if ((cs.clip && cs.clip !== 'auto') || /inset\((50|100)%/.test(cs.clipPath || '')) continue;
+    hits.push([el, over]);
+  }
+  const inner = hits.filter(([el]) => !hits.some(([o]) => o !== el && el.contains(o)));
+  const offenders = inner.slice(0, 20).map(([el, over]) => {
+    let widest = null, w = -1;
+    for (const c of el.children) { const r = c.getBoundingClientRect(); if (r.width > w) { w = r.width; widest = c; } }
+    return { sel: path(el), over: over, widest: widest ? path(widest) : '' };
+  });
+  const nav = performance.getEntriesByType('navigation')[0];
+  return { status: nav && nav.responseStatus ? nav.responseStatus : 0, href: location.href, innerWidth: innerWidth, dark: matchMedia('(prefers-color-scheme: dark)').matches,
+           page: { sw: de.scrollWidth, cw: de.clientWidth }, offenders: offenders };
+})()"""
+
+def same_page(a, b):
+    norm = lambda u: re.sub(r"#.*$", "", u or "").rstrip("/")
+    return norm(a) == norm(b)
+
+SETTLE_GAP, SETTLE_TRIES = 0.3, 10
+
+def measure_settled(name, w, mode):
+    # A page rendered by script after load (an SPA fetching its data) is measured only once two measurements
+    # SETTLE_GAP apart agree; a page that never holds still within SETTLE_TRIES reads cannot-run.
+    last = None
+    for _ in range(SETTLE_TRIES):
+        ok, data, err = ab_call("eval", MEASURE_JS)
+        r = (data or {}).get("result") if ok else None
+        if not isinstance(r, dict):
+            stop("measure_failed:%s@%d/%s" % (name, w, mode), body + ["- %s · %d · %s · the measurement failed (%s)" % (name, w, mode, neutral(err))],
+                 measured, findings, failed, EVDIR)
+        sig = json.dumps(r, sort_keys=True)
+        if sig == last:
+            return r
+        last = sig
+        time.sleep(SETTLE_GAP)
+    stop("not_settled:%s@%d/%s" % (name, w, mode), body + ["- %s · %d · %s · the page did not hold still within %d measurements" % (name, w, mode, SETTLE_TRIES)],
+         measured, findings, failed, EVDIR)
+
+measured, findings, failed = 0, 0, []
+try:
+    for name, url in pages:
+        if not url.startswith("file://"):
+            # an error page measured is no pass; behind a login, 401 / 403 without the session is expected
+            up, why = answers(url, timeout=10, below=400, also=(401, 403) if login else ())
+            if not up:
+                stop("page_unreachable:%s" % name, body + ["- %s · %s · unreachable (%s)" % (name, code(url), neutral(why))],
+                     measured, findings, failed, EVDIR)
+        else:
+            if not os.path.exists(urllib.request.url2pathname(url[len("file://"):])):
+                stop("page_unreachable:%s" % name, body + ["- %s · %s · no such file" % (name, code(url))],
+                     measured, findings, failed, EVDIR)
+        ok, _, err = ab_call("open", url)
+        if not ok:
+            stop("page_unreachable:%s" % name, body + ["- %s · %s · the browser could not open it (%s)" % (name, code(url), neutral(err))],
+                 measured, findings, failed, EVDIR)
+        # Network quiet first (data a page fetches after load); a page that never gets quiet (polling, a socket) is
+        # still measured — measure_settled() decides whether it holds still.
+        ok, _, err = ab_call("wait", "--load", "networkidle")
+        if not ok:
+            body.append("- %s · network not idle (%s) — measured once the layout held still" % (name, neutral(err)))
+        for mode in modes:
+            ok, _, err = ab_call("set", "media", mode)
+            if not ok:
+                stop("mode_not_applied:%s" % mode, body, measured, findings, failed, EVDIR)
+            for w in WIDTHS:
+                ok, _, err = ab_call("set", "viewport", w, HEIGHT)
+                if not ok:
+                    stop("viewport_not_applied:%d" % w, body, measured, findings, failed, EVDIR)
+                r = measure_settled(name, w, mode)
+                if not same_page(r.get("href"), url):
+                    stop("redirected:%s" % name, body + ["- %s · %s · redirected to %s (a login, an expired session?)" % (name, code(url), code(no_query(r.get("href"))))],
+                         measured, findings, failed, EVDIR)
+                if (r.get("status") or 0) >= 400:
+                    stop("page_status:%s:%d" % (name, r.get("status")), body + ["- %s · %s · the browser got HTTP %d" % (name, code(url), r.get("status"))],
+                         measured, findings, failed, EVDIR)
+                if r.get("innerWidth") != w:
+                    stop("viewport_not_applied:%d" % w, body + ["- %s · %d · %s · the viewport reads %s px" % (name, w, mode, r.get("innerWidth"))],
+                         measured, findings, failed, EVDIR)
+                if bool(r.get("dark")) != (mode == "dark"):
+                    stop("mode_not_applied:%s" % mode, body + ["- %s · %d · %s · prefers-color-scheme does not match" % (name, w, mode)],
+                         measured, findings, failed, EVDIR)
+                shot = os.path.join(rundir, "%s-%d-%s.png" % (name, w, mode))
+                ok, _, err = ab_call("screenshot", shot)
+                if not ok or not os.path.exists(shot):
+                    stop("screenshot_failed:%s@%d/%s" % (name, w, mode), body, measured, findings, failed, EVDIR)
+                found = []
+                pg = r.get("page") or {}
+                if (pg.get("sw") or 0) - (pg.get("cw") or 0) > 1:
+                    found.append("page %d px > viewport %d px" % (pg.get("sw"), pg.get("cw")))
+                for o in r.get("offenders") or []:
+                    found.append("%s +%s px%s" % (o.get("sel"), o.get("over"),
+                                                   " (widest: %s)" % o.get("widest") if o.get("widest") else ""))
+                measured += 1
+                rel = os.path.relpath(shot, project)
+                if found:
+                    findings += 1
+                    failed.append("%s@%d/%s" % (name, w, mode))
+                    body.append("- %s · %d · %s · fail · %s · %s" % (name, w, mode, neutral("; ".join(found)), code(rel)))
+                else:
+                    body.append("- %s · %d · %s · pass · %s" % (name, w, mode, code(rel)))
+    # a server that died during the run may have left the pages to something else on its port
+    if srv is not None and srv.poll() is not None:
+        stop("server_exited_during_run:%d" % srv.returncode, body, measured, findings, failed, EVDIR)
+finally:
+    ab_call("close")
+    stop_server()
+
+result = "fail" if findings else "pass"
+body.append("- result · %s · %s" % (result, "%d of %d measurements with findings" % (findings, measured)
+                                      if findings else "%d measurements, no finding" % measured))
+append_round(body, " · evidence: %s/" % EVDIR)
+emit(result, measured, findings, failed, ROUND, EVDIR)
+PY
