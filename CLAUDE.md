@@ -165,7 +165,7 @@ bash scripts/test-epic-entry-link.sh
 
 # Example regions — scripts/example-regions.sh is the ONE answer to "is this line an example
 # rather than content?", shared by every parser of the plan files (epic-entry-link.sh, review-findings-state.sh,
-# verify-run.sh, usage-state.sh, autopilot-log.sh, autopilot-briefing.sh, epic-close-state.sh, flow-state.sh,
+# verify-run.sh, visual-measure.sh, usage-state.sh, autopilot-log.sh, autopilot-briefing.sh, epic-close-state.sh, flow-state.sh,
 # epic-digest.sh, plan-gate-state.sh, prime-report.sh, knowledge-index.sh, reference-section.sh) and by test-workflow-status-graph.sh, test-model-enum.sh and
 # test-choice-prompts.sh. Four scripts used to decide it separately
 # with naive parity toggles and demonstrably disagreed. It PARSES the constructs instead of
@@ -474,18 +474,36 @@ bash scripts/test-secrets-setup.sh
 # runs, a time bound (1 MB over 10,000 files), the hooks.json pin and mutated guard copies that go red — under the running bash and a real /bin/bash 3.2. Keep green.
 bash scripts/test-secrets-mask.sh
 
+# Visual measure — scripts/visual-measure.sh (slice-113, D44, epic-009) is the measurable half of the browser check before
+# hand-over: it reads a slice plan's <!-- craft:visual --> block in ## Test Strategy (pages, optional modes / login / server;
+# the grammar is in its header), judges the server command against the user's deny / ask rules first, starts it in its own
+# process group and stops it after, drives agent-browser per page × width (768 / 1024 / 1280 / 1920) × mode, measures
+# horizontal overflow (the page, and an element past its box that does not scroll on purpose) with a screenshot each into a
+# self-ignored .craft/visual/<slice-id>/run-<r>/, and appends a round under ## Visual Evidence. A check that cannot run says
+# why (RESULT=cannot-run, exit 0 — an internal error too) and never passes. Covers, against an agent-browser stub: none /
+# fenced / malformed blocks, pass counts, page and container overflow, the cannot-run reasons (tool missing / too old,
+# python3 missing, unreachable, an error page, redirected — the query never written —, never holding still, viewport or
+# mode not applied, a screenshot not written, a server on its port already, never ready or gone during the run, a server or
+# browser command refused by a deny / ask rule, a file:// page outside the project or a secret one), the human's
+# AGENT_BROWSER_* session settings filtered, login only as --restore <key> --restore-save never with no cookies / storage /
+# state command, agent-browser's working directory, a SIGTERM during the server's wait, append-only rounds, the section's
+# placement, self-ignore and tree-dirt-state.sh; then real http.servers from the block, and a real browser run (a too-wide
+# table, a table rendered after load and html,body{overflow-x:hidden} fail and are named; overflow-x: auto, an ellipsis
+# and an .sr-only label do not; a 404 page is cannot-run) — agent-browser not usable prints a SKIP line. Keep green.
+bash scripts/test-visual-measure.sh
+
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
 # verified with Claude Code 2.1.270):
 claude --plugin-dir /path/to/this/repo
 ```
 
 This repo has no build tooling and no conventional test framework — it ships Markdown
-commands/skills, JSON manifests, and Bash hooks. The thirty-four harnesses above are the
+commands/skills, JSON manifests, and Bash hooks. The thirty-five harnesses above are the
 exception: they cover the `hooks/` + `scripts/` Bash surface, the phase-transition
 graph the command Markdown encodes, the published docs-site's sync with the
 plugin surface, the plugin runtime's drift from the working tree, the required toolchain,
 the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the secrets guard, its onboarding helper, the secrets mask, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the one reader of a reference section, the statusline tap's wiring, the single declaration of the allowed model values, the
-single definition of what counts as an example rather than content, delete-safe closing, and the autopilot's verification by command.
+single definition of what counts as an example rather than content, delete-safe closing, the autopilot's verification by command, and the visual check's measurement.
 
 ## Dogfooding Is Not Self-Verification
 
