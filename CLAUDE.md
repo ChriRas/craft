@@ -250,7 +250,9 @@ bash scripts/test-plan-gate-state.sh
 # Phase-7 candidates (matched at the line start), then the epic plan's ## UX Demo Script byte-equal. The master wrote
 # this block from memory before (slice-056 probes 3 and 4). Covers the exact block, the demo script byte-equal, CRLF,
 # first-sentence rules, fenced decoys, and named errors that print nothing on stdout (a slice not landed, an archive
-# missing or doubled, no ## What, no demo script). Keep green.
+# missing or doubled, no ## What, no demo script). Since slice-117 also one `visual:` line per slice (its demo block's
+# `- Visual check:` line) and, for an epic plan with a visual block, one `epic check:` line from
+# visual-findings-state.sh gate (closed without a branch, open on a fresh passing check). Keep green.
 bash scripts/test-epic-digest.sh
 
 # Autopilot budget guard — scripts/usage-state.sh is the one judge of whether the plan's usage windows allow an autopilot
@@ -543,18 +545,33 @@ bash scripts/test-visual-measure.sh
 # mutated copies that go red. Keep green.
 bash scripts/test-visual-findings-state.sh
 
+# Epic visual gate — the epic check before an autopilot run's merge question (slice-117, D44 → Evidence): as each slice
+# lands, scripts/visual-measure.sh --collect carries its <!-- craft:visual --> block into the epic plan's ## Test Strategy
+# (pages united, an equal line once; a page named by another URL or a differing login / server / design line is a
+# `- conflict ::` line, which the epic measure reads as cannot-run), and scripts/visual-findings-state.sh gate is the lock
+# before a5: open without a block, or on a passing check / the human's `accept` newer than the epic branch's last commit
+# outside .claude/plans/ — with every slice's demo block carrying a `- Visual check:` line of a3's four forms; closed
+# otherwise, with REASON=. Covers collect (placement above ## UX Demo Script, idempotency, union — light never dropped —, every conflict kind, none /
+# malformed writing nothing, a section without a block, a fenced decoy, CRLF, an unwritable plan, usage), gate against real
+# git fixtures (pass, older, a plans-only commit that does not age the check, fail, cannot-run, no check, accepted then
+# aged, slice_unchecked — each of a3-visual's four phrases read off the section and passed —, branch_unreadable, no block,
+# read-only, usage, the epic note of `accept`), and the pins on references/execute.md (a3 → a3-visual → a4-epic-check: the
+# gate, the budget guard and a leftover server's stop before the measure, the stop's next steps per reason → a5's gate
+# first; a4's budget stop before the epic check), the router's map and agents/ui-checker.md — mutated copies go red. Keep green.
+bash scripts/test-epic-visual-gate.sh
+
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
 # verified with Claude Code 2.1.270):
 claude --plugin-dir /path/to/this/repo
 ```
 
 This repo has no build tooling and no conventional test framework — it ships Markdown
-commands/skills, JSON manifests, and Bash hooks. The thirty-six harnesses above are the
+commands/skills, JSON manifests, and Bash hooks. The thirty-seven harnesses above are the
 exception: they cover the `hooks/` + `scripts/` Bash surface, the phase-transition
 graph the command Markdown encodes, the published docs-site's sync with the
 plugin surface, the plugin runtime's drift from the working tree, the required toolchain,
 the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the secrets guard, its onboarding helper, the secrets mask, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the one reader of a reference section, the statusline tap's wiring, the single declaration of the allowed model values, the
-single definition of what counts as an example rather than content, delete-safe closing, the autopilot's verification by command, the visual check's measurement, and its judgement.
+single definition of what counts as an example rather than content, delete-safe closing, the autopilot's verification by command, the visual check's measurement, its judgement, and the epic check's gate before the merge question.
 
 ## Dogfooding Is Not Self-Verification
 

@@ -245,7 +245,9 @@ When you have an epic with multiple slices that can run in parallel, hand the bu
                                       # no halt between them; Phase 5 is verified by command from the plan's
                                       # <!-- craft:verify --> block (your deny/ask rules checked first); stops only where
                                       # a human is needed (re-run to resume) — and before your usage windows
-                                      # run out (usage tap, see Requirements); at the end a generated digest
+                                      # run out (usage tap, see Requirements); after the last slice one
+                                      # browser check across the epic's pages, locked before the sign-off
+                                      # (a finding stops the run); at the end a generated digest
                                       # (scripts/epic-digest.sh) with the UX demo script as written and
                                       # "merge into main?" — main is untouched and the run locked until you answer
 /craft:commit                         # after the [Y] merge (direct): closes the epic — decisions walk, epic archive

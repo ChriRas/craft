@@ -143,7 +143,9 @@ D44 hands on to a building slice stands under its *Not decided here*.
 - **When** — autopilot: per slice after the checks by command, before Phase 8; once across the epic on the epic branch
   before a5. Interactive: `/craft:test` 5a runs the same check before the human gets the demo. One helper, one agent.
   *Builds it:* `slice-visual-check` (per slice, interactive 5a — slice-114; per slice in an autopilot run, after the
-  checks by command — slice-116, step 0b), `epic-visual-check-gate` (the epic check).
+  checks by command — slice-116, step 0b), `epic-visual-check-gate` (the epic check — slice-117: `/craft:execute` →
+  `a4-epic-check`, after the last slice and before a5; the pages are the slices' own, carried into the epic plan by
+  `visual-measure.sh --collect` as each slice lands, a3-visual; the checker walks the whole UX Demo Script).
 - **UI detection** — the stack-pack declares its UI paths (views, CSS, components), matched against the slice's diff; a
   plan field names the pages to check and overrides the match; without a pack only the plan field counts; in doubt the
   slice has a UI. A slice without a UI keeps D35 alone; a backend-only project's API / end-to-end tests take the
@@ -153,7 +155,13 @@ D44 hands on to a building slice stands under its *Not decided here*.
   committed; the a5 digest shows one line per slice and one for the epic check. A visible layout defect is at least
   Light, an unusable page Heavy. The lock before a5 is a helper: a passed epic check newer than the epic branch's last
   commit, and no slice with a UI without its passed check. *Builds it:* `slice-visual-check` (the section),
-  `epic-visual-check-gate` (the digest lines and the lock before a5).
+  `epic-visual-check-gate` (the digest lines and the lock before a5) — slice-117: `visual-findings-state.sh gate`. "The
+  epic branch's last commit" is the newest one touching anything outside `.claude/plans/` (plan bookkeeping changes no
+  page); a slice's check is its demo block's `- Visual check:` line, which a3 writes from `land`'s reason. A finding
+  in the epic check is a stop, never a self-correction: the human plans a correction slice or accepts the findings with
+  `visual-findings-state.sh accept` on the epic plan (run by the human as a `!` command), which the gate counts like a
+  pass while no code commit is newer (user, 2026-12-20). Two slices that name one page by different URLs, or bring
+  different login / server / design lines, are a `- conflict ::` line in the epic block — doubt, never a guess.
 - **Loop cap** — three rounds of check → finding → fix → check, then a stop with every round's evidence; a finding that
   comes back stops earlier, like the ping-pong breaker; overridable per project. *Builds it:* `slice-visual-check` —
   slice-116 (`visual-findings-state.sh loop`, derived from `## Visual Evidence`; a Heavy finding at the same
