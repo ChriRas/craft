@@ -135,13 +135,15 @@ a check?) and *Design reference*. D44 is the decision: where a bullet here says 
 D44 hands on to a building slice stands under its *Not decided here*.
 
 - **D35** — a new D44 extends D35: Phase 5 in an autopilot run is the checks by command and, for a slice with a UI, a
-  browser check; D35 itself is unchanged and points to D44. *Builds it:* `slice-visual-check`.
+  browser check; D35 itself is unchanged and points to D44. *Builds it:* `slice-visual-check` — the autopilot's Phase 5
+  part is `visual-check-loop` (slice-116: `/craft:test` → Subagent Mode step 0b).
 - **Checker** — an agent of its own with a fresh context (working name `ui-checker`), model opus: it drives
   `agent-browser` through Bash, sees the screenshots through Read, classifies only, never fixes; the builder does not
   sign off its own work. The measurable part (overflow per width) is a helper's. *Builds it:* `slice-visual-check`.
 - **When** — autopilot: per slice after the checks by command, before Phase 8; once across the epic on the epic branch
   before a5. Interactive: `/craft:test` 5a runs the same check before the human gets the demo. One helper, one agent.
-  *Builds it:* `slice-visual-check` (per slice, interactive 5a), `epic-visual-check-gate` (the epic check).
+  *Builds it:* `slice-visual-check` (per slice, interactive 5a — slice-114; per slice in an autopilot run, after the
+  checks by command — slice-116, step 0b), `epic-visual-check-gate` (the epic check).
 - **UI detection** — the stack-pack declares its UI paths (views, CSS, components), matched against the slice's diff; a
   plan field names the pages to check and overrides the match; without a pack only the plan field counts; in doubt the
   slice has a UI. A slice without a UI keeps D35 alone; a backend-only project's API / end-to-end tests take the
@@ -153,7 +155,10 @@ D44 hands on to a building slice stands under its *Not decided here*.
   commit, and no slice with a UI without its passed check. *Builds it:* `slice-visual-check` (the section),
   `epic-visual-check-gate` (the digest lines and the lock before a5).
 - **Loop cap** — three rounds of check → finding → fix → check, then a stop with every round's evidence; a finding that
-  comes back stops earlier, like the ping-pong breaker; overridable per project. *Builds it:* `slice-visual-check`.
+  comes back stops earlier, like the ping-pong breaker; overridable per project. *Builds it:* `slice-visual-check` —
+  slice-116 (`visual-findings-state.sh loop`, derived from `## Visual Evidence`; a Heavy finding at the same
+  `<page>@<where>` as in the round before is the one that comes back). The cap is fixed at 3 there; the per-project
+  override is a follow-up (user, 2026-12-20).
 - **Login** — a test account from the project's seed (local, public in the repo) is used as it stands; otherwise the
   human logs in once, headed, with `agent-browser --restore <project key>`, and agent-browser keeps the session in its
   own state directory outside the project; the check restores it through the key. CRAFT names a key, never a file — the
@@ -177,7 +182,9 @@ D44 hands on to a building slice stands under its *Not decided here*.
   it:* `slice-visual-check`.
 - **Cannot run** — no browser, no server, an expired session: autopilot — a ⛔ stop with the reason and the exact
   command to go on, the slice does not land, a5 stays locked; interactive — the human gets the reason and decides. Never
-  a silent skip, never a marked line instead. *Builds it:* `slice-visual-check` (per slice), `epic-visual-check-gate`
+  a silent skip, never a marked line instead. *Builds it:* `slice-visual-check` (per slice — slice-116: the stop
+  writes `blocked` at `testing` with the escalation package; a3's lock `visual-findings-state.sh land`, which a human's
+  `[W]` after the stop releases through `accept` — review R1-1), `epic-visual-check-gate`
   (before a5).
 
 ## Sources

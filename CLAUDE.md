@@ -226,7 +226,8 @@ bash scripts/test-delete-safe.sh
 # scripts/verify-run.sh parses a slice plan's <!-- craft:verify --> block (a single-line marker inside ## Test
 # Strategy, never a fence — example-regions.sh decides what is an example), judges EVERY check command against the
 # user's deny / ask rules before anything runs (scripts/permission-rule-match.sh — the one matcher, shared with
-# delete-mode.sh, subcommand-aware like Claude Code: compound commands, substitutions, wrappers, assignments), runs
+# delete-mode.sh, subcommand-aware like Claude Code: compound commands, substitutions, wrappers — `exec` too since
+# slice-116 —, assignments), runs
 # the checks with a timeout and appends the evidence round to the plan itself. Covers pass / fail / none / malformed /
 # refused (a subcommand rule, an ask rule, every settings level, doubt — and that nothing ran), timeouts, append-only
 # rounds, `--only` (a named subset — the autopilot debug loop's verdict, slice-053; its round never reads as a Phase-5
@@ -506,7 +507,11 @@ bash scripts/test-secrets-mask.sh
 # session of its own with no saved state — review R1-4; the harness's human logs in through the server, never the
 # helper's session); a save the headless restore does not confirm reads saved-unverified (R1-5). A headed save (or an --allow-file-access start) is an explicit `launch` action the policy judges (B1): the stub
 # denies it where a policy lacks `launch`, a headed save passes, a copy without it reads not-saved with agent-browser's
-# `✗` line as ERROR=, and a real start passes under each policy. Keep green.
+# `✗` line as ERROR=, and a real start passes under each policy. Since slice-116 `--serve start|stop` runs the block's
+# server for the ui-checker of an autopilot run: against a real http.server, started and left running without holding
+# the caller's pipe, its state in .craft/visual/<slice-id>/server.json, start twice refused, stop ending the whole process
+# group, a deny / ask rule (also through `exec`), a port in use and a server never ready refused with nothing left running,
+# a recorded number another process now holds never signalled, and the plan never written. Keep green.
 bash scripts/test-visual-measure.sh
 
 # Visual findings — scripts/visual-findings-state.sh (slice-114, D44, epic-009) is the record of the ui-checker agent's judgement:
@@ -526,7 +531,16 @@ bash scripts/test-visual-measure.sh
 # slice-115 also visual-browser.sh's three action policies (measure / checker / login: default deny, agent-browser's action
 # names, `launch` in each, no cookies / storage / state, evaluate only for the measure) and the login it reads from the slice plan itself
 # (one plan, through visual-measure.sh --login): restoreStatus `loaded` passes, any other status exits 5 with SESSION= and
-# SAVE_CMD= and holds the page's output back; pins on ui-checker.md and 5a (the expired session, the save command). Keep green.
+# SAVE_CMD= and holds the page's output back; pins on ui-checker.md and 5a (the expired session, the save command). Since
+# slice-116 (`visual-check-loop`) also `loop` — the autopilot's check → finding → fix → check rounds, derived from
+# ## Visual Evidence and never stored: the failing rounds since the last pass, CAP=3, TRIP=cap or returning (a Heavy finding
+# at the same <page>@<where> as in the round before; Light never), a cannot-run round neither counting nor resetting — and
+# `land`, /craft:execute a3's lock (no block or Phase 5 by the human: yes; block + fail / cannot-run / none / stale, or a
+# full verification round after the passing check: no) — and `accept` (review R1-1): the human's `[W]` in an interactive
+# /craft:test records an `### Accepted` round that `land` lands on (accepted_by_human) while it is the section's last and
+# no full verification round is newer, and that `loop` reads like a pass; plus the pins on /craft:test's Subagent Mode
+# step 0b (which never runs `accept`), its `[W]` branch, the slice-builder, a3 and the planner's visual-block rule, with
+# mutated copies that go red. Keep green.
 bash scripts/test-visual-findings-state.sh
 
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
