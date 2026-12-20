@@ -8,7 +8,7 @@
 #
 # The fixture project holds REAL secret files, each carrying one canary value. Every case feeds a real PreToolUse
 # event into the hook and asserts the verdict (deny / allow) AND that the canary appears in no output of the hook
-# (stdout, stderr). Every case runs twice — under the bash this harness runs in and under /bin/bash (3.2 on macOS) —
+# (stdout, stderr) — the saved agent-browser sessions under a fixture HOME (slice-115) too. Every case runs twice — under the bash this harness runs in and under /bin/bash (3.2 on macOS) —
 # and a run that prints anything on stderr fails (a 3.2 run skips a failing command and carries on green).
 # The pins bind TEXT: the hooks.json entry (its own entry, matcher, onFailure block, the quoted command), the
 # header's default lists against the hook's own (`--defaults`), and the marked rule sentence
@@ -450,6 +450,79 @@ case_ "Read keys/id_rsa (rules.md: - !id_rsa)"    allow "$(read_ev "$E/keys/id_r
 case_ "Read an id_rsa outside the project (- !id_rsa does not reach it)" deny "$(read_ev "$ROOT/outside/id_rsa" "$E")" "$E"
 HOOK_HOME="$ROOT/home"
 case_ "Read ~/.netrc (rules.md: - !~/.netrc is ignored)" deny "$(read_ev "$ROOT/home/.netrc" "$E")" "$E"
+HOOK_HOME=""
+
+echo "== agent-browser sessions (slice-115): the saved state is a secret, a session is never loaded directly"
+AB="$ROOT/home/.agent-browser"
+mkdir -p "$AB/sessions" "$AB/namespaces/team/state/sessions"
+printf '{"cookies":[{"name":"sid","value":"%s"}]}\n' "$CANARY" > "$AB/sessions/app-craft-login-app.json"
+printf '{"cookies":[{"name":"sid","value":"%s"}]}\n' "$CANARY" > "$AB/namespaces/team/state/sessions/app-mine.json"
+while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep '^AGENT_BROWSER_')   # the human's settings judge nothing here
+HOOK_HOME="$ROOT/home"
+case_ "Read a saved session (~/.agent-browser/sessions/*)"                 deny "$(read_ev "$AB/sessions/app-craft-login-app.json")" "$P" "" ".agent-browser/sessions"
+case_ "Read a saved session under a namespace"                             deny "$(read_ev "$AB/namespaces/team/state/sessions/app-mine.json")"
+case_ "Bash: cat ~/.agent-browser/sessions/* (a glob word expands to one)" deny "$(bash_ev 'cat ~/.agent-browser/sessions/*')"
+case_ "Bash: ls ~/.agent-browser/sessions (metadata only)"                allow "$(bash_ev 'ls ~/.agent-browser/sessions')"
+case_ "Grep over ~/.agent-browser/sessions"                                deny "$(ev Grep "{\"pattern\":\"sid\",\"path\":\"$AB/sessions\"}")"
+case_ "agent-browser --restore <key> (loads a saved session)"             deny "$(bash_ev 'agent-browser --restore app open https://example.org')" "$P" "" "loads a saved browser session"
+case_ "agent-browser … --restore=<key> after the command"                 deny "$(bash_ev 'agent-browser open https://example.org --restore=app')"
+case_ "agent-browser --restore with no value (the session as the key)"    deny "$(bash_ev 'agent-browser --session mine --restore open https://example.org')"
+case_ "agent-browser --session-name (the legacy key)"                     deny "$(bash_ev 'agent-browser --session-name app open https://example.org')"
+case_ "agent-browser --state <file>"                                      deny "$(bash_ev 'agent-browser --state auth.json open https://example.org')"
+case_ "agent-browser --profile <dir> (the human's browser profile)"       deny "$(bash_ev 'agent-browser --profile ~/chrome open https://example.org')"
+case_ "AGENT_BROWSER_RESTORE=<key> agent-browser …"                        deny "$(bash_ev 'AGENT_BROWSER_RESTORE=app agent-browser open https://example.org')"
+case_ "env AGENT_BROWSER_STATE=<file> agent-browser …"                     deny "$(bash_ev 'env AGENT_BROWSER_STATE=s.json agent-browser open https://example.org')"
+case_ "export AGENT_BROWSER_SESSION_NAME=…; agent-browser …"               deny "$(bash_ev 'export AGENT_BROWSER_SESSION_NAME=app; agent-browser open https://example.org')"
+case_ "npx agent-browser --restore <key>"                                  deny "$(bash_ev 'npx -y agent-browser --restore app open https://example.org')"
+case_ "agent-browser --session craft-ui-checker-… snapshot (CRAFT's own)"  deny "$(bash_ev 'agent-browser --session craft-ui-checker-slice-900 snapshot')" "$P" "" "one of CRAFT's browser sessions"
+case_ "agent-browser --session=craft-visual-… eval document.cookie"        deny "$(bash_ev 'agent-browser --session=craft-visual-slice-900-1 eval document.cookie')"
+case_ "AGENT_BROWSER_SESSION=craft-login-app agent-browser cookies"        deny "$(bash_ev 'AGENT_BROWSER_SESSION=craft-login-app agent-browser cookies')"
+case_ "agent-browser --session \"\$S\" cookies get (a session it cannot know)" deny "$(bash_ev 'agent-browser --session "$S" cookies get')" "$P" "" "cannot know"
+case_ "agent-browser --session \"\$S\" open … (any command: doubt, R1-3)" deny "$(bash_ev 'agent-browser --session "$S" open "javascript:document.title=document.cookie"')" "$P" "" "cannot know"
+case_ "agent-browser --session=\$S get title"                              deny "$(bash_ev 'agent-browser --session=$S get title')"
+case_ "agent-browser open … (the human's default session, no restore)"    allow "$(bash_ev 'agent-browser open https://example.org')"
+case_ "agent-browser --session mine eval … (the human's own, no restore)" allow "$(bash_ev 'agent-browser --session mine eval document.title')"
+case_ "agent-browser --restore-save never --restore-check-text … (no key loaded)" allow "$(bash_ev 'agent-browser --restore-save never --restore-check-text Welcome open https://example.org')"
+case_ "bash scripts/visual-browser.sh … (CRAFT's helper calls agent-browser inside)" allow "$(bash_ev 'bash scripts/visual-browser.sh --project . --slice slice-900 -- snapshot')"
+# review R1-1: the call is any word of the segment, not only the first
+for c in 'timeout 60 agent-browser --restore app open https://example.org' \
+         'timeout 60 agent-browser --session craft-ui-checker-slice-900 cookies get' \
+         'nice -n 5 agent-browser --session craft-x cookies' 'stdbuf -o0 agent-browser --session craft-x cookies' \
+         'xargs agent-browser --session craft-x cookies' 'watch agent-browser --session craft-x cookies' \
+         'for i in 1; do agent-browser --session craft-x cookies; done' \
+         'if true; then agent-browser --session craft-x cookies; fi' \
+         'while true; do agent-browser --session craft-x cookies; break; done' '! agent-browser --session craft-x cookies' \
+         'pnpm dlx agent-browser --restore app cookies get' 'npm exec agent-browser -- --restore app cookies get' \
+         'yarn dlx agent-browser --restore app cookies get' 'bun x agent-browser --restore app cookies get' \
+         'pnpm dlx agent-browser@0.41.0 --session craft-a snapshot' '/opt/homebrew/bin/agent-browser --session craft-x cookies' \
+         'AGENT_BROWSER_SESSION=craft-x; export AGENT_BROWSER_SESSION; agent-browser cookies' \
+         'declare -x AGENT_BROWSER_RESTORE=app; agent-browser open https://example.org' \
+         'AGENT_BROWSER_RESTORE=app; typeset -x AGENT_BROWSER_RESTORE; agent-browser open https://example.org' \
+         'agent-browser --session CRAFT-x cookies'; do
+  case_ "R1-1: $c" deny "$(bash_ev "$c")"
+done
+case_ "grep -n agent-browser README.md (a mention, no session)"           allow "$(bash_ev 'grep -n agent-browser README.md')"
+# review R1-2: a config that loads a session, and the hook's own environment
+ABC="$ROOT/abconf"; mkdir -p "$ABC/auto"
+printf '{"restore":"app"}\n'   > "$ABC/restore.json"
+printf '{"headed":true}\n'     > "$ABC/ok.json"
+printf '{"session":"craft-x"' > "$ABC/broken.json"
+printf '{"session":"craft-ui-checker-slice-900"}\n' > "$ABC/auto/agent-browser.json"
+case_ "agent-browser --config <a config with restore>"                    deny "$(bash_ev 'agent-browser --config restore.json cookies get' "$ABC")" "$P" "" "restore"
+case_ "agent-browser --config=<a config with restore>"                    deny "$(bash_ev 'agent-browser --config=restore.json cookies get' "$ABC")"
+case_ "AGENT_BROWSER_CONFIG=<a config with restore> agent-browser …"       deny "$(bash_ev 'AGENT_BROWSER_CONFIG=restore.json agent-browser open https://example.org' "$ABC")"
+case_ "agent-browser --config <a config it cannot parse> (doubt)"         deny "$(bash_ev 'agent-browser --config broken.json open https://example.org' "$ABC")"
+case_ "agent-browser --config \"\$C\" (a config it cannot know)"          deny "$(bash_ev 'agent-browser --config "$C" open https://example.org' "$ABC")"
+case_ "agent-browser --config <a config without a session key>"           allow "$(bash_ev 'agent-browser --config ok.json open https://example.org' "$ABC")"
+case_ "./agent-browser.json naming a craft- session (auto-discovered)"    deny "$(bash_ev 'agent-browser snapshot' "$ABC/auto")" "$P" "" "one of CRAFT's browser sessions"
+case_ "agent-browser --session mine … beside that config (the flag wins)" allow "$(bash_ev 'agent-browser --session mine snapshot' "$ABC/auto")"
+mkdir -p "$ROOT/home2/.agent-browser"; printf '{"profile":"Default"}\n' > "$ROOT/home2/.agent-browser/config.json"
+HOOK_HOME="$ROOT/home2"
+case_ "~/.agent-browser/config.json with a profile (every direct call loads it)" deny "$(bash_ev 'agent-browser open https://example.org')" "$P" "" "profile"
+HOOK_HOME="$ROOT/home"
+AGENT_BROWSER_RESTORE=app case_ "AGENT_BROWSER_RESTORE in the hook's own environment"  deny "$(bash_ev 'agent-browser open https://example.org')"
+AGENT_BROWSER_SESSION=craft-x case_ "AGENT_BROWSER_SESSION=craft-… in the hook's environment" deny "$(bash_ev 'agent-browser snapshot')"
+AGENT_BROWSER_SESSION=craft-x case_ "… a --session of the human's own wins over it" allow "$(bash_ev 'agent-browser --session mine snapshot')"
 HOOK_HOME=""
 
 echo "== the common case: a project whose .env is ignored (clean)"

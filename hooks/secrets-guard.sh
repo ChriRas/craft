@@ -17,6 +17,7 @@
 #   default secret patterns  .env  .env.*  *.env  .envrc  *.pem  *.key  *.p12  *.pfx
 #                            id_rsa  id_dsa  id_ecdsa  id_ed25519  id_ecdsa_sk  id_ed25519_sk
 #                            auth.json  .netrc  _netrc  .git-credentials
+#                            ~/.agent-browser/sessions/*  ~/.agent-browser/namespaces/*/state/sessions/*
 #   default exceptions       .env.example  .env.dist  .env.sample
 #   by content               .npmrc  .pypirc — only when a line sets a token / password whose
 #                            value is not just a variable reference (${NPM_TOKEN}); the hook reads
@@ -70,6 +71,22 @@
 #           `--exec-path`) is denied and never run: the probe runs before the permission system.
 #           Probes run with `core.fsmonitor=false` and `core.hooksPath=/dev/null`; a repository's
 #           own clean / process filters (git-lfs) may still run in a probe — a known limit.
+#           stage 4 (slice-115): a direct `agent-browser` call — any word of a command segment whose
+#           base name is `agent-browser` or `agent-browser@…`, so also behind timeout / nice / xargs /
+#           watch, a launcher (npx, pnpm dlx, npm exec, bun x …), `do` / `then` / `!` — that loads a
+#           saved browser session: `--restore`, `--session-name`, `--state`, `--profile` (with or
+#           without a value, also `--flag=…`), AGENT_BROWSER_RESTORE / _SESSION_NAME / _STATE / _PROFILE
+#           set for it (an assignment before it, `env NAME=…`, an earlier `export` / `declare -x` /
+#           `typeset -x` in the command, also of a name assigned before it, or the hook's own
+#           environment), or a `restore` / `sessionName` / `state` / `profile` key in the config it reads
+#           (`--config`, AGENT_BROWSER_CONFIG, else ~/.agent-browser/config.json and ./agent-browser.json;
+#           a config the guard cannot read or parse, or a `$` in its name, is doubt) —, or one that
+#           drives a session named `craft-…` in any case (`--session`, `--session=`, AGENT_BROWSER_SESSION, a
+#           config's `session`): those are CRAFT's, driven only by its helpers (scripts/visual-measure.sh,
+#           visual-browser.sh, visual-login.sh call agent-browser inside the script, which no hook sees),
+#           and a direct call could print the human's login restored there. A session name the guard
+#           cannot know (a `$` or a backquote in it, or an empty one) is doubt and denied, whatever the
+#           command. The human's own named sessions without a restore stay free.
 #           stage 2: an environment dump — `env` with no command, `printenv` with no name, bare
 #           `set` / `export` / `export -p` / `declare -p|-x` / `typeset -p|-x`,
 #           `docker compose config`, `docker-compose config`, `ps` with its environment option
@@ -95,7 +112,9 @@
 # KNOWN LIMITS — no hook sees them: a script or program that opens a secret itself (a test
 # suite, `python app.py`, a dotenv loader); a name built at run time (`cat $(echo LmVudg== |
 # base64 -d)`); a secret value already in the environment (`echo $API_KEY`); git aliases and
-# `git archive` / `format-patch --stdout`; other search tools (ag, ack, tar, zip); an MCP tool
+# `git archive` / `format-patch --stdout`; agent-browser's `--cdp` / `--auto-connect` / `connect` (they
+# drive a running Chrome with all its logins) and an agent-browser named at run time (`$AB --restore k`);
+# other search tools (ag, ack, tar, zip); an MCP tool
 # that searches or reads by an argument the guard does not know (an IDE's project-wide text
 # search, a browser opening file://). The rule in skills/senior-developer/SKILL.md covers them by
 # conduct. A secret value from a secret file under the project's roots that slips through this way
@@ -209,7 +228,9 @@ MODE = sys.argv[2] if len(sys.argv) > 2 else ""
 
 DEFAULT_SECRET = (".env", ".env.*", "*.env", ".envrc", "*.pem", "*.key", "*.p12", "*.pfx",
                   "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "id_ecdsa_sk", "id_ed25519_sk",
-                  "auth.json", ".netrc", "_netrc", ".git-credentials")
+                  "auth.json", ".netrc", "_netrc", ".git-credentials",
+                  # agent-browser's saved sessions (a login's cookies + storage; slice-115, probed on 0.41.0)
+                  "~/.agent-browser/sessions/*", "~/.agent-browser/namespaces/*/state/sessions/*")
 DEFAULT_EXCEPT = (".env.example", ".env.dist", ".env.sample")
 CONTENT_FILES = (".npmrc", ".pypirc")
 DEV_ENVIRONMENTS = ("local", "development", "staging", "test")
@@ -217,6 +238,12 @@ TOKEN_RE = re.compile(r"(?i)(_authtoken|_auth|_password|password|token)\s*[=:]\s
 VARREF_RE = re.compile(r"""["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?""")
 
 METADATA_CMDS = {"ls", "test", "[", "[[", "stat", "file", "wc", "touch", "chmod", "rm", "ln"}
+# stage 4 (slice-115): agent-browser calls that load a saved session or drive one of CRAFT's
+AB_LOAD_FLAGS = ("--restore", "--session-name", "--state", "--profile")
+AB_LOAD_ENV = ("AGENT_BROWSER_RESTORE", "AGENT_BROWSER_SESSION_NAME", "AGENT_BROWSER_STATE", "AGENT_BROWSER_PROFILE")
+AB_NAME_RE = re.compile(r"agent-browser(@.*)?$")
+AB_LOAD_KEYS = ("restore", "sessionname", "state", "profile")   # a config's keys, lowercased
+AB_EXPORTERS = {"export", "declare", "typeset"}
 GIT_METADATA = {"check-ignore", "ls-files", "status", "rm", "mv", "add", "restore", "checkout",
                 "switch", "reset"}
 COPY_CMDS = {"cp", "mv", "install"}
@@ -1204,6 +1231,8 @@ class BashJudge:
         self.judge = judge
         self.cwd = cwd
         self.cwd_doubt = False   # a `cd` the guard could not follow: relative words are judged
+        self.ab_exported = {}    # AGENT_BROWSER_* an `export` earlier in the command set (stage 4)
+        self.ab_assigned = {}    # AGENT_BROWSER_* assigned earlier in the command, for a later bare `export NAME`
                                  # against every project root as well
 
     def bases(self, p):
@@ -1313,12 +1342,23 @@ class BashJudge:
         i = 0
         while i < len(words) and ASSIGN_RE.match(words[i]):
             self.stage1_word(words[i])
+            n, _, v = words[i].partition("=")
+            if n.startswith("AGENT_BROWSER_"):
+                self.ab_assigned[n] = v
             i += 1
         rest = self.command_words(words)
         if not rest:
             return
         cmd = os.path.basename(rest[0])
         args = rest[1:]
+
+        # stage 4 (slice-115): agent-browser loading a saved session, or driving one of CRAFT's
+        if cmd in AB_EXPORTERS:
+            for a in args:
+                n, eq, v = a.partition("=")
+                if n.startswith("AGENT_BROWSER_"):
+                    self.ab_exported[n] = v if eq else self.ab_assigned.get(n, os.environ.get(n, ""))
+        self.agent_browser(words[:i], words[i:])
 
         if cmd == "cd" or cmd == "pushd":
             target = next((a for a in args if not a.startswith("-")), "~")
@@ -1338,7 +1378,8 @@ class BashJudge:
             if j >= len(args):
                 raise Deny("`env` with no command prints the environment, which can hold secrets."
                            + TAIL)
-            return self.segment(args[j:], depth, producer)
+            # its assignments stay with the command (stage 4 reads AGENT_BROWSER_* from them)
+            return self.segment([a for a in args[:j] if ASSIGN_RE.match(a)] + args[j:], depth, producer)
         if cmd == "printenv" and not [a for a in args if not a.startswith("-")]:
             raise Deny("`printenv` with no name prints the environment, which can hold secrets." + TAIL)
         if cmd in ("set", "export") and (not args or args == ["-p"]):
@@ -1403,6 +1444,77 @@ class BashJudge:
             if k not in skip:
                 self.stage1_word(a)
             k += 1
+
+    def agent_browser(self, assigns, words):
+        """Stage 4 (slice-115): a direct agent-browser call that loads a saved browser session, or that
+        drives one of CRAFT's `craft-` sessions. CRAFT's helpers call agent-browser inside a script.
+        Any word of the segment may be the call (timeout, xargs, a launcher, `do` …): doubt means deny."""
+        j = next((k for k, w in enumerate(words) if AB_NAME_RE.match(os.path.basename(w))), None)
+        if j is None:
+            return
+        args = words[j + 1:]
+        env = {n: v for n, v in os.environ.items() if n.startswith("AGENT_BROWSER_")}
+        env.update(self.ab_exported)
+        for a in assigns + [w for w in words[:j] if ASSIGN_RE.match(w)]:
+            n, _, v = a.partition("=")
+            env[n] = v
+        load = [n for n in AB_LOAD_ENV if env.get(n)]
+        config = env.get("AGENT_BROWSER_CONFIG")
+        session = None
+        k = 0
+        while k < len(args):
+            name, eq, val = args[k].partition("=")
+            if name in AB_LOAD_FLAGS:
+                load.append(name)
+            elif name in ("--session", "--config"):
+                if not eq:
+                    val = args[k + 1] if k + 1 < len(args) else ""
+                    k += 1
+                if name == "--session":
+                    session = val
+                else:
+                    config = val
+            k += 1
+        conf_session = None
+        if config is not None:
+            files = [(config, True)]
+        else:
+            files = [("~/.agent-browser/config.json", False), ("agent-browser.json", False)]
+        for f, named in files:
+            if "$" in f or "`" in f or (named and not f):
+                load.append("--config " + (f or "''") + " (a config the guard cannot know)")
+                continue
+            path = absolute(os.path.expanduser(f), self.cwd)
+            if not os.path.exists(path):
+                continue    # agent-browser reads no config there (a named one: it stops with an error)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    data = json.load(fh)
+            except (OSError, ValueError):
+                data = None
+            if not isinstance(data, dict):
+                load.append(f + " (a config the guard cannot read)")
+                continue
+            for key, v in data.items():
+                if key.lower() in AB_LOAD_KEYS and v not in (None, False, ""):
+                    load.append("`" + key + "` in " + f)
+                elif key.lower() == "session" and isinstance(v, str):
+                    conf_session = v
+        if load:
+            raise Deny("this agent-browser call loads a saved browser session (" + ", ".join(load) + ") — a "
+                       "login's cookies and storage, which are secrets. CRAFT's visual check restores the login "
+                       "itself (scripts/visual-measure.sh, scripts/visual-browser.sh); never load one directly." + TAIL)
+        if session is None:
+            session = env.get("AGENT_BROWSER_SESSION")
+        if session is None:
+            session = conf_session if conf_session is not None else "default"
+        if not session or "$" in session or "`" in session:
+            raise Deny("this agent-browser call names a session the guard cannot know (`" + session + "`) — it "
+                       "could be one of CRAFT's, which may hold the human's restored login (doubt means deny)." + TAIL)
+        if session.lower().startswith("craft-"):   # a case-insensitive file system: one socket
+            raise Deny("this agent-browser call drives `" + session + "`, one of CRAFT's browser sessions — they may "
+                       "hold the human's restored login and are driven only by CRAFT's helpers (the ui-checker "
+                       "uses scripts/visual-browser.sh)." + TAIL)
 
     def ps_environ(self, args):
         """`ps` with its environment option: a BSD option word (no dash) holding `e` as the first
