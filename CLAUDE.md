@@ -440,7 +440,13 @@ bash scripts/test-reference-sections.sh
 # language; remember=always recorded by the PostToolUse hook hooks/dev-access-approve.sh after an approved Read, asked again on
 # a changed file), and pins on the hooks.json entries (the recorder's too), the header's default lists and dev environments (template bound) and the
 # marked rule sentence (`craft:secrets-rule`: canonical in the Senior-Developer baseline, one equal copy in each
-# agents/*.md, nowhere else) — mutated copies go red. Keep green.
+# agents/*.md, nowhere else) — mutated copies go red. Since slice-115 agent-browser's saved sessions
+# (~/.agent-browser/sessions/*, a namespace's state/sessions/*) are default secret patterns, and Bash stage 4 denies a
+# direct agent-browser call that loads a session (--restore / --session-name / --state / --profile, the matching
+# AGENT_BROWSER_* by assignment, env, export / declare -x or the hook's own environment, a config's restore / sessionName /
+# state / profile key) or drives a `craft-` session (any case) or one it cannot know (`$S`) — the call found as any word of
+# the segment (timeout, xargs, a loop's `do`, pnpm dlx …, review R1-1); the human's own named sessions stay free.
+# Keep green.
 bash scripts/test-secrets-guard.sh
 
 # Secrets setup — scripts/secrets-setup.sh (slice-108, F15) writes the human's answers about project secret files and a
@@ -489,7 +495,18 @@ bash scripts/test-secrets-mask.sh
 # state command, agent-browser's working directory, a SIGTERM during the server's wait, append-only rounds, the section's
 # placement, self-ignore and tree-dirt-state.sh; then real http.servers from the block, and a real browser run (a too-wide
 # table, a table rendered after load and html,body{overflow-x:hidden} fail and are named; overflow-x: auto, an ellipsis
-# and an .sr-only label do not; a 404 page is cannot-run) — agent-browser not usable prints a SKIP line. Keep green.
+# and an .sr-only label do not; a 404 page is cannot-run) — agent-browser not usable prints a SKIP line. Since slice-115
+# the login: `- login :: restore <key> check-text "<t>" | check-url <g>` (a marker required, no check-fn, a key of at most
+# 32 characters), only agent-browser's restoreStatus `loaded` goes on (a failed marker check is exit 0 there) — any other
+# status is cannot-run session_* with SAVE_CMD=; every call carries visual-browser.sh's deny-default action policy; `--login`
+# parses only; scripts/visual-login.sh saves once, at the close, after the marker (launched with --restore-save never:
+# `always` autosaves a logged-out state over the session). Real runs against a cookie-login server in a short HOME of
+# their own: saved → measured, expired at the same URL → cannot-run, a save without the marker leaves the session as it
+# was, and a marker the logged-out page shows too is refused before anything opens (`save` waits for it first in a
+# session of its own with no saved state — review R1-4; the harness's human logs in through the server, never the
+# helper's session); a save the headless restore does not confirm reads saved-unverified (R1-5). A headed save (or an --allow-file-access start) is an explicit `launch` action the policy judges (B1): the stub
+# denies it where a policy lacks `launch`, a headed save passes, a copy without it reads not-saved with agent-browser's
+# `✗` line as ERROR=, and a real start passes under each policy. Keep green.
 bash scripts/test-visual-measure.sh
 
 # Visual findings — scripts/visual-findings-state.sh (slice-114, D44, epic-009) is the record of the ui-checker agent's judgement:
@@ -505,7 +522,11 @@ bash scripts/test-visual-measure.sh
 # and the human's agent-browser config never loaded (--neutral-config: an empty `--config` on every call, visual-measure.sh's too)
 # and every call judged against the user's deny / ask rules both as it runs and as a rule names it. Plus the pins on /craft:test
 # 5a (measure → ui-checker → append → the Visual check block → the human's choice; the spawn's model pointer and fallback, in place
-# of the frozen test-model-enum.sh lists) and on agents/ui-checker.md (its checker format bound to the helper header). Keep green.
+# of the frozen test-model-enum.sh lists) and on agents/ui-checker.md (its checker format bound to the helper header). Since
+# slice-115 also visual-browser.sh's three action policies (measure / checker / login: default deny, agent-browser's action
+# names, `launch` in each, no cookies / storage / state, evaluate only for the measure) and the login it reads from the slice plan itself
+# (one plan, through visual-measure.sh --login): restoreStatus `loaded` passes, any other status exits 5 with SESSION= and
+# SAVE_CMD= and holds the page's output back; pins on ui-checker.md and 5a (the expired session, the save command). Keep green.
 bash scripts/test-visual-findings-state.sh
 
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;

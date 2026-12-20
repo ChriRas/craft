@@ -1596,6 +1596,14 @@ Decision:
   revised after review R1-1): registered as a secret file, the guard denies every Bash call that names it, the check's
   own included; unregistered, it leaves the session open to Read inside the project. *Verify when building:* the exact
   state directory and the encryption behaviour on the version CRAFT pins (`slice-visual-check`).
+  *Amended by slice-115 (`ui-checker-login`, user, 2026-12-19):* the seed account's automatic form login is split off
+  into epic-009 entry `seed-login`; until it lands, a seed account's session is saved once like any other. The
+  `- login ::` line requires a logged-in marker (`check-text "<text>"` or `check-url <glob>`, no `check-fn`), and only
+  agent-browser's `restoreStatus` `loaded` goes on — a failed marker check is exit 0 with the page opened anyway
+  (probed on 0.41.0); anything else is `cannot-run` with the command to save the session again. The human saves it with
+  `scripts/visual-login.sh save`, which launches with `--restore-save never` and saves once, at a close naming the key,
+  after it saw the marker — `always` at launch autosaves a logged-out state over the session while the human logs in.
+  Verified state directories: `~/.agent-browser/sessions/` and `~/.agent-browser/namespaces/<ns>/state/sessions/`.
 - **Test data is asked for when the human is there.** The planner names per demo step the data it needs; missing data
   is asked at the plan gate (in an interactive run by `/craft:plan`): generate it or not, which variations — business
   cases that hang together, never meaningless mutations. Generated data goes into the project's seed, where the
@@ -1621,7 +1629,10 @@ Decision:
   - keeping the restored session out of the agent's context: the checker runs no `cookies` / `storage` / `state save`
     command (agent-browser's `--action-policy` can gate them), `~/.agent-browser/sessions/` may be registered as a `~/`
     secret pattern under F11's existing grammar, and the check's `--restore-save` policy must not let a check that logs
-    out save a logged-out state over the human's session — `slice-visual-check`;
+    out save a logged-out state over the human's session — `slice-visual-check`; *answered by slice-115:* every CRAFT
+    call carries a deny-default action policy of agent-browser's action names (0.41.0 ignores the docs' categories),
+    both state directories are default secret patterns, every check call restores with `--restore-save never`, and
+    the secrets guard denies a direct agent-browser call that loads a session or drives a `craft-` one;
   - which checkout holds `.craft/visual/` (slice worktree, epic worktree, main checkout) and its lifetime relative to
     a5 and worktree removal, how it stays ignored in a project without CRAFT's `.craft/` ignore rule (slice-066's nested
     `.craft/.gitignore`), and that `scripts/tree-dirt-state.sh` accounts for it — `slice-visual-check`,
