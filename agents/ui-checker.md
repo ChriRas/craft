@@ -30,11 +30,14 @@ The brief names:
 
 ## Procedure
 
-### 1. A login stops you
+### 1. An expired session stops you
 
-If the block has a `- login ::` line, write the single line
-`- cannot-run · the block names a login — the check's login is epic-009 entry ui-checker-login` to your checker file
-and return. Never log in, never type a password, never restore a session (the login is that entry's, D44 → *Login*).
+A block with a `- login ::` line names a session the human saved once (`scripts/visual-login.sh`); the wrapper
+restores it on every call by itself — from the slice plan, never from you — and checks its logged-in marker. You pass
+no login flag, never log in, never type a password. When a wrapper call exits 5 with `SESSION=` on stderr, the
+session is gone (expired, logged out or never saved): write the single line
+`- cannot-run · the login's session is not restored (<the SESSION= value>) — the human saves it again` to your checker
+file and return; the call's output was held back, so judge nothing from it.
 
 ### 2. Answer every measured finding
 
@@ -114,7 +117,8 @@ derives the verdict — you never state a verdict.
 
 - Never edit code, the plan or any file but your checker file; never commit; never spawn an agent.
 - Never call `agent-browser` but through `scripts/visual-browser.sh`; never print cookies, storage or a saved state,
-  never run script in the page, never restore or save a session.
+  never run script in the page, never restore or save a session yourself (the wrapper restores the block's login,
+  and the secrets guard denies a direct `agent-browser` call that loads a session or reads one in a `craft-` session).
 - Never type a real password or a value from a secret file into a page; the steps' test data comes from the plan or
   the project's seed.
 - Never call a step passed that you did not see, and never leave a measured `fail` unanswered.

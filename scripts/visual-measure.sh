@@ -24,9 +24,23 @@
 #                                              `agent-browser open <url>` is judged against
 #                                              the user's deny / ask rules before anything runs
 #   - modes :: <mode>[, <mode>]                optional, once; light and / or dark (default: light)
-#   - login :: restore <key>                   optional, once; passed as `agent-browser --restore <key>
-#                                              --restore-save never` — the session under <key> is restored, never
-#                                              written; how it came to be is not this helper's business
+#   - login :: restore <key> check-text "<text>"
+#   - login :: restore <key> check-url <glob>  optional, once, exactly one of the two forms (slice-115): the session
+#                                              the human saved under <key> with scripts/visual-login.sh is restored,
+#                                              never written — `--restore <key> --restore-save never` plus
+#                                              `--restore-check-text <text>` (text only the logged-in first page
+#                                              shows) or `--restore-check-url <glob>` (the URL the first page keeps
+#                                              only when logged in). The marker is required: without it an expired
+#                                              session that shows its login at the same URL would be measured
+#                                              (slice-113 R1-5). <key> [A-Za-z0-9][A-Za-z0-9._-]{0,31}
+#                                              (agent-browser's socket path limit); <text> in double
+#                                              quotes, no `"` inside; no check-fn (arbitrary JavaScript — eval by
+#                                              another name). agent-browser checks the marker when it restores, on
+#                                              the first page's `open`; only `restoreStatus` `loaded` goes on
+#                                              (a failed check is exit 0 there, the page opened anyway — probed on
+#                                              0.41.0): `missing` → cannot-run session_missing:<key>,
+#                                              `loaded_but_invalid` → session_expired:<key>, anything else or none →
+#                                              session_not_restored:<key>:<status>, each with SAVE_CMD=
 #   - server :: <command> :: <ready-url>       optional, once; judged against the user's deny / ask rules first
 #                                              (scripts/permission-rule-match.sh), run by `bash -c` from the
 #                                              project root in its own process group, ready when <ready-url>
@@ -75,6 +89,14 @@
 #   REASON=<why>  (cannot-run / none)
 #   DESIGN=<ref|->  the block's design reference, `-` without one (with every RESULT= but the two printed before
 #                 the parser starts: python3 or scripts/example-regions.sh missing)
+#   SAVE_CMD=<command>  only with a session_* REASON=: the command the human runs (as `! <command>`) to save the
+#                 session again — scripts/visual-login.sh save with the block's key, first page and marker
+#
+#   visual-measure.sh --login --project <root> <slice-plan>
+#       parses the block only — nothing runs, nothing is written — and prints the login, THE one reading of the
+#       grammar for scripts/visual-browser.sh: `LOGIN=none` (no block or no login line), `LOGIN=malformed` with
+#       REASON=, or `LOGIN=restore`, `LOGIN_KEY=<key>`, `LOGIN_CHECK=text|url`, `LOGIN_VALUE=<text or glob>`,
+#       `LOGIN_URL=<the first page's URL>`, `SAVE_CMD=<command>`. Exit 0.
 # Every run that gets past its own start (python3 and scripts/example-regions.sh present) appends one round
 # `### Run <r> — <UTC datetime>` under `## Visual Evidence` (created directly after
 # `## Verification Evidence`, else at the end of the plan); earlier rounds and the rest of the plan stay
@@ -85,8 +107,9 @@
 # a ./agent-browser.json applies; the AGENT_BROWSER_* settings that would save or reuse a session, load another
 # config or drive the human's own browser are not passed on — the names are `scripts/visual-browser.sh
 # --dropped-env`'s, the one definition (no list, or no neutral config: cannot-run).
-# No cookies / storage / state command is ever issued. A signal ends the run through its cleanup (server and
-# browser stopped).
+# No cookies / storage / state command is ever issued, and every call carries the deny-default action policy
+# `scripts/visual-browser.sh --action-policy <root> measure` writes (no policy: cannot-run). A signal ends the run
+# through its cleanup (server and browser stopped).
 # Exit 2: usage error; 3: plan not found or not writable (no RESULT=).
 #
 # Test-only: CRAFT_TEST_VISUAL_READY_TIMEOUT (seconds to wait for the server, default 60).
@@ -98,9 +121,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 PROJECT=""
 PLAN=""
+LOGIN_ONLY=no
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --project) PROJECT="${2:-}"; shift 2 ;;
+    --login) LOGIN_ONLY=yes; shift ;;
     --*) echo "ERROR=unknown_argument:$1" >&2; exit 2 ;;
     *) [[ -z "$PLAN" ]] || { echo "ERROR=one_plan_only" >&2; exit 2; }; PLAN="$1"; shift ;;
   esac
@@ -126,10 +151,11 @@ bash "$SCRIPT_DIR/example-regions.sh" blank markdown "$PLAN" > "$BLANKED" 2>/dev
   || cannot_run_early malformed:example_regions_unavailable
 
 PROJECT="$(cd "$PROJECT" && pwd -P)"
-python3 - "$PLAN" "$BLANKED" "$PROJECT" "$SCRIPT_DIR" <<'PY'
+python3 - "$PLAN" "$BLANKED" "$PROJECT" "$SCRIPT_DIR" "$LOGIN_ONLY" <<'PY'
 import datetime, json, os, re, shlex, shutil, signal, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
-plan, blanked, project, script_dir = sys.argv[1:5]
+plan, blanked, project, script_dir, login_only = sys.argv[1:6]
+login_only = login_only == "yes"
 
 # An internal error is doubt: it reads cannot-run (with a round once the plan is parsed) and exits 0 like every run
 # that prints RESULT= — never a missing RESULT= a caller could misread. Installed first, so a plan that cannot be
@@ -166,7 +192,8 @@ CALL_TIMEOUT = 90
 
 PAGE_RE = re.compile(r"- page ([a-z0-9][a-z0-9-]*) :: (\S+)")
 MODES_RE = re.compile(r"- modes :: (.+)")
-LOGIN_RE = re.compile(r"- login :: restore ([A-Za-z0-9][A-Za-z0-9._-]*)")
+LOGIN_RE = re.compile(r'- login :: restore ([A-Za-z0-9][A-Za-z0-9._-]{0,31}) (?:check-text "([^"\x00-\x1f]+)"|check-url (\S+))')
+LOGIN_ANY_RE = re.compile(r"- login :: .*")
 SERVER_RE = re.compile(r"- server :: (.+?) :: (\S+)")
 DESIGN_RE = re.compile(r"- design :: (\S+)")
 SHAPED_RE = re.compile(r"\s*[-*+]\s+(page|modes|login|server|design)\b.* :: ")
@@ -185,6 +212,10 @@ def emit(result, measured=0, findings=0, failed=(), rnd="-", evdir="-", reason=N
     if reason:
         print("REASON=" + reason)
     print("DESIGN=" + (neutral(design) if design else "-"))
+    if SAVE_CMD and reason and reason.startswith("session_"):
+        print("SAVE_CMD=" + SAVE_CMD)
+
+SAVE_CMD = None
 
 def neutral(s):
     # Text copied into the plan must never open an example region (verify-run.sh's rule, slice-051 R1-1).
@@ -235,7 +266,11 @@ elif markers:
         elif ml:
             if login is not None:
                 reasons.append("malformed:second_login_line_%d" % (j + 1))
-            login = ml.group(1)
+            login = {"key": ml.group(1), "check": "text" if ml.group(2) is not None else "url",
+                     "value": ml.group(2) if ml.group(2) is not None else ml.group(3)}
+        elif LOGIN_ANY_RE.fullmatch(text):
+            # the old `restore <key>` without a logged-in marker, check-fn, or another shape (slice-115)
+            reasons.append("malformed:login_line_%d_needs_check-text_or_check-url" % (j + 1))
         elif ms:
             if server is not None:
                 reasons.append("malformed:second_server_line_%d" % (j + 1))
@@ -258,6 +293,24 @@ elif markers:
         if k not in block and SHAPED_RE.match(lines[k]):
             reasons.append("malformed:visual_line_outside_block_line_%d" % (k + 1))
 modes = modes or ["light"]
+
+# What the human runs to save the session again: THE one definition, printed as SAVE_CMD= with every session_*
+# reason here and by --login for scripts/visual-browser.sh.
+if login and pages and not reasons:
+    SAVE_CMD = " ".join(shlex.quote(a) for a in ["bash", os.path.join(script_dir, "visual-login.sh"), "save", "--project",
+                                                  project, login["key"], pages[0][1], "--check-" + login["check"],
+                                                  login["value"]])
+
+# --- --login: the parse only, for scripts/visual-browser.sh (nothing runs, nothing is written) ----
+if login_only:
+    if reasons:
+        print("LOGIN=malformed\nREASON=" + (reasons[0] if len(reasons) == 1 else ",".join(reasons)))
+    elif not markers or login is None:
+        print("LOGIN=none")
+    else:
+        print("LOGIN=restore\nLOGIN_KEY=%s\nLOGIN_CHECK=%s\nLOGIN_VALUE=%s\nLOGIN_URL=%s\nSAVE_CMD=%s"
+              % (login["key"], login["check"], login["value"], pages[0][1], SAVE_CMD))
+    sys.exit(0)
 
 # --- evidence writer: append one round, everything else byte-identical ------------------------
 def next_round():
@@ -422,6 +475,15 @@ except Exception:
     NEUTRAL_CONFIG = ""
 if not NEUTRAL_CONFIG or not os.path.isfile(NEUTRAL_CONFIG):
     stop("neutral_config_unavailable", ["- scripts/visual-browser.sh --neutral-config wrote no config · nothing ran"])
+# Every call carries CRAFT's deny-default action policy for the measure: only the actions it issues (its own fixed
+# MEASURE_JS through eval among them) — never cookies / storage / state. One definition, visual-browser.sh's.
+try:
+    POLICY = subprocess.run(["bash", os.path.join(script_dir, "visual-browser.sh"), "--action-policy", project, "measure"],
+                            capture_output=True, text=True, timeout=20).stdout.strip()
+except Exception:
+    POLICY = ""
+if not POLICY or not os.path.isfile(POLICY):
+    stop("action_policy_unavailable", ["- scripts/visual-browser.sh --action-policy wrote no policy · nothing ran"])
 
 # --- the server -------------------------------------------------------------------------------
 srv = None
@@ -485,7 +547,23 @@ if server:
 
 # --- the browser -----------------------------------------------------------------------------
 SESSION = "craft-visual-%s-%d" % (SLICE_ID, os.getpid())
-FLAGS = ["--config", NEUTRAL_CONFIG, "--session", SESSION] + (["--restore", login, "--restore-save", "never"] if login else []) + ["--json"]
+# The login is restored, never written (--restore-save never also stops the periodic autosave — probed on 0.41.0),
+# and agent-browser checks the block's marker when it restores.
+LOGIN_FLAGS = (["--restore", login["key"], "--restore-save", "never", "--restore-check-" + login["check"], login["value"]]
+               if login else [])
+FLAGS = ["--config", NEUTRAL_CONFIG, "--action-policy", POLICY, "--session", SESSION] + LOGIN_FLAGS + ["--json"]
+
+def session_stop(status, body_lines):
+    # Only `loaded` is a restored, logged-in session; a failed marker check is exit 0 with the page opened anyway.
+    st = str(status or "none")
+    why = {"missing": "session_missing:%s" % login["key"],
+           "loaded_but_invalid": "session_expired:%s" % login["key"]}.get(
+        st, "session_not_restored:%s:%s" % (login["key"], re.sub(r"[^a-z0-9_]", "_", st.lower())))
+    text = {"missing": "nothing is saved under the key",
+            "loaded_but_invalid": "the saved session no longer shows the logged-in marker — expired or logged out"}.get(
+        st, "restore status %s" % neutral(st))
+    stop(why, body_lines + ["- login · %s · %s · save it again: %s" % (code(login["key"]), text, code(SAVE_CMD))],
+         measured, findings, failed, EVDIR)
 
 def ab_call(*args):
     try:
@@ -581,10 +659,18 @@ try:
             if not os.path.exists(urllib.request.url2pathname(url[len("file://"):])):
                 stop("page_unreachable:%s" % name, body + ["- %s · %s · no such file" % (name, code(url))],
                      measured, findings, failed, EVDIR)
-        ok, _, err = ab_call("open", url)
+        ok, data, err = ab_call("open", url)
         if not ok:
             stop("page_unreachable:%s" % name, body + ["- %s · %s · the browser could not open it (%s)" % (name, code(url), neutral(err))],
                  measured, findings, failed, EVDIR)
+        if login:
+            # The first open launches the browser, restores and checks the marker; a later open that reports a
+            # lifecycle reports the same status. No status on the first open is doubt.
+            lc = (data or {}).get("lifecycle")
+            if name == pages[0][0] or lc is not None:
+                status = (lc or {}).get("restoreStatus")
+                if status != "loaded":
+                    session_stop(status, body)
         # Network quiet first (data a page fetches after load); a page that never gets quiet (polling, a socket) is
         # still measured — measure_settled() decides whether it holds still.
         ok, _, err = ab_call("wait", "--load", "networkidle")

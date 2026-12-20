@@ -16,8 +16,16 @@
 #   cannot-run            agent-browser missing / too old (check-toolchain.sh's verdict), python3 missing,
 #                         a page unreachable, a redirect away from the page, viewport or mode not applied,
 #                         a server never ready (its process group killed), a server command refused by a rule
-#   login                 `login :: restore <key>` puts --restore <key> --restore-save never on every browser call; no cookies /
-#                         storage / state command is ever issued
+#   login                 `login :: restore <key> check-text "<t>" | check-url <g>` (slice-115) puts --restore <key>
+#                         --restore-save never --restore-check-… on every browser call; a login line without a marker,
+#                         check-fn, an unquoted text or a key past 32 characters is malformed; only restoreStatus `loaded`
+#                         goes on — loaded_but_invalid / missing / another / none → cannot-run session_* with SAVE_CMD=,
+#                         nothing measured; no cookies / storage / state command is ever issued
+#   policy                every call carries visual-browser.sh's measure policy (default deny, its own actions, no
+#                         cookies / storage / state); no policy → cannot-run; --login parses only (no side effect)
+#   visual-login.sh       save launches with --restore-save never and saves once, at the close naming the key, only
+#                         after the marker; a timeout or an unconfirmed save writes nothing; check maps every status;
+#                         rules, the key limit, isolation, nothing written into the project
 #   design                `design :: <ref>` (slice-114): a path inside the project or an http(s) URL, printed as
 #                         DESIGN=, never measured or opened; outside / missing / secret / another scheme / twice /
 #                         outside the block → cannot-run, nothing ran
@@ -29,14 +37,18 @@
 #   server                a real `python3 -m http.server` started from the block, ready, measured, stopped
 #   usage                 missing plan → exit 2, plan not found → exit 3
 #   real browser          a local fixture measured by the real agent-browser: a too-wide table reads fail and
-#                         names it, a clean page passes; agent-browser not usable → a visible SKIP line
+#                         names it, a clean page passes; agent-browser not usable → a visible SKIP line. The login
+#                         (slice-115) for real: a cookie-login server, visual-login.sh save → measured (pass) and seen by
+#                         the wrapper; the session expired at the same URL → cannot-run session_expired, the wrapper
+#                         holds the page back; a save without the marker leaves the session as it was — in a short
+#                         HOME of its own under /tmp (removed on exit), never the human's ~/.agent-browser
 #
 # Stub cases point $HOME and the managed-settings directory at fixtures and put a stub `agent-browser` first
 # on PATH (it logs every call with its working directory). Run it directly:
 #
 #   bash scripts/test-visual-measure.sh
 #
-# It writes nothing outside its own mktemp directory (removed on exit).
+# It writes nothing outside its own mktemp directories (removed on exit).
 
 set -uo pipefail
 
@@ -59,6 +71,8 @@ ROOT="$(mktemp -d)"
 cleanup() {
   # a server a failing case left behind must not outlive the harness
   [[ -f "$ROOT/srv.pid" ]] && kill "$(cat "$ROOT/srv.pid")" 2>/dev/null
+  [[ -f "$ROOT/login-srv.pid" ]] && kill "$(cat "$ROOT/login-srv.pid")" 2>/dev/null
+  [[ -n "${LH:-}" && -d "$LH" ]] && rm -rf "$LH"
   rm -rf "$ROOT"
 }
 trap cleanup EXIT
@@ -75,23 +89,55 @@ D="${STUB_DIR:?}"
 flat="$*"; printf '%s\t%s\n' "$PWD" "${flat//$'\n'/ }" >> "$D/calls.log"   # one line per call (the eval script is multi-line)
 [[ -n "${AGENT_BROWSER_RESTORE:-}${AGENT_BROWSER_SESSION_NAME:-}${AGENT_BROWSER_AUTO_CONNECT:-}${AGENT_BROWSER_CDP:-}${AGENT_BROWSER_CONFIG:-}${AGENT_BROWSER_NAMESPACE:-}" ]] && echo leak >> "$D/env-leak"
 if [[ "${1:-}" == "--version" ]]; then echo "agent-browser ${STUB_VERSION:-0.41.0}"; exit 0; fi
-args=()
+args=() restore="" rsave="" launchopt="" pol="" sess=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --config) [[ "$(cat "${2:-/nonexistent}" 2>/dev/null)" == "{}" ]] || echo "${2:-none}" >> "$D/config-bad"; shift 2 ;;
-    --session|--restore|--restore-save) shift 2 ;;
+    --action-policy)
+      # a policy agent-browser 0.41.0 would load: default deny and an allowlist; anything else is logged as bad
+      python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(0 if p.get("default")=="deny" and isinstance(p.get("allow"),list) else 1)' "${2:-/nonexistent}" 2>/dev/null \
+        || echo "${2:-none}" >> "$D/policy-bad"
+      cp "${2:-/nonexistent}" "$D/policy-last" 2>/dev/null; pol="${2:-}"; shift 2 ;;
+    --restore) restore="$2"; shift 2 ;;
+    --restore-save) rsave="$2"; shift 2 ;;
+    --session) sess="$2"; shift 2 ;;
+    --restore-check-text|--restore-check-url) shift 2 ;;
     --json) shift ;;
+    --headed|--allow-file-access) launchopt=1; shift ;;
     *) args+=("$1"); shift ;;
   esac
 done
+# 0.41.0: a launch option makes the launch an explicit `launch` action, which the policy judges (slice-115 Phase 5)
+if [[ -n "$launchopt" && -n "$pol" && ! -f "$D/launched" ]]; then
+  python3 -c 'import json,sys; sys.exit(0 if "launch" in json.load(open(sys.argv[1])).get("allow", []) else 1)' "$pol" 2>/dev/null \
+    || { echo "✗ Action 'launch' denied by policy: Action 'launch' is not in the allow list" >&2; exit 1; }
+  : > "$D/launched"
+fi
+# with --restore, agent-browser reports the restore on stderr every call (STUB_RESTORE_STATUS, default loaded)
+st="${STUB_RESTORE_STATUS:-loaded}"
+[[ -n "$restore" && "$st" != none ]] && echo "[agent-browser] restore: $st" >&2
 okj() { echo '{"success":true,"data":{},"error":null}'; }
+[[ "$sess" == craft-lp-* ]] && echo "${args[0]:-} ${AGENT_BROWSER_DEFAULT_TIMEOUT:-unset}" >> "$D/probe-timeout"   # one launch setting per session
 case "${args[0]:-}" in
   open)
     if [[ -f "$D/unreachable" ]] && grep -qxF -- "${args[1]}" "$D/unreachable"; then
       echo '{"success":false,"data":null,"error":"net::ERR_CONNECTION_REFUSED"}'; exit 1
     fi
-    printf '%s' "${args[1]}" > "$D/cur"; okj ;;
+    [[ "$rsave" == always ]] && echo "${args[1]}" >> "$D/launch-always"   # a save policy that writes while waiting
+    printf '%s' "${args[1]}" > "$D/cur"
+    if [[ -n "$restore" && "$st" != none ]]; then
+      printf '{"success":true,"data":{"lifecycle":{"restoreStatus":"%s","saveStatus":"not_attempted"}},"error":null}\n' "$st"
+    else okj; fi ;;
   wait)
+    if [[ "${args[1]:-}" == --text || "${args[1]:-}" == --url ]]; then   # visual-login.sh waiting for the marker
+      if [[ "$sess" == craft-lp-* ]]; then   # its logged-out probe: a session with no saved state
+        [[ -n "${STUB_MARKER_LOGGED_OUT:-}" ]] && { okj; exit 0; }
+        [[ -n "${STUB_PROBE_ERROR:-}" ]] && { echo "✗ Browser crashed" >&2; exit 1; }
+        echo "✗ Wait timed out after ${AGENT_BROWSER_DEFAULT_TIMEOUT:-25000}ms" >&2; exit 1
+      fi
+      [[ -n "${STUB_LOGIN_SEEN:-}" ]] && { okj; exit 0; }
+      echo '{"success":false,"data":null,"error":"Timeout 25000ms exceeded"}'; exit 1
+    fi
     if [[ -n "${STUB_NO_IDLE:-}" ]]; then echo '{"success":false,"data":null,"error":"Timeout 25000ms exceeded"}'; exit 1; fi
     okj ;;
   set)
@@ -119,7 +165,9 @@ print(json.dumps({"success": True, "data": {"result": res}, "error": None}))
 PY
     ;;
   screenshot) [[ -z "${STUB_NO_SHOT:-}" ]] && printf 'PNG' > "${args[1]}"; okj ;;
-  close) okj ;;
+  close)
+    if [[ -n "$restore" && "$rsave" == always ]]; then echo "$restore" >> "$D/saved"; echo "[agent-browser] save: saved" >&2; fi
+    okj ;;
   *) echo '{"success":false,"data":null,"error":"stub: unknown command"}'; exit 1 ;;
 esac
 STUB
@@ -365,7 +413,7 @@ mkdir -p "$F/proj/.craft/visual"; printf '{"profile":"/human/profile"}\n' > "$F/
 write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s' "$P")"
 out="$(run "$F")"
 c="$(browser_calls "$F")"; total="$(grep -vc -- '--version' <<< "$c")"
-withcfg="$(grep -c -- "--config $(cd "$F/proj" && pwd -P)/.craft/visual/neutral-config.json --session" <<< "$c")"
+withcfg="$(grep -c -- "--config $(cd "$F/proj" && pwd -P)/.craft/visual/neutral-config.json --action-policy" <<< "$c")"
 [[ "$(field "$out" RESULT)" == pass && "$total" -gt 0 && "$total" == "$withcfg" ]] \
   && ok "every browser call carries --config <the neutral config> ($withcfg)" || bad "config on $withcfg of $total calls (got: $out)"
 [[ ! -f "$F/stub/config-bad" && "$(cat "$F/proj/.craft/visual/neutral-config.json")" == "{}" ]] \
@@ -471,20 +519,173 @@ out="$(run "$F")"; rc=$?
 [[ $rc -eq 0 && "$(field "$out" RESULT)" == cannot-run ]] && has "$(field "$out" REASON)" "internal_error" \
   && ok "an internal error → RESULT=cannot-run, exit 0" || bad "internal error (rc=$rc, got: $out)"
 
-echo "== login, isolation"
+echo "== login, isolation (slice-115: a marker is required, only restoreStatus loaded goes on)"
 F="$(new_fixture)"; P="$(mkpage "$F" list)"
-write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- login :: restore myapp-dev' "$P")"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- login :: restore myapp-dev check-text "Welcome back"' "$P")"
 out="$(run "$F")"
 c="$(calls "$F")"
-[[ "$(field "$out" RESULT)" == pass ]] && ok "login :: restore → measured" || bad "restore run (got: $out)"
-total="$(grep -vc -- '--version' <<< "$c")"; withkey="$(grep -c -- '--restore myapp-dev' <<< "$c")"
-[[ "$total" -gt 0 && "$total" == "$withkey" ]] && ok "every browser call carries --restore myapp-dev ($withkey)" || bad "restore on $withkey of $total calls"
-nosave="$(grep -c -- '--restore myapp-dev --restore-save never' <<< "$c")"
-[[ "$nosave" == "$total" ]] && ok "every call carries --restore-save never (measuring never writes the session)" || bad "restore-save never on $nosave of $total calls"
+[[ "$(field "$out" RESULT)" == pass ]] && ok "login :: restore <key> check-text → measured" || bad "restore run (got: $out)"
+total="$(grep -vc -- '--version' <<< "$c")"
+withflags="$(grep -c -- '--restore myapp-dev --restore-save never --restore-check-text Welcome back' <<< "$c")"
+[[ "$total" -gt 0 && "$total" == "$withflags" ]] \
+  && ok "every browser call carries --restore myapp-dev --restore-save never --restore-check-text ($withflags)" || bad "login flags on $withflags of $total calls"
 if grep -qE $'\t''.*(^| )(cookies|storage|state)( |$)' <<< "$c"; then bad "a cookies / storage / state command was issued"; else ok "no cookies / storage / state command"; fi
 cwds="$(grep -v -- '--version' <<< "$c" | cut -f1 | sort -u)"
 [[ "$cwds" == "$F/proj/.craft/visual/slice-900" || "$cwds" == "$(cd "$F/proj" && pwd -P)/.craft/visual/slice-900" ]] \
   && ok "agent-browser ran inside .craft/visual/slice-900 (no project agent-browser.json)" || bad "working directory: $cwds"
+[[ -z "$(field "$out" SAVE_CMD)" ]] && ok "a restored session → no SAVE_CMD=" || bad "SAVE_CMD on a pass"
+
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- login :: restore myapp-dev check-url */list*' "$P")"
+out="$(run "$F")"; c="$(browser_calls "$F")"
+[[ "$(field "$out" RESULT)" == pass && "$(grep -c -- '--restore-check-url \*/list\*' <<< "$c")" == "$(wc -l <<< "$c" | tr -d ' ')" ]] \
+  && ok "login :: restore <key> check-url <glob> → --restore-check-url on every call" || bad "check-url (got: $out)"
+
+for bad_line in '- login :: restore myapp-dev' '- login :: restore myapp-dev check-fn "document.cookie"' \
+                '- login :: restore myapp-dev check-text Welcome' '- login :: restore abcdefghijklmnopqrstuvwxyz0123456 check-text "x"'; do
+  F="$(new_fixture)"; P="$(mkpage "$F" list)"
+  write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n%s' "$P" "$bad_line")"
+  out="$(run "$F")"
+  has "$(field "$out" REASON)" "needs_check-text_or_check-url" && [[ -z "$(browser_calls "$F")" ]] \
+    && ok "malformed login line → cannot-run, nothing ran: $bad_line" || bad "malformed login '$bad_line' (got: $out)"
+done
+
+for case_ in "loaded_but_invalid|session_expired:myapp-dev|no longer shows the logged-in marker" \
+             "missing|session_missing:myapp-dev|nothing is saved under the key" \
+             "decrypt_failed|session_not_restored:myapp-dev:decrypt_failed|restore status decrypt_failed" \
+             "none|session_not_restored:myapp-dev:none|restore status none"; do
+  IFS='|' read -r st reason text <<< "$case_"
+  F="$(new_fixture)"; P="$(mkpage "$F" list)"
+  write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- login :: restore myapp-dev check-text "Welcome back"' "$P")"
+  out="$(run "$F" STUB_RESTORE_STATUS="$st")"
+  sc="$(field "$out" SAVE_CMD)"
+  [[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == "$reason" ]] \
+    && ok "restoreStatus $st → cannot-run $reason (a failed check is exit 0 — the status decides)" || bad "status $st (got: $out)"
+  has "$sc" "visual-login.sh save --project" && has "$sc" "myapp-dev $P --check-text 'Welcome back'" \
+    && ok "  … with SAVE_CMD= naming visual-login.sh save, the key, the first page and the marker" || bad "  save cmd for $st: $sc"
+  has "$(plan_text "$F")" "$text" && has "$(plan_text "$F")" "save it again:" && ok "  … and the round says why and how to save again" || bad "  round text for $st"
+  if grep -qE $'\t''.* (eval|screenshot) ' <<< "$(browser_calls "$F")"; then bad "  $st: measured behind a session that is not restored"; else ok "  … nothing was measured or photographed"; fi
+done
+
+echo "== the action policy (slice-115): deny-default allowlist of agent-browser action names, one home"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s' "$P")"
+out="$(run "$F")"; c="$(browser_calls "$F")"
+pol="$(cd "$F/proj" && pwd -P)/.craft/visual/action-policy-measure.json"
+[[ "$(grep -c -- "--action-policy $pol" <<< "$c")" == "$(wc -l <<< "$c" | tr -d ' ')" && ! -f "$F/stub/policy-bad" ]] \
+  && ok "every browser call carries the measure policy (default deny + allowlist)" || bad "policy on calls (got: $(head -c 300 <<< "$c"))"
+pj="$(cat "$F/stub/policy-last" 2>/dev/null)"
+has "$pj" '"evaluate"' && has "$pj" '"navigate"' && has "$pj" '"close"' && ! has "$pj" '"cookies' && ! has "$pj" '"storage' && ! has "$pj" '"state' \
+  && ok "the measure policy allows its own actions (evaluate, navigate, close …) and no cookies / storage / state" || bad "measure policy: $pj"
+n="$(grep -c '"evaluate"\|"navigate"\|cookies_get' "$HELPER")"
+[[ "$n" == 0 ]] && ok "visual-measure.sh names no action itself (the list is visual-browser.sh's)" || bad "visual-measure.sh carries action names ($n)"
+C2="$ROOT/copy2"; mkdir -p "$C2/scripts" "$C2/hooks"; cp "$SCRIPT_DIR"/*.sh "$C2/scripts/"; cp "$SCRIPT_DIR/../hooks/"*.sh "$C2/hooks/"
+printf '#!/usr/bin/env bash\n[[ "$1" == --action-policy ]] && exit 0\nexec bash %q "$@"\n' "$SCRIPT_DIR/visual-browser.sh" > "$C2/scripts/visual-browser.sh"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s' "$P")"
+out="$(env HOME="$F/home" CRAFT_TEST_MANAGED_DIR="$F/managed" STUB_DIR="$F/stub" PATH="$STUB_BIN:$REAL_PATH" \
+  bash "$C2/scripts/visual-measure.sh" --project "$F/proj" "$PLAN_REL" 2>&1)"
+[[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == action_policy_unavailable && -z "$(browser_calls "$F")" ]] \
+  && ok "no policy from visual-browser.sh → cannot-run, nothing ran" || bad "no policy (got: $out)"
+
+echo "== --login: the one reading of the login for visual-browser.sh (nothing runs, nothing is written)"
+F="$(new_fixture)"; P="$(mkpage "$F" list)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- login :: restore myapp-dev check-text "Welcome back"' "$P")"
+before="$(plan_text "$F")"
+out="$(env HOME="$F/home" PATH="$STUB_BIN:$REAL_PATH" STUB_DIR="$F/stub" bash "$HELPER" --login --project "$F/proj" "$PLAN_REL" 2>&1)"
+[[ "$(field "$out" LOGIN)" == restore && "$(field "$out" LOGIN_KEY)" == myapp-dev && "$(field "$out" LOGIN_CHECK)" == text \
+   && "$(field "$out" LOGIN_VALUE)" == "Welcome back" && "$(field "$out" LOGIN_URL)" == "$P" ]] \
+  && has "$(field "$out" SAVE_CMD)" "visual-login.sh save" && ok "--login → LOGIN=restore with key, check, value, first page and SAVE_CMD" || bad "--login (got: $out)"
+[[ "$(plan_text "$F")" == "$before" && -z "$(calls "$F")" && ! -d "$F/proj/.craft" ]] \
+  && ok "--login writes no round, drives no browser, makes no evidence directory" || bad "--login had a side effect"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s' "$P")"
+out="$(bash "$HELPER" --login --project "$F/proj" "$PLAN_REL" 2>&1)"
+[[ "$(field "$out" LOGIN)" == none ]] && ok "--login, no login line → LOGIN=none" || bad "--login none (got: $out)"
+write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- login :: restore myapp-dev' "$P")"
+out="$(bash "$HELPER" --login --project "$F/proj" "$PLAN_REL" 2>&1)"
+[[ "$(field "$out" LOGIN)" == malformed ]] && has "$(field "$out" REASON)" "needs_check-text_or_check-url" \
+  && ok "--login, a login without a marker → LOGIN=malformed" || bad "--login malformed (got: $out)"
+
+echo "== visual-login.sh (stub browser): saves only after the marker, never while waiting"
+LOGIN="$SCRIPT_DIR/visual-login.sh"
+vl() { local f="$1"; shift; env HOME="$f/home" CRAFT_TEST_MANAGED_DIR="$f/managed" STUB_DIR="$f/stub" PATH="$STUB_BIN:$REAL_PATH" \
+  CRAFT_TEST_VISUAL_LOGIN_HEADLESS=1 "$@"; }
+F="$(new_fixture)"
+out="$(vl "$F" STUB_LOGIN_SEEN=1 bash "$LOGIN" save --project "$F/proj" myapp-dev http://127.0.0.1:9/app --check-text "Welcome back" --timeout 5 2>/dev/null)"
+c="$(browser_calls "$F")"
+[[ "$(field "$out" RESULT)" == saved && "$(cat "$F/stub/saved" 2>/dev/null)" == myapp-dev ]] \
+  && ok "the marker seen → RESULT=saved, saved once at the close" || bad "save (got: $out)"
+[[ ! -f "$F/stub/launch-always" ]] && ok "the visible browser is launched with --restore-save never (no autosave while the human logs in)" || bad "launched with always"
+has "$c" "--restore myapp-dev --restore-save always close" && ok "the one save is the close naming the key (the override needs it)" || bad "close override: $c"
+has "$c" "wait --text Welcome back" && ok "it waits for the marker text" || bad "no wait --text"
+[[ "$(field "$out" ENCRYPTED)" == no ]] && ok "no AGENT_BROWSER_ENCRYPTION_KEY → ENCRYPTED=no (D44's residual risk named)" || bad "encrypted (got: $out)"
+F="$(new_fixture)"
+out="$(vl "$F" bash "$LOGIN" save --project "$F/proj" myapp-dev http://127.0.0.1:9/app --check-url '*/app' --timeout 2 2>/dev/null)"
+[[ "$(field "$out" RESULT)" == not-saved && "$(field "$out" REASON)" == timeout_2s && ! -f "$F/stub/saved" ]] \
+  && ok "the marker never seen → not-saved timeout_2s, nothing written" || bad "timeout (got: $out)"
+has "$(browser_calls "$F")" "--restore myapp-dev --restore-save never close" && ok "  … closed with --restore-save never" || bad "timeout close"
+F="$(new_fixture)"
+out="$(vl "$F" STUB_LOGIN_SEEN=1 STUB_RESTORE_STATUS=loaded_but_invalid bash "$LOGIN" save --project "$F/proj" myapp-dev http://127.0.0.1:9/app --check-text "Welcome back" --timeout 5 2>/dev/null)"
+[[ "$(field "$out" RESULT)" == saved-unverified && "$(field "$out" REASON)" == verify_loaded_but_invalid ]] \
+  && ok "a save the headless restore does not confirm → saved-unverified verify_<status>: the earlier session was replaced (R1-5)" || bad "verify (got: $out)"
+# review R1-4: the marker must not show logged out
+F="$(new_fixture)"
+out="$(vl "$F" STUB_LOGIN_SEEN=1 bash "$LOGIN" save --project "$F/proj" myapp-dev http://127.0.0.1:9/app --check-text "Welcome back" --timeout 5 2>/dev/null)"
+c="$(browser_calls "$F")"
+has "$c" "--session craft-lp-" && ! has "$(grep -- '--session craft-lp-' <<< "$c")" "--restore" && [[ "$(cut -d' ' -f2 "$F/stub/probe-timeout" 2>/dev/null | sort -u)" == 3000 && "$(wc -l < "$F/stub/probe-timeout")" -eq 3 ]] \
+  && ok "save first waits for the marker in a session of its own with no saved state, 3 s on each of its calls (R1-4)" || bad "probe calls: $c"
+F="$(new_fixture)"
+out="$(vl "$F" STUB_LOGIN_SEEN=1 STUB_MARKER_LOGGED_OUT=1 bash "$LOGIN" save --project "$F/proj" myapp-dev http://127.0.0.1:9/app --check-text "Please" --timeout 5 2>/dev/null)"; rc=$?
+[[ $rc -eq 4 ]] && has "$out" "REFUSED=marker_shown_logged_out" && [[ ! -f "$F/stub/saved" ]] && ! has "$(browser_calls "$F")" "craft-login-" \
+  && ok "a marker the logged-out page shows too → REFUSED=marker_shown_logged_out, nothing saved, no visible browser (R1-4)" || bad "marker logged out (rc=$rc, got: $out)"
+F="$(new_fixture)"
+out="$(vl "$F" STUB_LOGIN_SEEN=1 STUB_PROBE_ERROR=1 bash "$LOGIN" save --project "$F/proj" myapp-dev http://127.0.0.1:9/app --check-text "Welcome back" --timeout 5 2>/dev/null)"
+[[ "$(field "$out" RESULT)" == not-saved && "$(field "$out" REASON)" == probe_error && ! -f "$F/stub/saved" ]] && has "$(field "$out" ERROR)" "Browser crashed" \
+  && ok "a probe that fails other than by agent-browser's timeout → not-saved probe_error (doubt), nothing saved" || bad "probe error (got: $out)"
+for st in loaded:valid loaded_but_invalid:expired missing:missing none:not-restored; do
+  F="$(new_fixture)"
+  out="$(vl "$F" STUB_RESTORE_STATUS="${st%%:*}" AGENT_BROWSER_ENCRYPTION_KEY=x bash "$LOGIN" check --project "$F/proj" myapp-dev http://127.0.0.1:9/app --check-text "Welcome back" 2>/dev/null)"
+  [[ "$(field "$out" RESULT)" == "${st##*:}" && "$(field "$out" ENCRYPTED)" == yes && ! -f "$F/stub/saved" ]] \
+    && ok "check, restoreStatus ${st%%:*} → RESULT=${st##*:}, nothing saved" || bad "check ${st%%:*} (got: $out)"
+done
+F="$(new_fixture)"
+vl "$F" STUB_LOGIN_SEEN=1 AGENT_BROWSER_RESTORE=human AGENT_BROWSER_NAMESPACE=x bash "$LOGIN" save --project "$F/proj" k http://127.0.0.1:9/app --check-text x --timeout 5 >/dev/null 2>&1
+c="$(browser_calls "$F")"
+[[ ! -f "$F/stub/env-leak" && ! -f "$F/stub/policy-bad" && ! -f "$F/stub/config-bad" ]] && has "$c" "--action-policy" \
+  && ok "every call: neutral config, the login policy, none of the human's AGENT_BROWSER_* session settings" || bad "login isolation"
+pj="$(cat "$F/stub/policy-last" 2>/dev/null)"
+! has "$pj" '"cookies' && ! has "$pj" '"storage' && ! has "$pj" '"state' && ! has "$pj" evaluate && has "$pj" '"close"' \
+  && ok "the login policy holds no cookies / storage / state / evaluate" || bad "login policy: $pj"
+[[ -z "$(git -C "$F/proj" status --porcelain 2>/dev/null)" && ! -d "$F/proj/.craft" ]] && ok "visual-login.sh writes nothing into the project" || bad "visual-login wrote into the project"
+F="$(new_fixture)"
+out="$(env HOME="$F/home" CRAFT_TEST_MANAGED_DIR="$F/managed" STUB_DIR="$F/stub" PATH="$STUB_BIN:$REAL_PATH" STUB_LOGIN_SEEN=1 \
+  bash "$LOGIN" save --project "$F/proj" myapp-dev http://127.0.0.1:9/app --check-text "Welcome back" --timeout 5 2>/dev/null)"
+[[ "$(field "$out" RESULT)" == saved ]] && has "$(browser_calls "$F")" "--headed" \
+  && ok "the headed save starts: --headed makes the launch explicit, and the login policy allows \`launch\` (slice-115 Phase 5)" || bad "headed save (got: $out)"
+F="$(new_fixture)"
+VB_COPY="$ROOT/vb-nolaunch"; mkdir -p "$VB_COPY/scripts" "$VB_COPY/hooks"
+cp "$SCRIPT_DIR"/*.sh "$VB_COPY/scripts/"; cp "$(dirname "$SCRIPT_DIR")/hooks/secrets-guard.sh" "$VB_COPY/hooks/"
+sed -i.bak 's/^LOGIN_ACTIONS=(launch /LOGIN_ACTIONS=(/' "$VB_COPY/scripts/visual-browser.sh"
+out="$(env HOME="$F/home" CRAFT_TEST_MANAGED_DIR="$F/managed" STUB_DIR="$F/stub" PATH="$STUB_BIN:$REAL_PATH" STUB_LOGIN_SEEN=1 \
+  bash "$VB_COPY/scripts/visual-login.sh" save --project "$F/proj" myapp-dev http://127.0.0.1:9/app --check-text "Welcome back" --timeout 5 2>/dev/null)"
+[[ "$(field "$out" RESULT)" == not-saved && "$(field "$out" REASON)" == browser_error ]] && has "$(field "$out" ERROR)" "Action 'launch' denied by policy" \
+  && ok "a login policy without \`launch\` (mutated copy) → not-saved browser_error, and ERROR= names agent-browser's reason" || bad "no-launch copy (got: $out)"
+F="$(new_fixture)"; deny_rule "$F" "Bash(agent-browser:*)"
+out="$(vl "$F" STUB_LOGIN_SEEN=1 bash "$LOGIN" save --project "$F/proj" k http://127.0.0.1:9/app --check-text x 2>/dev/null)"; rc=$?
+[[ $rc -eq 4 ]] && has "$out" "REFUSED=rule" && [[ -z "$(browser_calls "$F")" ]] && ok "a deny rule on agent-browser → refused, nothing ran (D34)" || bad "login rule (rc=$rc, got: $out)"
+F="$(new_fixture)"
+out="$(vl "$F" bash "$LOGIN" save --project "$F/proj" abcdefghijklmnopqrstuvwxyz0123456 http://127.0.0.1:9/app --check-text x 2>/dev/null)"; rc=$?
+[[ $rc -eq 4 ]] && has "$out" "REFUSED=key" && ok "a key past 32 characters → refused (the socket path limit)" || bad "long key (rc=$rc)"
+out="$(vl "$F" bash "$LOGIN" save --project "$F/proj" k ftp://x --check-text x 2>/dev/null)"; rc=$?
+[[ $rc -eq 4 ]] && ok "a URL that is not http(s) → refused" || bad "url scheme (rc=$rc)"
+vl "$F" bash "$LOGIN" save --project "$F/proj" k http://127.0.0.1:9/ >/dev/null 2>&1; rc=$?
+[[ $rc -eq 2 ]] && ok "no marker → usage, exit 2" || bad "no marker (rc=$rc)"
+
+echo "== bound copies of the login grammar"
+T="$SCRIPT_DIR/../templates/slice-plan.md.template"
+grep -qF -- '- login :: restore <key> check-text "' "$T" && grep -qF -- 'check-url <glob>' "$T" && grep -qF 'visual-login.sh save' "$T" \
+  && ok "the slice template shows the login with its marker and visual-login.sh" || bad "template login copy"
+if grep -qE -- '- login :: restore <key>`' "$T"; then bad "the template still shows the login without a marker"; else ok "the template has no login line without a marker"; fi
 
 echo "== evidence"
 F="$(new_fixture)"; P="$(mkpage "$F" list)"
@@ -632,6 +833,104 @@ HTML
   out="$(real)"
   [[ "$(field "$out" RESULT)" == cannot-run ]] && has "$(field "$out" REASON)" "typo" \
     && ok "real browser: a page answering 404 → cannot-run, never a pass" || bad "real 404 (got: $out)"
+
+  # The login for real (slice-115): one URL, /app, shows "Welcome back" or "Please log in" by its cookie, and /expire
+  # makes every session invalid — the expired session that shows its login at the same URL (slice-113 R1-5). Its own
+  # short HOME: agent-browser's session socket path may not pass 103 bytes, and the saved session never lands in the
+  # human's ~/.agent-browser.
+  LH="$(mktemp -d /tmp/craft-vm.XXXXXX)"
+  if ! (cd "$LH" && HOME="$LH" PATH="$REAL_PATH" agent-browser --session craft-vm-pf open about:blank >/dev/null 2>&1 \
+        && HOME="$LH" PATH="$REAL_PATH" agent-browser --session craft-vm-pf close >/dev/null 2>&1); then
+    echo "  SKIP  real login run — agent-browser does not start under a separate HOME here (not measured, not passed)"
+  else
+    LF="$(new_fixture)"; mkdir -p "$LF/site"
+    cat > "$LF/site/login_server.py" <<'PY'
+import http.server, secrets, sys
+VALID = set(); GRANT = [False]
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        ck = dict(p.strip().split("=", 1) for p in (self.headers.get("Cookie") or "").split(";") if "=" in p)
+        if self.path.startswith("/login"):
+            t = secrets.token_hex(8); VALID.add(t)
+            self.send_response(302); self.send_header("Set-Cookie", "sid=%s; Path=/" % t); self.send_header("Location", "/app"); self.end_headers(); return
+        if self.path.startswith("/expire"):
+            VALID.clear(); self.send_response(204); self.end_headers(); return
+        if self.path.startswith("/grant"):   # the human logs in: the next page load without a session gets one
+            GRANT[0] = True; self.send_response(204); self.end_headers(); return
+        self.send_response(200); self.send_header("Content-Type", "text/html")
+        if ck.get("sid") in VALID:
+            body = "<h1>Welcome back</h1>"
+        elif GRANT[0]:
+            GRANT[0] = False; t = secrets.token_hex(8); VALID.add(t)
+            self.send_header("Set-Cookie", "sid=%s; Path=/" % t); body = "<h1>Welcome back</h1>"
+        else:   # the login page reloads itself, as a form the human submits would load the next page
+            body = '<meta http-equiv="refresh" content="1"><h1>Please log in</h1>'
+        self.end_headers(); self.wfile.write(body.encode())
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+PY
+    LP="$(free_port)"; python3 "$LF/site/login_server.py" "$LP" & echo $! > "$ROOT/login-srv.pid"
+    for _ in 1 2 3 4 5 6 7 8 9 10; do answers_http "http://127.0.0.1:$LP/app" && break; sleep 0.3; done
+    KEY="vm$$"
+    lreal() { PATH="$REAL_PATH" HOME="$LH" "$@" 2>&1; }
+    # the human: once save's own browser runs (its socket exists), they log in there — /grant gives the next page load
+    # a session, the login page reloads itself. The save opens /app, which shows "Please log in" until then, so its
+    # logged-out probe (review R1-4) sees no marker. Nothing drives the helper's session from outside.
+    human_logs_in() {
+      local i
+      for i in $(seq 1 100); do [[ -S "$LH/.agent-browser/craft-login-$KEY.sock" ]] && break; sleep 0.3; done
+      sleep 1
+      PATH="$REAL_PATH" python3 -c 'import sys,urllib.request;urllib.request.urlopen(sys.argv[1],timeout=5)' "http://127.0.0.1:$LP/grant" 2>/dev/null
+    }
+    human_logs_in & humanpid=$!
+    out="$(lreal env CRAFT_TEST_VISUAL_LOGIN_HEADLESS=1 bash "$SCRIPT_DIR/visual-login.sh" save --project "$LF/proj" "$KEY" "http://127.0.0.1:$LP/app" --check-text "Welcome back" --timeout 60)"
+    wait "$humanpid" 2>/dev/null
+    [[ "$(field "$out" RESULT)" == saved ]] && ok "real login: visual-login.sh save → saved once the marker showed (the logged-out probe passed first)" || bad "real save (got: $out)"
+    ls "$LH/.agent-browser/sessions/$KEY-"* >/dev/null 2>&1 && ok "real login: the session lies under the separate HOME's ~/.agent-browser/sessions/" || bad "real save: no state file"
+    m0="$(stat -f '%m %z' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null || stat -c '%Y %s' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null)"
+    sleep 1
+    out="$(lreal env CRAFT_TEST_VISUAL_LOGIN_HEADLESS=1 bash "$SCRIPT_DIR/visual-login.sh" save --project "$LF/proj" "$KEY" "http://127.0.0.1:$LP/app" --check-text "log in" --timeout 5)"; rc=$?
+    m1="$(stat -f '%m %z' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null || stat -c '%Y %s' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null)"
+    [[ $rc -eq 4 ]] && has "$out" "REFUSED=marker_shown_logged_out" && [[ -n "$m0" && "$m0" == "$m1" ]] \
+      && ok "real login: a marker the login page shows (\"log in\") → refused, the saved session as it was (R1-4)" || bad "real logged-out marker (rc=$rc m0=$m0 m1=$m1, got: $out)"
+    # the premise of `launch` in every policy: a launch option makes the launch explicit and judged (slice-115 Phase 5:
+    # the headed save was denied). --allow-file-access does it headless, so no window opens here.
+    mkdir -p "$LF/pol/.craft/visual"
+    for kind in login measure checker; do
+      kp="$(bash "$SCRIPT_DIR/visual-browser.sh" --action-policy "$LF/pol" "$kind")"
+      out="$(cd "$LH" && lreal agent-browser --action-policy "$kp" --session "craft-vm-l$$" --allow-file-access open "http://127.0.0.1:$LP/app")"
+      lreal agent-browser --session "craft-vm-l$$" close >/dev/null
+      ! has "$out" "denied by policy" && has "$out" "127.0.0.1:$LP/app" \
+        && ok "real browser: the $kind policy lets an explicit launch through (a launch option, as --headed)" || bad "real $kind launch (got: $out)"
+    done
+    write_plan "$LF" "$(printf '<!-- craft:visual -->\n- page app :: http://127.0.0.1:%s/app\n- login :: restore %s check-text "Welcome back"' "$LP" "$KEY")"
+    out="$(lreal bash "$HELPER" --project "$LF/proj" "$PLAN_REL")"
+    [[ "$(field "$out" RESULT)" == pass && "$(field "$out" MEASURED)" == 4 ]] && ok "real login: a valid session → the page behind the login is measured (pass)" || bad "real valid (got: $out)"
+    vb_out="$(lreal bash "$SCRIPT_DIR/visual-browser.sh" --project "$LF/proj" --slice slice-900 -- open "http://127.0.0.1:$LP/app")"
+    vb_out="$(lreal bash "$SCRIPT_DIR/visual-browser.sh" --project "$LF/proj" --slice slice-900 -- get text h1)"
+    has "$vb_out" "Welcome back" && ok "real login: the checker's wrapper sees the logged-in page" || bad "real wrapper valid (got: $vb_out)"
+    vb_out="$(lreal bash "$SCRIPT_DIR/visual-browser.sh" --project "$LF/proj" --slice slice-900 -- cookies get)"; rc=$?
+    [[ $rc -eq 4 ]] && ! has "$vb_out" "sid=" && ok "real login: the wrapper refuses cookies, no session value printed" || bad "real wrapper cookies (rc=$rc)"
+    lreal bash "$SCRIPT_DIR/visual-browser.sh" --project "$LF/proj" --slice slice-900 -- close >/dev/null
+    PATH="$REAL_PATH" python3 -c 'import sys,urllib.request;urllib.request.urlopen(sys.argv[1],timeout=5)' "http://127.0.0.1:$LP/expire" 2>/dev/null
+    out="$(lreal bash "$HELPER" --project "$LF/proj" "$PLAN_REL")"
+    [[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == "session_expired:$KEY" ]] && has "$(field "$out" SAVE_CMD)" "visual-login.sh save" \
+      && ok "real login: the session expired, the login shown at the same URL → cannot-run session_expired with SAVE_CMD (R1-5)" || bad "real expired (got: $out)"
+    vb_out="$(lreal bash "$SCRIPT_DIR/visual-browser.sh" --project "$LF/proj" --slice slice-900 -- open "http://127.0.0.1:$LP/app")"; rc=$?
+    vb2="$(lreal bash "$SCRIPT_DIR/visual-browser.sh" --project "$LF/proj" --slice slice-900 -- get text h1)"; rc2=$?
+    [[ $rc -eq 5 && $rc2 -eq 5 ]] && has "$vb_out" "SESSION=expired:$KEY" && has "$vb2" "SESSION=expired:$KEY" && ! has "$vb2" "Please log in" \
+      && ok "real login: the wrapper holds the login page back on open and after (exit 5, SESSION=expired)" || bad "real wrapper expired (rc=$rc/$rc2, got: $vb_out / $vb2)"
+    lreal bash "$SCRIPT_DIR/visual-browser.sh" --project "$LF/proj" --slice slice-900 -- close >/dev/null
+    out="$(lreal bash "$SCRIPT_DIR/visual-login.sh" check --project "$LF/proj" "$KEY" "http://127.0.0.1:$LP/app" --check-text "Welcome back")"
+    [[ "$(field "$out" RESULT)" == expired ]] && ok "real login: visual-login.sh check → expired" || bad "real check (got: $out)"
+    m0="$(stat -f '%m %z' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null || stat -c '%Y %s' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null)"
+    sleep 1
+    out="$(lreal env CRAFT_TEST_VISUAL_LOGIN_HEADLESS=1 AGENT_BROWSER_AUTOSAVE_INTERVAL_MS=300 bash "$SCRIPT_DIR/visual-login.sh" save --project "$LF/proj" "$KEY" "http://127.0.0.1:$LP/app" --check-text "Welcome back" --timeout 3)"
+    m1="$(stat -f '%m %z' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null || stat -c '%Y %s' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null)"
+    [[ "$(field "$out" RESULT)" == not-saved && -n "$m0" && "$m0" == "$m1" ]] \
+      && ok "real login: a save that never sees the marker leaves the saved session as it was (300 ms autosave on)" || bad "real overwrite (m0=$m0 m1=$m1, got: $out)"
+    kill "$(cat "$ROOT/login-srv.pid")" 2>/dev/null
+  fi
 fi
 
 echo

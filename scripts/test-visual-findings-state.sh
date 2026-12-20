@@ -17,6 +17,9 @@
 #   state               none without a section or a round; the last round's verdict derived again — a hand-edited
 #                       verdict line changes nothing, a damaged finding line is malformed; a round in a fence is an example
 #   pins                commands/test.md 5a and agents/ui-checker.md (added with their sub-tasks)
+#   login / policy      (slice-115) the wrapper's three action policies, the login read from the slice plan (one plan,
+#                       a marker), restoreStatus loaded passes, any other status → exit 5 with SESSION= / SAVE_CMD=,
+#                       the page's output held back
 #
 # Run it directly:   bash scripts/test-visual-findings-state.sh
 # It writes nothing outside its own mktemp directory (removed on exit).
@@ -228,6 +231,10 @@ printf '%s\t%s\n' "$PWD" "$*" >> "${STUB_LOG:?}"
 [[ -n "${AGENT_BROWSER_RESTORE:-}${AGENT_BROWSER_PROFILE:-}${AGENT_BROWSER_CDP:-}${AGENT_BROWSER_CONFIG:-}${AGENT_BROWSER_NAMESPACE:-}" ]] && echo leak >> "$STUB_LOG.leak"
 [[ "${1:-}" == --config && "$(cat "${2:-/nonexistent}" 2>/dev/null)" == "{}" ]] || echo "${1:-} ${2:-}" >> "$STUB_LOG.config"
 [[ "$*" == *"reload"* ]] && exit 3
+# with --restore, agent-browser reports the restore on stderr every call (STUB_RESTORE_STATUS, default loaded)
+st="${STUB_RESTORE_STATUS:-loaded}"
+[[ " $* " == *" --restore "* && "$st" != none ]] && echo "[agent-browser] restore: $st" >&2
+[[ " $* " == *" get text "* ]] && echo "PAGE-TEXT"
 exit 0
 STUB
 chmod +x "$SB/agent-browser"
@@ -244,8 +251,9 @@ F="$(vfix)"
 out="$(vb "$F" open http://127.0.0.1:9/list)"; rc=$?
 log="$(cat "$F/log")"; evd="$(cd "$F/.craft/visual/slice-900" && pwd -P)"
 cfg="$(cd "$F" && pwd -P)/.craft/visual/neutral-config.json"
-[[ $rc -eq 0 && "$log" == "$evd"$'\t'"--config $cfg --session craft-ui-checker-slice-900 open http://127.0.0.1:9/list" ]] \
-  && ok "open http → runs with the neutral config and its own session, in the evidence directory" || bad "open (rc=$rc log=$log out=$out)"
+pol="$(cd "$F" && pwd -P)/.craft/visual/action-policy-checker.json"
+[[ $rc -eq 0 && "$log" == "$evd"$'\t'"--config $cfg --action-policy $pol --session craft-ui-checker-slice-900 open http://127.0.0.1:9/list" ]] \
+  && ok "open http → runs with the neutral config, the checker policy and its own session, in the evidence directory" || bad "open (rc=$rc log=$log out=$out)"
 : > "$F/log"
 out="$(vb "$F" screenshot .craft/visual/slice-900/run-1/step-1.png)"; rc=$?
 [[ $rc -eq 0 ]] && has "$(cat "$F/log")" "screenshot $(cd "$F" && pwd -P)/.craft/visual/slice-900/run-1/step-1.png" \
@@ -319,6 +327,66 @@ G="$(new_fixture)"; mkdir -p "$G/home/.claude" "$G/managed"; : > "$G/log"
 out="$(vb "$G" snapshot)"; rc=$?
 [[ $rc -eq 4 ]] && has "$out" "no_evidence_dir" && ok "no measured evidence directory → refused" || bad "no evdir (rc=$rc out=$out)"
 
+echo "== visual-browser.sh: the action policies (slice-115)"
+for k in measure checker login; do
+  out="$(bash "$VB" --action-policy "$F" "$k")"; rc=$?
+  pj="$(cat "$out" 2>/dev/null)"
+  [[ $rc -eq 0 && "$out" == "$(cd "$F" && pwd -P)/.craft/visual/action-policy-$k.json" ]] \
+    && python3 -c 'import json,sys; p=json.loads(sys.argv[1]); sys.exit(0 if p["default"]=="deny" and p["allow"] and "close" in p["allow"] else 1)' "$pj" \
+    && ! has "$pj" '"cookies' && ! has "$pj" '"storage' && ! has "$pj" '"state' \
+    && ok "--action-policy $k → default deny, an allowlist with close, no cookies / storage / state action" || bad "policy $k (rc=$rc: $pj)"
+done
+has "$(cat "$F/.craft/visual/action-policy-measure.json")" '"evaluate"' && ! has "$(cat "$F/.craft/visual/action-policy-checker.json")" '"evaluate"' \
+  && ! has "$(cat "$F/.craft/visual/action-policy-login.json")" '"evaluate"' \
+  && ok "only the measure's policy holds evaluate (its own fixed script); the checker and the login never run script" || bad "evaluate placement"
+nolaunch=""
+for k in measure checker login; do has "$(cat "$F/.craft/visual/action-policy-$k.json")" '"launch"' || nolaunch="$nolaunch $k"; done
+[[ -z "$nolaunch" ]] && ok "every policy allows launch (a launch option such as --headed makes it an action the policy judges — slice-115 Phase 5)" \
+  || bad "policies without launch:$nolaunch"
+missing=""
+for a in navigate snapshot click fill gettext screenshot viewport emulatemedia getbyrole isvisible waitforurl; do
+  has "$(cat "$F/.craft/visual/action-policy-checker.json")" "\"$a\"" || missing="$missing $a"
+done
+[[ -z "$missing" ]] && ok "the checker policy names the actions of the commands the wrapper lets through (sampled)" \
+  || bad "checker policy lacks:$missing (commands the wrapper lets through)"
+out="$(bash "$VB" --action-policy "$F" cookies 2>&1)"; rc=$?
+[[ $rc -eq 2 ]] && ok "--action-policy with an unknown kind → usage" || bad "policy kind (rc=$rc)"
+out="$(bash "$VB" --action-policy "$H" checker 2>&1)"; rc=$?
+[[ $rc -eq 3 ]] && has "$out" "ERROR=no_visual_dir" && ok "--action-policy without .craft/visual/ → ERROR, nothing written" || bad "policy no dir (rc=$rc out=$out)"
+
+echo "== visual-browser.sh: the login comes from the slice plan, the session is checked (slice-115)"
+L="$(vfix)"
+login_plan() { # login_plan <fixture> <login line|-> — the fixture's plan with a visual block
+  local f="$1" line="$2"
+  { printf '# Slice 900 — fixture\n\n> Slice-ID: slice-900\n\n## Test Strategy\n\n<!-- craft:visual -->\n- page list :: http://127.0.0.1:9/list\n'
+    [[ "$line" != - ]] && printf '%s\n' "$line"
+    printf '\n## Sub-Tasks\n\n- [x] one\n'; } > "$(ls "$f"/.claude/plans/slice-900-*.md)"
+}
+login_plan "$L" '- login :: restore myapp-dev check-text "Welcome back"'
+: > "$L/log"; out="$(vb "$L" open http://127.0.0.1:9/list)"; rc=$?
+has "$(cat "$L/log")" "--session craft-ui-checker-slice-900 --restore myapp-dev --restore-save never --restore-check-text Welcome back open http://127.0.0.1:9/list" \
+  && [[ $rc -eq 0 ]] && ok "a block with a login → --restore <key> --restore-save never --restore-check-text on the call" || bad "login flags (rc=$rc log=$(cat "$L/log"))"
+: > "$L/log"; out="$(vb "$L" get text @e1)"; rc=$?
+[[ $rc -eq 0 ]] && has "$out" "PAGE-TEXT" && ok "restore: loaded → the output passes through" || bad "loaded passthrough (rc=$rc out=$out)"
+for case_ in "loaded_but_invalid|SESSION=expired:myapp-dev" "missing|SESSION=missing:myapp-dev" "none|SESSION=not-restored:none" "decrypt_failed|SESSION=not-restored:decrypt_failed"; do
+  IFS='|' read -r st want <<< "$case_"
+  : > "$L/log"; out="$(STUB_RESTORE_STATUS="$st" vb "$L" get text @e1)"; rc=$?
+  [[ $rc -eq 5 ]] && has "$out" "$want" && has "$out" "SAVE_CMD=bash " && has "$out" "visual-login.sh save" && ! has "$out" "PAGE-TEXT" \
+    && ok "restore: $st → exit 5, $want, SAVE_CMD=, the page's output held back" || bad "status $st (rc=$rc out=$out)"
+done
+login_plan "$L" '- login :: restore myapp-dev'
+: > "$L/log"; out="$(vb "$L" snapshot)"; rc=$?
+[[ $rc -eq 4 && ! -s "$L/log" ]] && has "$out" "REFUSED=login:malformed" && ok "a login line without a marker → refused, nothing ran" || bad "malformed login (rc=$rc out=$out)"
+login_plan "$L" -
+: > "$L/log"; out="$(vb "$L" snapshot)"; rc=$?
+[[ $rc -eq 0 ]] && ! has "$(cat "$L/log")" "--restore" && ok "a block without a login → no restore flag" || bad "no login (rc=$rc log=$(cat "$L/log"))"
+cp "$(ls "$L"/.claude/plans/slice-900-*.md)" "$L/.claude/plans/slice-900-other.md"
+: > "$L/log"; out="$(vb "$L" snapshot)"; rc=$?
+[[ $rc -eq 4 && ! -s "$L/log" ]] && has "$out" "REFUSED=slice_plan:2_plans" && ok "two plans for the slice → refused (doubt), nothing ran" || bad "two plans (rc=$rc out=$out)"
+M="$(vfix)"; mv "$M/.claude/plans" "$M/.claude/plans-gone"; mkdir -p "$M/.claude/plans"
+: > "$M/log"; out="$(vb "$M" snapshot)"; rc=$?
+[[ $rc -eq 4 && ! -s "$M/log" ]] && has "$out" "REFUSED=slice_plan:0_plans" && ok "no plan for the slice → refused, nothing ran" || bad "no plan (rc=$rc out=$out)"
+
 echo "== pins: agents/ui-checker.md"
 AGENT="$REPO/agents/ui-checker.md"
 fm="$(sed -n '2,/^---$/p' "$AGENT")"
@@ -329,8 +397,9 @@ tools="$(sed -n 's/^tools: //p' <<< "$fm")"
 direct="$(grep -nE '^[[:space:]]*(bash +)?agent-browser ' "$AGENT")"
 [[ -z "$direct" ]] && grep -qF 'scripts/visual-browser.sh" --project' "$AGENT" \
   && ok "browser calls only through scripts/visual-browser.sh" || bad "a direct agent-browser call: $direct"
-grep -qF -- '- cannot-run · the block names a login — the check'"'"'s login is epic-009 entry ui-checker-login' "$AGENT" \
-  && ok "a login line → cannot-run naming ui-checker-login" || bad "agent login rule"
+grep -qF -- '- cannot-run · the login'"'"'s session is not restored (<the SESSION= value>) — the human saves it again' "$AGENT" \
+  && grep -qF 'exits 5 with `SESSION=`' "$AGENT" && ok "an expired session (wrapper exit 5) → cannot-run, the human saves it again" || bad "agent session rule"
+if grep -qF 'ui-checker-login' "$AGENT"; then bad "agents/ui-checker.md still stops on every login (names ui-checker-login)"; else ok "no stop on every login line left in the agent"; fi
 grep -qF 'never leave a measured `fail` unanswered' "$AGENT" && ok "every measured fail answered (hard constraint)" || bad "agent unanswered rule"
 # the checker-file grammar is the helper header's; the agent's copy is bound to it (heads and field count)
 heads() { sed -n "$2" "$1" | grep -oE -- '^(#   )?- (finding|dismissed|note|cannot-run) ·' | sed 's/^#   //' | sort -u; }
@@ -361,6 +430,8 @@ has "$t5a" "Never write the round, the IDs or the verdict yourself" && ok "5a le
 has "$t5a" "in Subagent Mode the slice-builder does not run it" && ok "5a: interactive runs only" || bad "5a interactive-only"
 has "$t5a" "never a silent skip" && ok "5a: fail / cannot-run go to the human, never a silent skip" || bad "5a no silent skip"
 grep -qE '^allowed-tools: .*"Task"' "$TEST_MD" && ok "commands/test.md may spawn (Task in allowed-tools)" || bad "test.md allowed-tools lacks Task"
+has "$t5a" '`REASON=` and `SAVE_CMD=`' && has "$t5a" '### ⚠ Your action' && has "$t5a" 'visual-measure.sh --login --project' \
+  && has "$t5a" 'never one you compose' && ok "5a: an expired session → the helper's save command as the human's action, never composed" || bad "5a save command"
 
 echo
 echo "RESULT: $PASS passed, $FAIL failed"

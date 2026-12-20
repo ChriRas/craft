@@ -23,10 +23,27 @@
 #       directory's ./agent-browser.json — the human's own config (a profile, autoConnect, cdp, restore) never
 #       applies (slice-114 review R1-1). Written afresh before every call, so a file written over it does not last.
 #       THE one definition: scripts/visual-measure.sh calls it. Exit 3 when <root>/.craft/visual/ does not exist.
+#   visual-browser.sh --action-policy <root> measure|checker|login
+#       (re)writes <root>/.craft/visual/action-policy-<kind>.json — agent-browser's action policy, `default: deny`
+#       with an allowlist of exactly the actions that kind issues — and prints its path (slice-115). THE one
+#       definition of the three lists: scripts/visual-measure.sh passes the `measure` one on every call, this wrapper the
+#       `checker` one, scripts/visual-login.sh the `login` one. On 0.41.0 the policy matches agent-browser's internal action names (`navigate`, `gettext`,
+#       `evaluate`, `cookies_get` …), not the categories its newer docs name — a category list blocked nothing (probed,
+#       slice-115). An action a newer version renames is denied: the check fails closed into cannot-run, never open. A
+#       malformed or missing policy denies every action. Neither list holds cookies_get / storage_get / state_save /
+#       state_load or anything that sets them; only `measure` holds `evaluate` (its own fixed script). Written afresh
+#       before every call, like the neutral config. Exit 3 when <root>/.craft/visual/ does not exist.
 #   visual-browser.sh --project <root> --slice <slice-id> -- <command> [args…]
-#       runs `agent-browser --config <neutral config> --session craft-ui-checker-<slice-id> <command> [args…]` with
-#       its working directory in <root>/.craft/visual/<slice-id>/ (visual-measure.sh made it and its self-ignoring
-#       .gitignore), its exit status and output passed through.
+#       runs `agent-browser --config <neutral config> --action-policy <checker policy> --session
+#       craft-ui-checker-<slice-id> [<login flags>] <command> [args…]` with its working directory in
+#       <root>/.craft/visual/<slice-id>/ (visual-measure.sh made it and its self-ignoring .gitignore), its exit status
+#       and output passed through. The login comes from the slice's own plan — the one <root>/.claude/plans/<slice-id>-*.md
+#       (none or several: refused) — as `scripts/visual-measure.sh --login` reads it, never from the caller: a block
+#       with a login line adds `--restore <key> --restore-save never --restore-check-text|url <value>` (a malformed one
+#       is refused). With a login, the call's output is held back until agent-browser's `restore: <status>` line on
+#       stderr says `loaded`; any other status, or none, prints `SESSION=expired|missing|not-restored:<status>` and
+#       the `SAVE_CMD=` visual-measure.sh gives on stderr, and exits 5 — the page behind an expired session (a login
+#       form) never reaches the checker as if it were the slice's page.
 #
 # Let through — everything else is refused:
 #   commands   open <http(s) URL | file:// URL inside the project that the secrets guard lets a Read through> —
@@ -42,7 +59,8 @@
 # Refused, among others: cookies, storage, state, eval, requests, har, auth, connect, upload, download,
 # clipboard, `get value` / `attr` / `html`, `set credentials` / `headers`. Doubt is refusal.
 #
-# Exit: agent-browser's own status; 4 refused (stderr `REFUSED=<why>`, nothing ran); 2 usage.
+# Exit: agent-browser's own status; 4 refused (stderr `REFUSED=<why>`, nothing ran); 5 the login's session not
+# restored (stderr `SESSION=` and `SAVE_CMD=`, stdout held back); 2 usage.
 # Reads nothing secret, writes nothing but what agent-browser writes (a screenshot into the evidence directory).
 
 set -uo pipefail
@@ -62,6 +80,31 @@ neutral_config() { # neutral_config <root> — write the empty config, print its
   printf '%s\n' "$1/$NEUTRAL_CONFIG_REL"
 }
 
+# THE three allowlists (see --action-policy), agent-browser's internal action names as 0.41.0 reports them. `launch` is
+# in each: a launch option (`--headed`, `--allow-file-access` …) makes agent-browser send an explicit `launch` the policy
+# judges, while a plain start is implicit and never judged (probed on 0.41.0, slice-115 Phase 5: visual-login.sh's
+# headed save was denied). It starts the browser and reads nothing.
+MEASURE_ACTIONS=(launch navigate waitforloadstate emulatemedia viewport evaluate screenshot close)
+LOGIN_ACTIONS=(launch navigate wait waitforurl close)
+CHECKER_ACTIONS=(launch navigate snapshot click dblclick type fill press keyboard hover focus check uncheck select scroll
+  scrollintoview wait waitforurl waitforloadstate back forward reload errors isvisible isenabled ischecked getbytext
+  getbyrole getbylabel getbyplaceholder getbyalttext getbytitle getbytestid nth screenshot close gettext title url
+  count boundingbox styles viewport emulatemedia)
+action_policy() { # action_policy <root> <measure|checker|login> — write the policy, print its path; 1 without .craft/visual/
+  local root="$1" kind="$2" f list=() a sep=""
+  [[ -d "$root/.craft/visual" ]] || return 1
+  case "$kind" in measure) list=("${MEASURE_ACTIONS[@]}") ;; checker) list=("${CHECKER_ACTIONS[@]}") ;; login) list=("${LOGIN_ACTIONS[@]}") ;; *) return 2 ;; esac
+  f="$root/.craft/visual/action-policy-$kind.json"
+  { printf '{"default":"deny","allow":['; for a in "${list[@]}"; do printf '%s"%s"' "$sep" "$a"; sep=","; done; printf ']}\n'; } > "$f" || return 1
+  printf '%s\n' "$f"
+}
+
+if [[ "${1:-}" == --action-policy ]]; then
+  [[ -n "${2:-}" && -d "$2" && "${3:-}" =~ ^(measure|checker|login)$ ]] || { echo "usage: visual-browser.sh --action-policy <root> measure|checker|login" >&2; exit 2; }
+  action_policy "$(cd "$2" && pwd -P)" "$3" || { echo "ERROR=no_visual_dir" >&2; exit 3; }
+  exit 0
+fi
+
 if [[ "${1:-}" == --dropped-env ]]; then
   printf '%s\n' "${DROPPED_ENV[@]}"
   exit 0
@@ -73,7 +116,7 @@ if [[ "${1:-}" == --neutral-config ]]; then
   exit 0
 fi
 
-usage() { echo "usage: visual-browser.sh --dropped-env | --neutral-config <root> | --project <root> --slice <slice-id> -- <command> [args…]" >&2; exit 2; }
+usage() { echo "usage: visual-browser.sh --dropped-env | --neutral-config <root> | --action-policy <root> measure|checker|login | --project <root> --slice <slice-id> -- <command> [args…]" >&2; exit 2; }
 refuse() { echo "REFUSED=$1" >&2; exit 4; }
 
 PROJECT="" SLICE=""
@@ -155,7 +198,24 @@ fi
 # The user's deny / ask rules judge the call (D34), in both forms: as it runs, and as a rule names it —
 # `agent-browser open:*` must hold although the session flag stands before `open`. Doubt refuses.
 CONFIG="$(neutral_config "$PROJECT")" || refuse "no_neutral_config:$NEUTRAL_CONFIG_REL"
-full=(agent-browser --config "$CONFIG" --session "$SESSION" "$cmd" "$@")
+POLICY="$(action_policy "$PROJECT" checker)" || refuse "no_action_policy:.craft/visual/action-policy-checker.json"
+
+# The login is the slice plan's, read by visual-measure.sh (the one reading of the grammar) — never the caller's.
+plans=()
+for p in "$PROJECT/.claude/plans/$SLICE"-*.md; do [[ -f "$p" ]] && plans+=("$p"); done
+[[ ${#plans[@]} -eq 1 ]] || refuse "slice_plan:${#plans[@]}_plans_for_$SLICE"
+lg="$(bash "$SCRIPT_DIR/visual-measure.sh" --login --project "$PROJECT" "${plans[0]}" 2>/dev/null)"
+login=() save_cmd=""
+case "$(sed -n 's/^LOGIN=//p' <<< "$lg" | head -n 1)" in
+  none) ;;
+  restore)
+    key="$(sed -n 's/^LOGIN_KEY=//p' <<< "$lg" | head -n 1)"; check="$(sed -n 's/^LOGIN_CHECK=//p' <<< "$lg" | head -n 1)"
+    value="$(sed -n 's/^LOGIN_VALUE=//p' <<< "$lg" | head -n 1)"; save_cmd="$(sed -n 's/^SAVE_CMD=//p' <<< "$lg" | head -n 1)"
+    [[ -n "$key" && "$check" =~ ^(text|url)$ && -n "$value" ]] || refuse "login:unreadable"
+    login=(--restore "$key" --restore-save never "--restore-check-$check" "$value") ;;
+  *) refuse "login:$(sed -n 's/^REASON=//p' <<< "$lg" | head -n 1)" ;;
+esac
+full=(agent-browser --config "$CONFIG" --action-policy "$POLICY" --session "$SESSION" "${login[@]}" "$cmd" "$@")
 bare=(agent-browser "$cmd" "$@")
 for form in full bare; do
   declare -n words="$form"
@@ -168,4 +228,18 @@ done
 unset_args=()
 for v in "${DROPPED_ENV[@]}"; do unset_args+=(-u "$v"); done
 cd "$EVDIR" || refuse "no_evidence_dir"
-exec env "${unset_args[@]}" "${full[@]}"
+[[ ${#login[@]} -eq 0 ]] && exec env "${unset_args[@]}" "${full[@]}"
+
+# With a login: the output reaches the caller only when agent-browser restored the session with its marker.
+errf="$(mktemp)"; trap 'rm -f "$errf"' EXIT
+out="$(env "${unset_args[@]}" "${full[@]}" 2>"$errf")"; rc=$?
+status="$(sed -n 's/^\[agent-browser\].*restore: \([a-z_]*\).*/\1/p' "$errf" | tail -n 1)"
+if [[ "$status" != loaded ]]; then
+  case "$status" in loaded_but_invalid) echo "SESSION=expired:$key" >&2 ;; missing) echo "SESSION=missing:$key" >&2 ;;
+    *) echo "SESSION=not-restored:${status:-none}" >&2 ;; esac
+  echo "SAVE_CMD=$save_cmd" >&2
+  exit 5
+fi
+[[ -n "$out" ]] && printf '%s\n' "$out"
+cat "$errf" >&2
+exit "$rc"

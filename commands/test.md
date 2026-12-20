@@ -58,7 +58,7 @@ Interactive runs only: in Subagent Mode the slice-builder does not run it (epic-
 Paths below are `${CLAUDE_PLUGIN_ROOT}/scripts/…` (in CRAFT's own source repo: `scripts/…`).
 
 1. **Measure.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-measure.sh" --project "<project-root>" "<slice-plan>"`. Hold
-   `RESULT=`, `MEASURED=`, `FINDINGS=`, `ROUND=`, `DESIGN=` and `REASON=`. `RESULT=none` → the plan has no block: skip
+   `RESULT=`, `MEASURED=`, `FINDINGS=`, `ROUND=`, `DESIGN=`, `REASON=` and `SAVE_CMD=`. `RESULT=none` → the plan has no block: skip
    this check silently and go on with the demo below. No `RESULT=` at all (a killed run) reads `cannot-run`.
 2. **The demo's server.** When the demo below starts a dev server, start it now, after the measure ended (the measure
    starts and stops the block's own `server`, and refuses a port already in use) — the checker walks the Try-this
@@ -88,7 +88,12 @@ Paths below are `${CLAUDE_PLUGIN_ROOT}/scripts/…` (in CRAFT's own source repo:
      …
    ```
 
-   A measure that could not run shows its line only (`Checker: not run`).
+   A measure that could not run shows its line only (`Checker: not run`). A `session_…` reason — the block's login,
+   its saved session missing or expired — or a checker `cannot-run` naming the login's session: print the save command
+   under a `### ⚠ Your action` heading as a top-level `bash` code block, for the human to run as `! <command>` (a
+   visible browser opens, they log in, the helper saves only once it sees the logged-in marker). The command is the
+   measure's `SAVE_CMD=`, else the one `visual-measure.sh --login --project "<project-root>" "<slice-plan>"` prints —
+   never one you compose. Then step 6 asks; after the save, `/craft:test` again.
 6. **Decide.** `VERDICT=pass` → go on with the demo. A `fail` or a `cannot-run` (the measure's or the checker's) — the
    human decides, never a silent skip: <!-- craft:choice content --> ask it with `AskUserQuestion` — the content in the question text (the
    Heavy findings, or the reason the check could not run) — **Go on to the demo** (the findings stay recorded) /
