@@ -27,7 +27,7 @@
   missing-tools abort — that abort is how prime reports an old bash; `scripts/test-prime-report.sh` runs both under a
   real `/bin/bash` 3.2 (slice-094).
 - **Test Framework:** none conventional — plugin integrity is checked with
-  `claude plugin validate .`. Thirty-six standalone Bash harnesses cover what is
+  `claude plugin validate .`. Thirty-seven standalone Bash harnesses cover what is
   mechanically checkable; keep all green:
   `bash scripts/test-readonly-context.sh` (read-only guard + sync helper, incl.
   the guard↔helper normalizer agreement and the settings helpers' `GITIGNORED=` verdict for the
@@ -159,6 +159,11 @@
   `ui-checker`'s round written by `scripts/visual-findings-state.sh` (helper clock, `V<c>-<n>` IDs, the verdict derived —
   a malformed line or an unanswered measured fail is doubt), `scripts/visual-browser.sh` (the checker's one door to
   agent-browser: allowlist, own session, the user's rules in both forms) and the pins on `/craft:test` 5a and the agent.
+  Plus `bash scripts/test-epic-visual-gate.sh` (slice-117, D44) — the epic check before the autopilot's merge
+  question: `visual-measure.sh --collect` carries each landed slice's block into the epic plan, and
+  `visual-findings-state.sh gate` locks a5 until a passing check (or the human's `accept`) is newer than the epic
+  branch's last commit outside `.claude/plans/`; against real git fixtures, with the pins on a3-visual,
+  a4-epic-check and a5.
   A marker moves into `references/<command>.md` with the sentence it binds (`craft:writes` / `craft:reads`,
   `craft:choice`, `craft:pause-word`, `craft:flow`, the cache-guard arm blocks), and every harness that reads the
   command reads its reference as part of it (epic-008): a marker left in the router, apart from its procedure, binds
