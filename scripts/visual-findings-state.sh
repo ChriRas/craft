@@ -15,6 +15,9 @@
 # WHAT -----------------------------------------------------------------------
 #   visual-findings-state.sh append --project <root> --plan <slice-plan> --run <r> --from <checker-file>
 #   visual-findings-state.sh state  --project <root> --plan <slice-plan>
+#   visual-findings-state.sh loop   --project <root> --plan <slice-plan>
+#   visual-findings-state.sh land   --project <root> --plan <slice-plan> --phase5 command|human
+#   visual-findings-state.sh accept --project <root> --plan <slice-plan>
 #
 # The checker file (the agent writes it into .craft/visual/<slice-id>/run-<r>/checker.md; one item per line):
 #
@@ -58,7 +61,50 @@
 #   REASON=<why>  (fail / cannot-run / none)
 #   FINDING=<the round's finding line without its leading "- ">   one per finding, in order
 #
-# Errors (stderr, no VERDICT=): exit 2 usage; exit 3 plan not found / not writable, no `## Visual Evidence`, no
+# `loop` (slice-116, D44 → Loop cap) is the autopilot's breaker for check → finding → fix → check, derived from the
+# plan and never stored, like review-findings-state.sh's ping-pong breaker. Every `### Check` round's verdict is
+# derived again; the failing rounds since the last `pass` are the loop's rounds (a `cannot-run` round neither counts
+# nor resets — no fix was judged in it). It prints:
+#
+#   LAST=pass|fail|cannot-run|none   the last round's verdict
+#   ROUNDS=<n>    the failing rounds since the last pass (0 unless LAST=fail)
+#   CAP=<n>       the cap, one constant (3); a per-project override is a follow-up
+#   TRIP=cap|returning|-
+#     cap         ROUNDS reached CAP
+#     returning   a Heavy finding of the last round stands at the same <page>@<where> as a Heavy finding of the
+#                 failing round before it — the fix did not hold; a Light finding never trips (Light passes)
+#   RETURNING=<page@where,…|->   CHECKS=<c,…|->  (the counted rounds)
+#
+# After a trip the count stands: a run resumed after /craft:unblock checks once more — a pass lands, a fail stops again.
+#
+# `land` is /craft:execute a3's lock (D44 → Evidence: no slice with a UI lands without its passed check). It prints
+# LAND=yes|no and REASON=:
+#
+#   yes  no_visual_block    the plan's `## Test Strategy` carries no `<!-- craft:visual -->` marker
+#   yes  phase5_by_human    --phase5 human: the human passed Phase 5 ([W]) after seeing the Visual check — their call
+#   yes  accepted_by_human:<UTC>   the human's `[W]` (`accept`, below) is the last round of `## Visual Evidence` and
+#        no full verification round is newer — a slice the human passed after a stop lands although its last check
+#        did not pass; a3 then records Phase 5 as the human's (review R1-1)
+#   yes  pass:check_<c>     the last check passed, and no full verification round came after it
+#   no   verdict:<v>[:<reason>]   the last check is not a pass (`state`'s verdict: fail, cannot-run, none, stale)
+#   no   check_before_verification:<check UTC><<verify UTC>   a full `### Run` of `## Verification Evidence` is newer
+#        than the passing check (a review loop-back walked Phase 4 and 5 again, and no check judged the new code)
+#
+# `--phase5` is a3 step 1's answer: `command` (verified by command) or `human` ([W]).
+#
+# `accept` (review R1-1) records the human's `[W]` in an interactive `/craft:test` — only there: the builder's Subagent
+# Mode never runs it, an acceptance is the human's and nobody else's. For a plan with a visual block it appends
+#
+#   ### Accepted — <UTC datetime> · by you ([W]) · check <c|->
+#
+#   - note · Phase 5 passed by the human after the last check; /craft:execute a3 lands the slice on it
+#
+# at the end of `## Visual Evidence` (created like visual-measure.sh creates it) and prints ACCEPT=written, CHECK=,
+# AT=; without a block it writes nothing (ACCEPT=none, REASON=no_visual_block). A later `### Run` / `### Check` round
+# or a newer full verification round supersedes it (`land`). `loop` reads it like a pass: the rounds before it are
+# the human's, never counted again.
+#
+# Errors (stderr, no VERDICT= / LAST= / LAND=): exit 2 usage (also `land` without --phase5 command|human); exit 3 plan not found / not writable, no `## Visual Evidence`, no
 # `### Run <r>` in it, the checker file unreadable. Example regions are scripts/example-regions.sh's answer (a
 # round in a fence is an example). It never removes a file (D34): the plan is rewritten through a temp file and an
 # atomic rename.
@@ -67,17 +113,18 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { echo "usage: visual-findings-state.sh append --project <root> --plan <plan> --run <r> --from <file> | state --project <root> --plan <plan>" >&2; exit 2; }
+usage() { echo "usage: visual-findings-state.sh append --project <root> --plan <plan> --run <r> --from <file> | state|loop|accept --project <root> --plan <plan> | land --project <root> --plan <plan> --phase5 command|human" >&2; exit 2; }
 
 MODE="${1:-}"; shift || true
-case "$MODE" in append|state) ;; *) usage ;; esac
-PROJECT="" PLAN="" RUN="" FROM=""
+case "$MODE" in append|state|loop|land|accept) ;; *) usage ;; esac
+PROJECT="" PLAN="" RUN="" FROM="" PHASE5=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --project) PROJECT="${2:-}"; shift 2 ;;
     --plan) PLAN="${2:-}"; shift 2 ;;
     --run) RUN="${2:-}"; shift 2 ;;
     --from) FROM="${2:-}"; shift 2 ;;
+    --phase5) PHASE5="${2:-}"; shift 2 ;;
     *) echo "ERROR=unknown_argument:$1" >&2; exit 2 ;;
   esac
 done
@@ -88,10 +135,13 @@ if [[ "$MODE" == append ]]; then
   [[ -n "$FROM" ]] || { echo "ERROR=missing_from" >&2; exit 2; }
   [[ -r "$FROM" && -f "$FROM" ]] || { echo "ERROR=checker_file_unreadable:$FROM" >&2; exit 3; }
 fi
+if [[ "$MODE" == land ]]; then
+  [[ "$PHASE5" == command || "$PHASE5" == human ]] || { echo "ERROR=phase5_not_command_or_human" >&2; exit 2; }
+fi
 PROJECT="$(cd "$PROJECT" && pwd -P)"
 case "$PLAN" in /*) ;; *) PLAN="$PROJECT/$PLAN" ;; esac
 [[ -f "$PLAN" ]] || { echo "ERROR=plan_not_found:$PLAN" >&2; exit 3; }
-[[ "$MODE" == state || -w "$PLAN" ]] || { echo "ERROR=plan_not_writable:$PLAN" >&2; exit 3; }
+[[ ( "$MODE" != append && "$MODE" != accept ) || -w "$PLAN" ]] || { echo "ERROR=plan_not_writable:$PLAN" >&2; exit 3; }
 command -v python3 >/dev/null 2>&1 || { echo "ERROR=python3_not_found" >&2; exit 3; }
 
 BLANKED="$(mktemp)"
@@ -99,10 +149,10 @@ trap 'rm -f "$BLANKED"' EXIT
 bash "$SCRIPT_DIR/example-regions.sh" blank markdown "$PLAN" > "$BLANKED" 2>/dev/null \
   || { echo "ERROR=example_regions_unavailable" >&2; exit 3; }
 
-python3 - "$MODE" "$PROJECT" "$PLAN" "$BLANKED" "$RUN" "$FROM" <<'PY'
+python3 - "$MODE" "$PROJECT" "$PLAN" "$BLANKED" "$RUN" "$FROM" "$PHASE5" <<'PY'
 import datetime, os, re, sys, tempfile
 
-mode, project, plan, blanked, run, src = sys.argv[1:7]
+mode, project, plan, blanked, run, src, phase5 = sys.argv[1:8]
 SEP = " · "
 NAME = r"[a-z0-9][a-z0-9-]*"
 PLACE = r"\d+/(?:light|dark)"
@@ -214,30 +264,63 @@ def emit(st, check, run_no, finding_lines, latest_run="-"):
         print("FINDING=" + line)
 
 ve_lo, ve_hi = section_bounds("Visual Evidence")
+CAP = 3  # D44 → Loop cap: three check → finding → fix → check rounds; the per-project override is a follow-up
 
-# --- state: the last checker round, its verdict derived again ---------------------------------------
-if mode == "state":
+def none_state(reason):
+    return dict(verdict="none", reason=reason, heavy=0, light=0, dismissed=0, malformed=0, unanswered=[])
+
+def heads():
+    # every `### ` heading of ## Visual Evidence in order: (line index, kind, number or None, UTC or None)
+    out = []
     if ve_lo is None:
-        emit(dict(verdict="none", reason="no_visual_evidence", heavy=0, light=0, dismissed=0, malformed=0,
-                  unanswered=[]), "-", "-", [])
-        sys.exit(0)
-    checks = rounds("Check", ve_lo, ve_hi)
-    runs = rounds("Run", ve_lo, ve_hi)
-    latest = max(runs) if runs else "-"
-    if not checks:
-        emit(dict(verdict="none", reason="no_check_round", heavy=0, light=0, dismissed=0, malformed=0,
-                  unanswered=[]), "-", "-", [], latest)
-        sys.exit(0)
-    c = max(checks)
+        return out
+    for i in range(ve_lo + 1, ve_hi):
+        line = blank_lines[i].rstrip("\r")
+        if not line.startswith("### "):
+            continue
+        m = re.match(r"### (Run|Check) (\d+) — (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)?", line)
+        a = re.match(r"### Accepted — (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) · by you \(\[W\]\) · check (?:\d+|-)\s*$", line)
+        if m:
+            out.append((i, m.group(1), int(m.group(2)), m.group(3)))
+        elif a:
+            out.append((i, "Accepted", None, a.group(1)))
+        else:
+            out.append((i, "other", None, None))
+    return out
+
+def last_full_verify():
+    # the newest full `### Run` of ## Verification Evidence (a ` · only:` subset round never counts — a3 step 1)
+    vl, vh = section_bounds("Verification Evidence")
+    at = ""
+    if vl is not None:
+        for i in range(vl + 1, vh):
+            m = re.match(r"### Run \d+ — (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)(?: · review rounds: \d+)?\s*$",
+                         blank_lines[i].rstrip("\r"))
+            if m:
+                at = max(at, m.group(1))
+    return at
+
+def has_visual_block():
+    in_ts, found = False, False
+    for raw in blank_lines:
+        line = raw.rstrip("\r")
+        if line.startswith("## "):
+            in_ts = line.strip() == "## Test Strategy"
+        elif in_ts and line.strip() == "<!-- craft:visual -->":
+            found = True
+    return found
+
+def check_head(c):
+    # the `### Check <c> — <UTC> · run <r>` heading: (UTC datetime or None, run number or None)
     head = next(blank_lines[i] for i in range(ve_lo, ve_hi) if re.match(r"### Check %d — " % c, blank_lines[i]))
     m = re.search(r" · run (\d+)\s*$", head.rstrip("\r"))
-    run_no = int(m.group(1)) if m else None
-    if run_no and runs and run_no < latest:
-        # a later measure that no check followed: the last check speaks for an earlier page state, never for now
-        emit(dict(verdict="none", reason="stale_check:%d<%d" % (run_no, latest), heavy=0, light=0, dismissed=0,
-                  malformed=0, unanswered=[]), c, run_no, [], latest)
-        sys.exit(0)
-    items, findings = [], []
+    s = re.match(r"### Check \d+ — (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) · ", head)
+    return (s.group(1) if s else None, int(m.group(1)) if m else None)
+
+def derive(c, checks):
+    # one checker round, its verdict derived again from its lines: (state, run, finding lines, Heavy places)
+    run_no = check_head(c)[1]
+    items, findings, heavy_at = [], [], []
     for i in checks[c]:
         line = blank_lines[i].rstrip("\r")
         if not line.strip():
@@ -247,6 +330,8 @@ if mode == "state":
                 and re.fullmatch(NAME, parts[2]) and re.fullmatch(WHERE, parts[3]) and parts[4].strip():
             items.append(("finding", parts[1:]))
             findings.append(line[2:])
+            if parts[1] == "Heavy":
+                heavy_at.append("%s@%s" % (parts[2], parts[3]))
         elif parts[0] == "- dismissed" and len(parts) == 4 and re.fullmatch(NAME, parts[1]) \
                 and re.fullmatch(PLACE, parts[2]) and parts[3].strip():
             items.append(("dismissed", parts[1:]))
@@ -261,7 +346,137 @@ if mode == "state":
     if run_no is None:
         items.append(("malformed", ["no run number in the round's heading"]))
     fails = measured_fails(run_no, ve_lo, ve_hi) if run_no else []
-    emit(judge(items, fails), c, run_no if run_no else "-", findings, latest)
+    return judge(items, fails), run_no, findings, heavy_at
+
+def last_state():
+    # the last checker round as `state` reports it: (state, check, run, finding lines, latest run)
+    if ve_lo is None:
+        return none_state("no_visual_evidence"), "-", "-", [], "-"
+    checks = rounds("Check", ve_lo, ve_hi)
+    runs = rounds("Run", ve_lo, ve_hi)
+    latest = max(runs) if runs else "-"
+    if not checks:
+        return none_state("no_check_round"), "-", "-", [], latest
+    c = max(checks)
+    run_no = check_head(c)[1]
+    if run_no and runs and run_no < latest:
+        # a later measure that no check followed: the last check speaks for an earlier page state, never for now
+        return none_state("stale_check:%d<%d" % (run_no, latest)), c, run_no, [], latest
+    st, run_no, findings, _ = derive(c, checks)
+    return st, c, run_no if run_no else "-", findings, latest
+
+# --- state: the last checker round, its verdict derived again ---------------------------------------
+if mode == "state":
+    st, c, run_no, findings, latest = last_state()
+    emit(st, c, run_no, findings, latest)
+    sys.exit(0)
+
+# --- loop: the autopilot's check → finding → fix → check rounds, derived (D44 → Loop cap) -------------
+if mode == "loop":
+    checks = rounds("Check", ve_lo, ve_hi) if ve_lo is not None else {}
+    counted = []  # the failing rounds since the last pass, oldest first: (check, Heavy places)
+    last = "none"
+    for _, kind, c, _ in heads():
+        if kind == "Accepted":
+            counted = []  # the human's [W]: the rounds before it are theirs, never counted again
+            continue
+        if kind != "Check" or c not in checks:
+            continue
+        st, _, _, heavy_at = derive(c, checks)
+        last = st["verdict"]
+        if last == "pass":
+            counted = []
+        elif last == "fail":
+            counted.append((c, heavy_at))
+        # a cannot-run round neither counts nor resets: no fix was judged in it
+    returning = []
+    if len(counted) >= 2:
+        before = set(counted[-2][1])
+        returning = [p for p in counted[-1][1] if p in before]
+    trip = "-"
+    if counted and last == "fail":
+        if len(counted) >= CAP:
+            trip = "cap"
+        elif returning:
+            trip = "returning"
+    rounds_now = len(counted) if last == "fail" else 0
+    print("LAST=" + last)
+    print("ROUNDS=%d" % rounds_now)
+    print("CAP=%d" % CAP)
+    print("TRIP=" + trip)
+    print("RETURNING=" + (",".join(returning) if trip == "returning" else "-"))
+    print("CHECKS=" + (",".join(str(c) for c, _ in counted) if rounds_now else "-"))
+    sys.exit(0)
+
+# --- land: may /craft:execute a3 land this slice? (D44 → Evidence: no slice with a UI without its pass) -----
+if mode == "land":
+    def say(land, reason):
+        print("LAND=" + land)
+        print("REASON=" + reason)
+        sys.exit(0)
+    if not has_visual_block():
+        say("yes", "no_visual_block")
+    if phase5 == "human":
+        say("yes", "phase5_by_human")
+    verify_at = last_full_verify()
+    hs = heads()
+    if hs and hs[-1][1] == "Accepted" and hs[-1][3] >= verify_at:
+        # the human's [W] after the last round, and no verification since: their call (review R1-1)
+        say("yes", "accepted_by_human:%s" % hs[-1][3])
+    st, c, _, _, _ = last_state()
+    if st["verdict"] != "pass":
+        say("no", "verdict:%s%s" % (st["verdict"], ":" + st["reason"] if st["reason"] else ""))
+    # the pass must have judged the code that lands: a full verification round after it (a review loop-back
+    # walked Phase 4 and 5 again) means the visual check of that pass never ran
+    check_at = check_head(c)[0] or ""
+    if verify_at and check_at < verify_at:
+        say("no", "check_before_verification:%s<%s" % (check_at or "-", verify_at))
+    say("yes", "pass:check_%s" % c)
+
+def write_plan(text):
+    d = os.path.dirname(plan) or "."
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".visual-findings-", suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    os.chmod(tmp, os.stat(plan).st_mode & 0o7777)
+    os.replace(tmp, plan)
+
+def at_section_end(block):
+    # the plan with <block> as the last lines of ## Visual Evidence, everything else byte-identical
+    offset = sum(len(l) + 1 for l in orig_lines[:ve_hi]) if ve_hi < len(orig_lines) else len(original)
+    if ve_hi < len(orig_lines):
+        return original[:offset].rstrip("\r\n") + nl + nl + block + nl + original[offset:]
+    return original.rstrip("\r\n") + nl + nl + block
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+# --- accept: the human's [W] in an interactive /craft:test (review R1-1) ----------------------------
+if mode == "accept":
+    if not has_visual_block():
+        print("ACCEPT=none")
+        print("REASON=no_visual_block")
+        sys.exit(0)
+    checks = rounds("Check", ve_lo, ve_hi) if ve_lo is not None else {}
+    c = str(max(checks)) if checks else "-"
+    stamp = utc_now()
+    block = nl.join(["### Accepted — %s · by you ([W]) · check %s" % (stamp, c), "",
+                     "- note · Phase 5 passed by the human after the last check; /craft:execute a3 lands the slice on it"]) + nl
+    if ve_lo is not None:
+        text = at_section_end(block)
+    else:
+        # no section yet: created where visual-measure.sh creates it — after ## Verification Evidence, else at the end
+        new = "## Visual Evidence" + nl + nl + block
+        vl, vh = section_bounds("Verification Evidence")
+        if vl is not None and vh < len(orig_lines):
+            at = sum(len(l) + 1 for l in orig_lines[:vh])
+            text = original[:at] + new + nl + original[at:]
+        else:
+            text = original.rstrip("\r\n") + nl + nl + new
+    write_plan(text)
+    print("ACCEPT=written")
+    print("CHECK=" + c)
+    print("AT=" + stamp)
     sys.exit(0)
 
 # --- append: parse the checker file, write the round ------------------------------------------------
@@ -314,23 +529,8 @@ out_lines.append("- verdict%s%s%s%s" % (SEP, st["verdict"], SEP, neutral(summary
 if st["unanswered"]:
     out_lines.insert(-1, "- unanswered" + SEP + ", ".join(st["unanswered"]))
 
-stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-block = nl.join(["### Check %d — %s · run %d" % (check_no, stamp, run_no), ""] + out_lines) + nl
-
-# insert at the end of ## Visual Evidence, everything else byte-identical
-offset = sum(len(l) + 1 for l in orig_lines[:ve_hi]) if ve_hi < len(orig_lines) else len(original)
-if ve_hi < len(orig_lines):
-    before = original[:offset].rstrip("\r\n")
-    text = before + nl + nl + block + nl + original[offset:]
-else:
-    text = original.rstrip("\r\n") + nl + nl + block
-
-d = os.path.dirname(plan) or "."
-fd, tmp = tempfile.mkstemp(dir=d, prefix=".visual-findings-", suffix=".tmp")
-with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
-    fh.write(text)
-os.chmod(tmp, os.stat(plan).st_mode & 0o7777)
-os.replace(tmp, plan)
+block = nl.join(["### Check %d — %s · run %d" % (check_no, utc_now(), run_no), ""] + out_lines) + nl
+write_plan(at_section_end(block))
 
 emit(st, check_no, run_no, findings, max(all_runs))
 PY

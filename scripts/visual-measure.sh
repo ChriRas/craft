@@ -97,6 +97,25 @@
 #       grammar for scripts/visual-browser.sh: `LOGIN=none` (no block or no login line), `LOGIN=malformed` with
 #       REASON=, or `LOGIN=restore`, `LOGIN_KEY=<key>`, `LOGIN_CHECK=text|url`, `LOGIN_VALUE=<text or glob>`,
 #       `LOGIN_URL=<the first page's URL>`, `SAVE_CMD=<command>`. Exit 0.
+#
+#   visual-measure.sh --serve start|stop --project <root> <slice-plan>
+#       (slice-116) the block's `server` line for the ui-checker, which walks the Try-this steps against a running
+#       server after the measure ended — in an autopilot run no human starts one. `start` judges the command against
+#       the user's deny / ask rules, refuses a ready URL that already answers, starts it as the measure does (own
+#       process group, ready below 500, the timeout above) and leaves it running; `stop` stops that group (TERM, then
+#       KILL) and waits until it is gone. Run the measure first: it starts and stops the block's server itself and
+#       refuses a port in use. The state lives in .craft/visual/<slice-id>/server.json (the output in server.log), is
+#       rewritten, never removed, and a group is stopped only while its leader is the process the start recorded
+#       (its start time) — never a later process that reuses the number. The plan is never written. Prints (exit 0):
+#         SERVER=started|stopped|none|cannot-run
+#           none        no block (REASON=no_block), no `server` line (no_server_line) or, for stop, nothing started
+#                       (not_started)
+#           cannot-run  REASON= malformed:…, refused:server — <why>, server_port_in_use, server_not_ready:…,
+#                       server_already_started:<pgid>, server_not_stopped:<pgid>, server_state_unreadable,
+#                       server_state_unverifiable:<pgid>, server_start_unverifiable, internal_error:… — doubt,
+#                       never a started server left behind
+#           stopped     REASON=already_gone when the recorded leader no longer runs
+#         URL=  PGID=  LOG=<path relative to the project>   with started / stopped and a recorded state
 # Every run that gets past its own start (python3 and scripts/example-regions.sh present) appends one round
 # `### Run <r> — <UTC datetime>` under `## Visual Evidence` (created directly after
 # `## Verification Evidence`, else at the end of the plan); earlier rounds and the rest of the plan stay
@@ -122,10 +141,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT=""
 PLAN=""
 LOGIN_ONLY=no
+SERVE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --project) PROJECT="${2:-}"; shift 2 ;;
     --login) LOGIN_ONLY=yes; shift ;;
+    --serve) SERVE="${2:-}"; [[ "$SERVE" == start || "$SERVE" == stop ]] || { echo "ERROR=serve_not_start_or_stop" >&2; exit 2; }; shift 2 ;;
     --*) echo "ERROR=unknown_argument:$1" >&2; exit 2 ;;
     *) [[ -z "$PLAN" ]] || { echo "ERROR=one_plan_only" >&2; exit 2; }; PLAN="$1"; shift ;;
   esac
@@ -136,6 +157,7 @@ case "$PLAN" in /*) ;; *) PLAN="$PROJECT/$PLAN" ;; esac
 [[ -f "$PLAN" && -w "$PLAN" ]] || { echo "ERROR=plan_not_found:$PLAN" >&2; exit 3; }
 
 cannot_run_early() {
+  [[ -z "$SERVE" ]] || { echo "SERVER=cannot-run"; echo "REASON=$1"; exit 0; }
   echo "RESULT=cannot-run"; echo "MEASURED=0"; echo "FINDINGS=0"; echo "FAILED=-"; echo "ROUND=-"
   echo "EVIDENCE_DIR=-"; echo "REASON=$1"
   exit 0
@@ -151,10 +173,10 @@ bash "$SCRIPT_DIR/example-regions.sh" blank markdown "$PLAN" > "$BLANKED" 2>/dev
   || cannot_run_early malformed:example_regions_unavailable
 
 PROJECT="$(cd "$PROJECT" && pwd -P)"
-python3 - "$PLAN" "$BLANKED" "$PROJECT" "$SCRIPT_DIR" "$LOGIN_ONLY" <<'PY'
+python3 - "$PLAN" "$BLANKED" "$PROJECT" "$SCRIPT_DIR" "$LOGIN_ONLY" "$SERVE" <<'PY'
 import datetime, json, os, re, shlex, shutil, signal, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
-plan, blanked, project, script_dir, login_only = sys.argv[1:6]
+plan, blanked, project, script_dir, login_only, SERVE = sys.argv[1:7]
 login_only = login_only == "yes"
 
 # An internal error is doubt: it reads cannot-run (with a round once the plan is parsed) and exits 0 like every run
@@ -163,6 +185,13 @@ login_only = login_only == "yes"
 def _on_error(etype, value, tb):
     sys.__excepthook__(etype, value, tb)
     g = globals()
+    if g.get("SERVE"):
+        # --serve: the group it may have started is stopped first; the plan is never written in this mode
+        if g.get("_serve_proc") is not None:
+            kill_group(g["_serve_proc"].pid)
+        print("SERVER=cannot-run\nREASON=internal_error:%s" % etype.__name__)
+        sys.stdout.flush()
+        os._exit(0)
     try:
         if "append_round" in g and "ROUND" in g:
             g["append_round"](["- result · cannot-run · internal_error:" + etype.__name__])
@@ -301,6 +330,74 @@ if login and pages and not reasons:
                                                   project, login["key"], pages[0][1], "--check-" + login["check"],
                                                   login["value"]])
 
+# --- shared by the measure and --serve -----------------------------------------------------------
+def refused_by_rule(command):
+    # None when no deny / ask rule applies; otherwise why (a rule, or doubt — doubt refuses)
+    try:
+        out = subprocess.run(["bash", MATCHER, "--project", project, "--command", command],
+                             capture_output=True, text=True, timeout=60).stdout
+    except Exception:
+        out = ""
+    f = {}
+    for line in out.splitlines():
+        k, _, v = line.partition("=")
+        f.setdefault(k, v)
+    if f.get("MATCH") == "no":
+        return None
+    return ("rule %s (%s) in %s" % (f.get("RULE"), f.get("RULE_KIND"), f.get("RULE_SOURCE"))
+            if f.get("MATCH") == "yes" else "doubt: " + (f.get("REASON") or "matcher_failed"))
+
+def answers(url, timeout=3, below=500, also=()):
+    # True when the URL answers with a status below `below` (or one of `also`). A server is ready at any status
+    # below 500; a page must answer below 400 — an error page measured is no pass.
+    try:
+        # unverified on purpose: the probe sends no credentials and only asks for a status; a local dev CA (mkcert,
+        # valet secure) that the browser trusts is missing from Python's store, and the browser judges the certificate
+        with urllib.request.urlopen(url, timeout=timeout, context=ssl._create_unverified_context()) as r:
+            return r.status < below or r.status in also, "HTTP %d" % r.status
+    except urllib.error.HTTPError as e:
+        return e.code < below or e.code in also, "HTTP %d" % e.code
+    except Exception as e:
+        return False, type(e).__name__
+
+def evidence_dir():
+    # <project>/.craft/visual/<slice-id>/, under a .craft/visual/ that ignores itself (never dirt, never committed)
+    vroot = os.path.join(project, ".craft", "visual")
+    base = os.path.join(vroot, SLICE_ID)
+    os.makedirs(base, exist_ok=True)
+    gi = os.path.join(vroot, ".gitignore")
+    if not os.path.exists(gi):
+        with open(gi, "w") as fh:
+            fh.write("# CRAFT visual evidence (scripts/visual-measure.sh) — never committed\n*\n")
+    return base
+
+def kill_group(pgid):
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except OSError:
+        pass
+
+def launch(command, url, logpath):
+    # The block's server: `bash -c` from the project root in its own process group, its output in `logpath`; ready
+    # when `url` answers below 500. Returns (process, ready, seconds). A signal or an error during the wait stops the
+    # group before it is raised on.
+    with open(logpath, "wb") as log:
+        proc = subprocess.Popen(["bash", "-c", command], cwd=project, stdin=subprocess.DEVNULL,
+                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    t0, ready = time.time(), False
+    try:
+        while time.time() - t0 < READY_TIMEOUT:
+            if proc.poll() is not None:
+                break
+            if answers(url, timeout=2)[0]:
+                ready = True
+                break
+            time.sleep(0.5)
+    except BaseException:
+        kill_group(proc.pid)
+        raise
+    return proc, ready, time.time() - t0
+
 # --- --login: the parse only, for scripts/visual-browser.sh (nothing runs, nothing is written) ----
 if login_only:
     if reasons:
@@ -311,6 +408,121 @@ if login_only:
         print("LOGIN=restore\nLOGIN_KEY=%s\nLOGIN_CHECK=%s\nLOGIN_VALUE=%s\nLOGIN_URL=%s\nSAVE_CMD=%s"
               % (login["key"], login["check"], login["value"], pages[0][1], SAVE_CMD))
     sys.exit(0)
+
+# --- --serve start|stop: the block's server for the ui-checker (slice-116) — the plan is never written ----
+if SERVE:
+    def say(state, reason=None, rec=None):
+        print("SERVER=" + state)
+        if reason:
+            print("REASON=" + reason)
+        if rec:
+            print("URL=%s\nPGID=%s\nLOG=%s" % (rec.get("url", "-"), rec.get("pgid", "-"), rec.get("log", "-")))
+        sys.stdout.flush()
+        sys.exit(0)
+
+    def started_at(pid):
+        # the process's start time as `ps` prints it, "" when it is gone: a recorded group is only ever stopped while
+        # its leader is the process the start recorded — never a later process that reuses the number
+        try:
+            return subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+                                  timeout=10).stdout.strip()
+        except Exception:
+            return ""
+
+    def group_alive(pgid):
+        try:
+            os.killpg(pgid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except OSError:
+            return True   # it exists, but is not ours to signal: doubt, never "gone"
+
+    if reasons:
+        say("cannot-run", reasons[0] if len(reasons) == 1 else ",".join(reasons))
+    if not markers:
+        say("none", "no_block")
+    if not server:
+        say("none", "no_server_line")
+    state_file = os.path.join(evidence_dir(), "server.json")
+    try:
+        with open(state_file, encoding="utf-8") as fh:
+            rec = json.load(fh)
+        if not isinstance(rec, dict):
+            rec = {}
+    except FileNotFoundError:
+        rec = {}
+    except Exception:
+        say("cannot-run", "server_state_unreadable")
+    running = rec.get("state") == "running" and isinstance(rec.get("pgid"), int) and rec["pgid"] > 1
+    now_lstart = started_at(rec["pgid"]) if running else ""
+    ours = running and bool(rec.get("lstart")) and now_lstart == rec["lstart"]
+    if running and not now_lstart and group_alive(rec["pgid"]):
+        # the group is there, but `ps` cannot say whether its leader is ours: doubt, never "gone"
+        say("cannot-run", "server_state_unverifiable:%d" % rec["pgid"], rec)
+
+    def record(r):
+        # the state file is rewritten through a temp file and a rename, never removed (D34)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(state_file), prefix=".server-", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(r, fh)
+        os.replace(tmp, state_file)
+
+    if SERVE == "stop":
+        if not running:
+            say("none", "not_started")
+        if not ours:
+            # the recorded leader is gone (it exited, or its number belongs to another process now): nothing of
+            # ours is left to stop, and nothing else is touched
+            rec["state"] = "stopped"
+            record(rec)
+            say("stopped", "already_gone", rec)
+        pgid = rec["pgid"]
+        for sig, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
+            try:
+                os.killpg(pgid, sig)
+            except OSError:
+                pass
+            t0 = time.time()
+            while time.time() - t0 < wait and group_alive(pgid):
+                time.sleep(0.2)
+            if not group_alive(pgid):
+                break
+        if group_alive(pgid):
+            say("cannot-run", "server_not_stopped:%d" % pgid, rec)
+        rec["state"] = "stopped"
+        record(rec)
+        say("stopped", None, rec)
+
+    # start
+    if ours and group_alive(rec["pgid"]):
+        say("cannot-run", "server_already_started:%d" % rec["pgid"], rec)
+    why = refused_by_rule(server[0])
+    if why:
+        say("cannot-run", "refused:server — " + neutral(why))
+    # something already answering the ready URL would be checked in place of the block's server — doubt
+    if answers(server[1], timeout=2)[0]:
+        say("cannot-run", "server_port_in_use")
+    logpath = os.path.join(evidence_dir(), "server.log")
+    _serve_proc, ready, took = launch(server[0], server[1], logpath)
+    if not ready:
+        rc = _serve_proc.poll()
+        kill_group(_serve_proc.pid)
+        say("cannot-run", "server_not_ready" + (":exited_%d" % rc if rc is not None else ":timeout_%ds" % READY_TIMEOUT))
+    lstart = started_at(_serve_proc.pid)
+    if not lstart:
+        # a server whose leader cannot be recognised again could never be stopped safely: not left running
+        kill_group(_serve_proc.pid)
+        say("cannot-run", "server_start_unverifiable")
+    rec = {"state": "running", "pgid": _serve_proc.pid, "lstart": lstart, "command": server[0],
+           "url": server[1], "log": os.path.relpath(logpath, project),
+           "started": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    try:
+        record(rec)
+    except BaseException:
+        kill_group(_serve_proc.pid)   # a server nobody could stop again is never left running
+        raise
+    say("started", None, rec)
 
 # --- evidence writer: append one round, everything else byte-identical ------------------------
 def next_round():
@@ -365,22 +577,6 @@ if not markers:
     sys.exit(0)
 
 # --- the user's rules first: every command the plan makes this helper run, before anything runs --
-def refused_by_rule(command):
-    # None when no deny / ask rule applies; otherwise why (a rule, or doubt — doubt refuses)
-    try:
-        out = subprocess.run(["bash", MATCHER, "--project", project, "--command", command],
-                             capture_output=True, text=True, timeout=60).stdout
-    except Exception:
-        out = ""
-    f = {}
-    for line in out.splitlines():
-        k, _, v = line.partition("=")
-        f.setdefault(k, v)
-    if f.get("MATCH") == "no":
-        return None
-    return ("rule %s (%s) in %s" % (f.get("RULE"), f.get("RULE_KIND"), f.get("RULE_SOURCE"))
-            if f.get("MATCH") == "yes" else "doubt: " + (f.get("REASON") or "matcher_failed"))
-
 if server:
     why = refused_by_rule(server[0])
     if why:
@@ -459,14 +655,9 @@ if ab != "ok":
     stop("agent_browser_" + re.sub(r"[^a-z0-9]", "_", ab or "unknown"))
 
 # --- the evidence directory, ignoring itself --------------------------------------------------
-vroot = os.path.join(project, ".craft", "visual")
-base = os.path.join(vroot, SLICE_ID)
+base = evidence_dir()
 rundir = os.path.join(base, "run-%d" % ROUND)
 os.makedirs(rundir, exist_ok=True)
-gi = os.path.join(vroot, ".gitignore")
-if not os.path.exists(gi):
-    with open(gi, "w") as fh:
-        fh.write("# CRAFT visual evidence (scripts/visual-measure.sh) — never committed\n*\n")
 EVDIR = os.path.relpath(rundir, project)
 try:
     NEUTRAL_CONFIG = subprocess.run(["bash", os.path.join(script_dir, "visual-browser.sh"), "--neutral-config", project],
@@ -489,27 +680,11 @@ if not POLICY or not os.path.isfile(POLICY):
 srv = None
 def stop_server():
     if srv is not None:
-        try:
-            os.killpg(srv.pid, signal.SIGKILL)
-        except OSError:
-            pass
+        kill_group(srv.pid)
         try:
             srv.wait(timeout=10)
         except Exception:
             pass
-
-def answers(url, timeout=3, below=500, also=()):
-    # True when the URL answers with a status below `below` (or one of `also`). A server is ready at any status
-    # below 500; a page must answer below 400 — an error page measured is no pass.
-    try:
-        # unverified on purpose: the probe sends no credentials and only asks for a status; a local dev CA (mkcert,
-        # valet secure) that the browser trusts is missing from Python's store, and the browser judges the certificate
-        with urllib.request.urlopen(url, timeout=timeout, context=ssl._create_unverified_context()) as r:
-            return r.status < below or r.status in also, "HTTP %d" % r.status
-    except urllib.error.HTTPError as e:
-        return e.code < below or e.code in also, "HTTP %d" % e.code
-    except Exception as e:
-        return False, type(e).__name__
 
 def no_query(url):
     # a redirect target is written without its query and fragment: a login redirect can carry a code or a token
@@ -523,27 +698,13 @@ if server:
     if answers(server[1], timeout=2)[0]:
         stop("server_port_in_use", ["- server · %s · %s already answers before the start" % (code(server[0]), code(server[1]))],
              evdir=EVDIR)
-    log = open(os.path.join(rundir, "server.log"), "wb")
-    try:   # a signal or an error during the ready wait stops the server's group too
-        srv = subprocess.Popen(["bash", "-c", server[0]], cwd=project, stdin=subprocess.DEVNULL,
-                               stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        t0, ready = time.time(), False
-        while time.time() - t0 < READY_TIMEOUT:
-            if srv.poll() is not None:
-                break
-            if answers(server[1], timeout=2)[0]:
-                ready = True
-                break
-            time.sleep(0.5)
-    except BaseException:
-        stop_server()
-        raise
+    srv, ready, took = launch(server[0], server[1], os.path.join(rundir, "server.log"))
     if not ready:
         rc = srv.poll()
         stop_server()
         stop("server_not_ready" + (":exited_%d" % rc if rc is not None else ":timeout_%ds" % READY_TIMEOUT),
              ["- server · %s · not ready at %s" % (code(server[0]), code(server[1]))], evdir=EVDIR)
-    body.append("- server · %s · ready at %s after %.1fs" % (code(server[0]), code(server[1]), time.time() - t0))
+    body.append("- server · %s · ready at %s after %.1fs" % (code(server[0]), code(server[1]), took))
 
 # --- the browser -----------------------------------------------------------------------------
 SESSION = "craft-visual-%s-%d" % (SLICE_ID, os.getpid())

@@ -35,6 +35,11 @@
 #                         ## Verification Evidence when missing, .craft/visual/ ignores itself (git status clean,
 #                         tree-dirt-state.sh DIRTY=no)
 #   server                a real `python3 -m http.server` started from the block, ready, measured, stopped
+#   --serve               (slice-116) start / stop the block's server for the ui-checker, a real http.server: started and
+#                         left running (the caller's pipe not held), state in server.json, start twice refused, stop
+#                         ends the whole group, stop twice → none; a deny / ask rule (also through `exec`), a port in
+#                         use, never ready → cannot-run with nothing left running; a reused number never signalled; an
+#                         unreadable state file, no block / no server line / malformed; the plan never written
 #   usage                 missing plan → exit 2, plan not found → exit 3
 #   real browser          a local fixture measured by the real agent-browser: a too-wide table reads fail and
 #                         names it, a clean page passes; agent-browser not usable → a visible SKIP line. The login
@@ -766,6 +771,102 @@ if [[ -z "$pypid" ]]; then bad "signal case: the helper's python3 was not found"
   left="$(pgrep -f '^sleep 4247$' 2>/dev/null || true)"
   [[ -z "$left" ]] && ok "SIGTERM during the ready wait → the server's process group is stopped" || { bad "server orphaned after SIGTERM: $left"; kill $left 2>/dev/null; }
 fi
+
+echo "== --serve start|stop (slice-116: the block's server for the ui-checker, a real http.server)"
+serve() { # serve <fixture> <start|stop> [env assignments…]
+  local f="$1" act="$2"; shift 2
+  env HOME="$f/home" CRAFT_TEST_MANAGED_DIR="$f/managed" STUB_DIR="$f/stub" PATH="$STUB_BIN:$REAL_PATH" \
+    CRAFT_TEST_VISUAL_READY_TIMEOUT="${READY_TIMEOUT:-5}" "$@" \
+    bash "$HELPER" --serve "$act" --project "$f/proj" "$PLAN_REL" 2>&1
+}
+srv_plan() { # srv_plan <fixture> <port> [server command] — a block whose server serves <fixture>/site on <port>
+  local cmd="${3:-cd $1/site && exec python3 -m http.server $2 --bind 127.0.0.1}"
+  mkdir -p "$1/site"; printf 'ok\n' > "$1/site/index.html"
+  write_plan "$1" "$(printf '<!-- craft:visual -->\n- page home :: http://127.0.0.1:%s/index.html\n- server :: %s :: http://127.0.0.1:%s/' "$2" "$cmd" "$2")"
+}
+state_of() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state"))' "$1/proj/.craft/visual/slice-900/server.json" 2>/dev/null; }
+
+F="$(new_fixture)"; PORT="$(free_port)"; srv_plan "$F" "$PORT"
+before="$(cksum < "$F/proj/$PLAN_REL")"
+t0=$SECONDS; out="$(READY_TIMEOUT=10 serve "$F" start)"; took=$((SECONDS - t0))
+[[ "$(field "$out" SERVER)" == started && "$(field "$out" URL)" == "http://127.0.0.1:$PORT/" && -n "$(field "$out" PGID)" ]] \
+  && answers_http "http://127.0.0.1:$PORT/" && ok "start → SERVER=started, the server answers" || bad "serve start (got: $out)"
+[[ $took -lt 10 ]] && ok "start returns while the server runs (its output goes to the log, not the caller's pipe)" || bad "serve start held the caller ${took}s"
+[[ "$(state_of "$F")" == running && "$(field "$out" LOG)" == .craft/visual/slice-900/server.log && -f "$F/proj/.craft/visual/slice-900/server.log" ]] \
+  && ok "… its state recorded in .craft/visual/<slice-id>/server.json, its output in server.log" || bad "serve state file (got: $(state_of "$F"))"
+[[ -z "$(git -C "$F/proj" status --porcelain -- .craft)" ]] && ok "… and .craft/visual/ ignores itself (no dirt)" || bad "serve left dirt"
+out2="$(serve "$F" start)"
+[[ "$(field "$out2" SERVER)" == cannot-run && "$(field "$out2" REASON)" == "server_already_started:$(field "$out" PGID)" ]] \
+  && answers_http "http://127.0.0.1:$PORT/" && ok "start twice → cannot-run server_already_started, the first one untouched" || bad "serve twice (got: $out2)"
+out="$(serve "$F" stop)"
+[[ "$(field "$out" SERVER)" == stopped && -z "$(field "$out" REASON)" && "$(state_of "$F")" == stopped ]] \
+  && ! answers_http "http://127.0.0.1:$PORT/" && ok "stop → SERVER=stopped, the server gone, the state rewritten (not removed)" || bad "serve stop (got: $out)"
+out="$(serve "$F" stop)"
+[[ "$(field "$out" SERVER)" == none && "$(field "$out" REASON)" == not_started ]] && ok "stop again → none, not_started" || bad "serve stop twice (got: $out)"
+[[ "$(cksum < "$F/proj/$PLAN_REL")" == "$before" ]] && ok "--serve never writes the plan" || bad "--serve wrote the plan"
+
+F="$(new_fixture)"; PORT="$(free_port)"; srv_plan "$F" "$PORT"; deny_rule "$F" "Bash(python3:*)"
+out="$(READY_TIMEOUT=3 serve "$F" start)"
+[[ "$(field "$out" SERVER)" == cannot-run ]] && has "$(field "$out" REASON)" "refused:server" && ! answers_http "http://127.0.0.1:$PORT/" \
+  && ok "a deny rule on the server command → refused, nothing ran" || bad "serve deny (got: $out)"
+F="$(new_fixture)"; PORT="$(free_port)"; srv_plan "$F" "$PORT"; ask_rule "$F" "Bash(python3:*)"
+out="$(READY_TIMEOUT=3 serve "$F" start)"
+[[ "$(field "$out" SERVER)" == cannot-run ]] && has "$(field "$out" REASON)" "refused:server" && ! answers_http "http://127.0.0.1:$PORT/" \
+  && ok "an ask rule → refused too, nothing ran" || bad "serve ask (got: $out)"
+
+F="$(new_fixture)"; PORT="$(free_port)"; srv_plan "$F" "$PORT"
+(cd "$F/site" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1) &
+echo $! > "$ROOT/srv.pid"
+for _ in 1 2 3 4 5 6 7 8 9 10; do answers_http "http://127.0.0.1:$PORT/" && break; sleep 0.3; done
+out="$(serve "$F" start)"
+[[ "$(field "$out" SERVER)" == cannot-run && "$(field "$out" REASON)" == server_port_in_use && "$(state_of "$F")" != running ]] \
+  && ok "something already on the port → cannot-run server_port_in_use, nothing recorded" || bad "serve port in use (got: $out)"
+kill "$(cat "$ROOT/srv.pid")" 2>/dev/null; wait "$(cat "$ROOT/srv.pid")" 2>/dev/null; rm -f "$ROOT/srv.pid"
+
+F="$(new_fixture)"; srv_plan "$F" 9 "exec sleep 4251.$$"
+out="$(READY_TIMEOUT=2 serve "$F" start)"
+[[ "$(field "$out" SERVER)" == cannot-run && "$(field "$out" REASON)" == server_not_ready:timeout_2s ]] \
+  && ok "never ready → cannot-run server_not_ready:timeout_2s" || bad "serve not ready (got: $out)"
+sleep 0.3; left="$(pgrep -f "^sleep 4251.$$\$" 2>/dev/null || true)"
+[[ -z "$left" ]] && ok "… and its process group is not left running" || { bad "serve not-ready orphan: $left"; kill $left 2>/dev/null; }
+
+F="$(new_fixture)"; PORT="$(free_port)"
+srv_plan "$F" "$PORT" "cd $F/site && { python3 -m http.server $PORT --bind 127.0.0.1 >/dev/null 2>&1 & } ; exec sleep 4252.$$"
+out="$(READY_TIMEOUT=10 serve "$F" start)"
+[[ "$(field "$out" SERVER)" == started ]] && ok "a server with a background child → started" || bad "serve group start (got: $out)"
+out="$(serve "$F" stop)"; sleep 0.3
+left="$(pgrep -f "^sleep 4252.$$\$" 2>/dev/null || true)"
+[[ "$(field "$out" SERVER)" == stopped && -z "$left" ]] && ! answers_http "http://127.0.0.1:$PORT/" \
+  && ok "stop ends the whole process group (the background child too)" || { bad "serve group stop (got: $out, left: $left)"; kill $left 2>/dev/null; }
+
+# A recorded leader whose number now belongs to another process (it exited, the number was reused) is never signalled.
+F="$(new_fixture)"; PORT="$(free_port)"; srv_plan "$F" "$PORT"
+sleep 4253.$$ & other=$!
+mkdir -p "$F/proj/.craft/visual/slice-900"
+printf '{"state": "running", "pgid": %s, "lstart": "Thu Jan  1 00:00:00 1970", "url": "x", "log": "y"}' "$other" \
+  > "$F/proj/.craft/visual/slice-900/server.json"
+out="$(serve "$F" stop)"
+if kill -0 "$other" 2>/dev/null; then
+  [[ "$(field "$out" SERVER)" == stopped && "$(field "$out" REASON)" == already_gone && "$(state_of "$F")" == stopped ]] \
+    && ok "a recorded number now another process's → stopped already_gone, that process untouched" || bad "serve reused pid (got: $out)"
+else bad "serve signalled a process that was not its own (got: $out)"; fi
+kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
+printf 'not json' > "$F/proj/.craft/visual/slice-900/server.json"
+out="$(serve "$F" stop)"
+[[ "$(field "$out" SERVER)" == cannot-run && "$(field "$out" REASON)" == server_state_unreadable ]] && ok "an unreadable state file → cannot-run (doubt)" || bad "serve bad state (got: $out)"
+
+F="$(new_fixture)"; write_plan "$F" "$(printf '<!-- craft:visual -->\n- page home :: %s' "$U1")"
+out="$(serve "$F" start)"
+[[ "$(field "$out" SERVER)" == none && "$(field "$out" REASON)" == no_server_line ]] && ok "no server line → none, no_server_line" || bad "serve no line (got: $out)"
+F="$(new_fixture)"; write_plan "$F" "no block"
+out="$(serve "$F" start)"
+[[ "$(field "$out" SERVER)" == none && "$(field "$out" REASON)" == no_block ]] && ok "no block → none, no_block" || bad "serve no block (got: $out)"
+F="$(new_fixture)"; write_plan "$F" "$(printf '<!-- craft:visual -->\n- page Bad! :: %s' "$U1")"
+out="$(serve "$F" start)"
+[[ "$(field "$out" SERVER)" == cannot-run ]] && has "$(field "$out" REASON)" "malformed" && ok "a malformed block → cannot-run" || bad "serve malformed (got: $out)"
+F="$(new_fixture)"; write_plan "$F" "x"
+bash "$HELPER" --serve restart --project "$F/proj" "$PLAN_REL" >/dev/null 2>&1; rc=$?
+[[ $rc -eq 2 ]] && ok "--serve <neither start nor stop> → exit 2" || bad "serve usage → exit $rc"
 
 echo "== usage"
 F="$(new_fixture)"

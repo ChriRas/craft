@@ -545,7 +545,8 @@ human says yes at the end (a5).
 
 **Every human stop stays, but one.** A review escalation, a debug protocol, a scope question, a blocker and a builder
 failure all stop the run (a2), and so does Phase 5's `[W]/[B]/[U]` — unless the slice's committed checks pass by command
-(`/craft:test` → Subagent Mode step 0a, D35); the product feel then goes to the human at a5 through `## UX Demo Script`.
+(`/craft:test` → Subagent Mode step 0a, D35) and, for a slice with a visual block, its visual check passes (step 0b,
+D44); the product feel then goes to the human at a5 through `## UX Demo Script`.
 What the run takes over is only what needs no judgment: the order, the resume, the spawn, the commit split and the `[K]`
 default. Planning an entry nobody planned is no longer a rejection either: `slice-planner` agents plan it and the
 human approves the package once, at the plan gate (**ap**) — the run's one stop before it builds. Removing further
@@ -763,7 +764,7 @@ not the master's: it stops the run and asks.
 | Whether the package holds together — overlaps, contracts, order, sizing | `plan-architect` (deep-reason) | the epic's open plans, its design record and archives |
 | Whether to revise autonomously | master | the finding's route and round, the plan's `GATE=`, `plan-gate-state.sh` (`ARCH_AUTO_LEFT`) |
 | Whether the package is right | **the human**, at the gate | the gate block, open plan-review findings included |
-| Whether Phase 5 passed | `slice-builder` (execute tier), in its spawn | `verify-run.sh`'s result line (`/craft:test` → Subagent Mode 0a) |
+| Whether Phase 5 passed | `slice-builder` (execute tier), in its spawn | `verify-run.sh`'s result line (`/craft:test` → Subagent Mode 0a) and, with a visual block, `visual-findings-state.sh`'s verdict (0b) |
 | What a review finds, whether a fix holds | `code-reviewer` (deep-reason) | the diff and the plan |
 | Loop back or escalate after a review | `slice-builder` (execute tier), in its spawn | `review-findings-state.sh` (`TRIP=`, `/craft:review` → Step 9) |
 | Whether a debug attempt fixed it | `slice-builder` (execute tier), in its spawn | `verify-run.sh` against the frozen protocol |
@@ -949,7 +950,14 @@ seeded: this checkout is already primed.
    loop-back never saw the code that lands. A heading without `review rounds:` counts only when the plan holds no
    loop-back decision at all. Otherwise Phase 5 was passed by the human (`[W]`). Hold the phrase for the landed line:
    `verified by command (<p>/<n>, run <r>, <round datetime>)` or `Phase 5 by you ([W])`.
-2. **The demo block** — skip it when `## UX Demo Script` already holds a `### <slice-id> —` block (a re-run). Otherwise
+2. **The visual lock** (D44, slice-116) — `bash "<plugin-root>/scripts/visual-findings-state.sh" land --project
+   "<project-root>" --plan <slice-plan> --phase5 <command | human>` (`human` when 1 read `[W]`). `LAND=no` → the
+   slice does not land: <!-- craft:writes status=blocked --> set `Status: blocked`, the rest as `agents/slice-builder.md`
+   → **Write the blocked state** defines it (`Blocker-type: decision`, `Blocked-on: visual check — <REASON>`,
+   `Blocked-status: testing`), then stop the run like a Handoff (a2), naming `/craft:unblock`, then this command
+   again. It runs before 3, so a slice that does not land writes nothing into the epic plan. `REASON=accepted_by_human:…`
+   (the human passed Phase 5 after a stop, `/craft:test`) → the phrase from 1 is `Phase 5 by you ([W])`.
+3. **The demo block** — skip it when `## UX Demo Script` already holds a `### <slice-id> —` block (a re-run). Otherwise
    append it as the last lines of that section, never rewriting an earlier block. A missing section goes directly above
    `## Autopilot Log`, or at the end of the file. On the first append, drop the section's `(no slices landed yet)` line
    (or an older `(no slices verified yet)`):

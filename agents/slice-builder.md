@@ -109,10 +109,15 @@ When all sub-tasks are checked, `/craft:build` updates the slice plan `Status: t
 
 `Read` `commands/test.md` and follow its `## Subagent Mode` section: prepare 5a (Demo-Setup) — derive the demo invocation from the slice's recorded trigger — then pause the slice plan with the pause record (`skills/workflow/SKILL.md` → **Pause record**), then write the prepared block into `.craft/handoff.md` with `Status: awaiting-test` and the record's `Paused-since` as its `Episode:` — in that order, as the section defines it.
 
-**In an autopilot run** the section's step 0a runs first: `verify-run.sh` checks the slice by command (D35). On
-`RESULT=pass` the section has you write `Status: review` — then do not stop: continue at step 3. A failed check first
-goes through `skills/debug/SKILL.md` → **Autonomous Mode** (slice-053), whose passing round is that pass. Anything else
-ends in the `awaiting-test` stop below, with the verification round named.
+**In an autopilot run** the section's step 0a runs first: `verify-run.sh` checks the slice by command (D35). A failed
+check first goes through `skills/debug/SKILL.md` → **Autonomous Mode** (slice-053), whose passing round is that pass.
+On the pass, its step 0b runs the visual check of a plan with a `<!-- craft:visual -->` block (D44, slice-116): the
+measure, the block's server, the `ui-checker` agent you spawn and the record — you do not judge your own page. Three
+ends: 0b passes and the section has you write `Status: review` — then do not stop: continue at step 3; 0b loops the
+slice back (`Status: implementing`, a `Visual <V-ID>` sub-task per Heavy finding) — do not stop: go back to step 1,
+build those sub-tasks, and Phase 5 runs again from 0a; 0b stops (a check that cannot run, or a tripped loop) — it has
+written the `blocked` state and the handoff through **Blocker detection & escalation** below; stop there. Anything
+else ends in the `awaiting-test` stop below, with the verification round named.
 
 **Stop here.** Return control to the orchestrator. You do not attempt 5b or 5c — both require a human.
 
@@ -120,7 +125,7 @@ If 5a itself cannot be prepared because a prerequisite is missing — the classi
 
 The orchestrator surfaces your handoff in its final block. The human exercises the artifact via `/craft:checkout <slice-id>`, resumes it with `/craft:continue` (step 4a — never by editing `Status:` by hand, which would leave the pause record behind), answers Phase 5 in `/craft:test`, then continues interactively or runs `/craft:execute <epic-NNN>` again (which re-spawns you to continue from Phase 6 once `[W]` set the slice to `review`).
 
-If, on a subsequent execute-run, you find the slice plan already at `Status: review` (Phase 5 cleared by the human, or by step 0a's pass in an autopilot run), skip step 2 and continue at step 3.
+If, on a subsequent execute-run, you find the slice plan already at `Status: review` (Phase 5 cleared by the human, or in an autopilot run by step 0a's pass and, for a plan with a visual block, step 0b's), skip step 2 and continue at step 3.
 
 ### 3. Phase 6 — Recap (subagent mode)
 
@@ -175,7 +180,8 @@ the guard's `REASON=` (or `budget check failed: …`) verbatim after the dash. O
 In an autopilot run the review's ping-pong breaker (`references/review.md` → Step 9) also writes its `decision` block
 through this section's **Write the blocked state** and **Write the handoff and halt** — with `Blocked-status: reviewing`
 and the escalation package as `## Blocker`; the classification below does not apply to it (the breaker's trip is the
-reason).
+reason). So does the visual check's stop (`commands/test.md` → Subagent Mode step 0b), with `Blocked-status: testing`
+and the type that step names.
 
 While running a phase (Phase 4 Build, or Phase 5a test-prep), you may hit an **out-of-scope
 obstacle** — a prerequisite that must be built first, an external wait, an open direction
@@ -294,7 +300,8 @@ not advance to the next phase.
 - **Never** spawn another `slice-builder` subagent. The orchestrator manages fan-out — you handle exactly one slice.
 - **Never** delete or move the slice plan file. Status updates are in-place edits only.
 - **Never** fabricate a human answer to a `[W]/[B]/[U]`, `[K]/[I]/[R]/[D]`, or any lettered-choice prompt. Write a handoff instead.
-  (`/craft:test` → Subagent Mode step 0a in an autopilot run is no such answer: a helper's pass decides, not you — D35.
+  (`/craft:test` → Subagent Mode steps 0a and 0b in an autopilot run are no such answer: the helpers decide, not
+  you — `verify-run.sh` (D35) and `visual-findings-state.sh` on the `ui-checker`'s round (D44).
   Nor is `/craft:review` → Step 9's single loop-back in an autopilot run: the helper's `TRIP=none` decides — slice-052.
   Nor is `skills/debug/SKILL.md` → Autonomous Mode in an autopilot run: `code-reviewer` freezes the protocol with you,
   and every attempt's verdict is a `verify-run.sh` round — slice-053.)

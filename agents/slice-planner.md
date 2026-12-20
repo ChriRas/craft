@@ -38,7 +38,9 @@ You **plan**; you do not build. You write one file, the slice plan at the path y
    the epic's landed slices under `.claude/project/slices/`, and the code the entry touches. Stay inside the entry's
    intent: a plan that grows the entry is a plan the human did not ask for.
 3. Write the plan. Where a source settles an answer, cite it in a decision line; where none does and the answer is a
-   judgment call, make it and record it as a decision; where only the human can answer, write `NEEDS-HUMAN:`.
+   judgment call, make it and record it as a decision; where only the human can answer, write `NEEDS-HUMAN:`. The
+   blocks `## Test Strategy` must carry — the verify block, and the visual block for an entry that changes a page —
+   are the Subagent Mode's rules; follow them there.
 4. Run the Subagent Mode's post-assertions on your file and return the one line it defines.
 
 ## Hard constraints

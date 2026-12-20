@@ -54,7 +54,7 @@ If `Status` is not `testing`, set it to `testing` and write back.
 
 When the slice plan's `## Test Strategy` carries a `<!-- craft:visual -->` block, its pages are checked before the human
 sees them: measured by a helper, judged by the `ui-checker` agent — the builder does not sign off its own work.
-Interactive runs only: in Subagent Mode the slice-builder does not run it (epic-009's `visual-check-loop` builds that).
+In an autopilot run, Subagent Mode step 0b runs steps 1, 3 and 4 below with no human (slice-116).
 Paths below are `${CLAUDE_PLUGIN_ROOT}/scripts/…` (in CRAFT's own source repo: `scripts/…`).
 
 1. **Measure.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-measure.sh" --project "<project-root>" "<slice-plan>"`. Hold
@@ -150,6 +150,12 @@ How was it?
 
 <!-- craft:writes status=review -->
 - Update `Status: review` in the slice plan.
+- **Record the acceptance** (review R1-1) — only here, where a human chose `[W]`; Subagent Mode, whose 0a / 0b write
+  this status too, never runs it: `bash "<plugin-root>/scripts/visual-findings-state.sh" accept --project
+  "<project-root>" --plan <slice-plan>`. A plan without a visual block gets nothing (`ACCEPT=none`); with one, the
+  helper records your `[W]`, so an autopilot run's a3 lands the slice on it although its last check did not pass. An
+  exit other than 0, or no `ACCEPT=` line: say so in place of the `✓` line — the acceptance is not recorded, and an
+  autopilot run's a3 would block the slice again.
 - Emit: `✓ Phase 5 passed. Recommended next: /craft:recap.`
 - Stop.
 
@@ -248,9 +254,9 @@ When invoked by the `slice-builder` subagent during an autonomous `/craft:execut
    `bash "<plugin-root>/scripts/verify-run.sh" --project "<project-root>" <slice-plan>` — it judges every check command
    against the user's deny / ask rules, runs the checks of the plan's `<!-- craft:verify -->` block and writes the
    evidence round into `## Verification Evidence` itself; never write or edit that section yourself.
-   - `RESULT=pass` → Phase 5 is passed: write the status a `[W]` writes, `Status: review` (Sub-step 5c → *If `[W]`
-     Works* holds the one write of this transition), and return to the builder — no pause, no handoff, steps 1–4 do
-     not run.
+   - `RESULT=pass` → run **0b** (the visual check) first. Only when 0b passes is Phase 5 passed: write the status a
+     `[W]` writes, `Status: review` (Sub-step 5c → *If `[W]` Works* holds the one write of this transition), and return
+     to the builder — no pause, no handoff, steps 1–4 do not run.
    - `RESULT=fail` with a non-empty `FAILED=` (a check failed or timed out) → run `skills/debug/SKILL.md` →
      **Autonomous Mode** on the failed check(s) first (slice-053): its attempts are judged by further `verify-run.sh`
      runs, and a round reading `pass` is this step's `RESULT=pass` above. Only its end stop continues below, with its
@@ -261,13 +267,58 @@ When invoked by the `slice-builder` subagent during an autonomous `/craft:execut
      or, when `ROUND=-` or no `RESULT=` line came back, *"Verification: no round written — `<REASON>`, or the exit code
      and the first stderr line."*
    Outside an autopilot run, skip 0a.
+0b. **The visual check — autopilot run only, after 0a's pass** (D44, slice-116). The builder does not sign off its own
+   page: it runs Sub-step 5a's *Visual check first* with no human, its steps 1, 3 and 4 as written there (measure,
+   judge with the `ui-checker` agent, record), and with these differences:
+   - **First, a server left behind.** `bash "<plugin-root>/scripts/visual-measure.sh" --serve stop --project
+     "<project-root>" <slice-plan>` — it stops only a server an interrupted earlier 0b started and recorded, nothing
+     else (`SERVER=none` or `stopped` → go on; `cannot-run` → the stop below, with its `REASON=` and `PGID=`).
+   - **Measure** (5a step 1). `RESULT=none` → the plan has no visual block: 0b passes. A measure that could not run
+     (`cannot-run`, or no `RESULT=`) → the stop below, with its `REASON=` (and `SAVE_CMD=`).
+   - **The server** (in place of 5a step 2). After the measure, start the block's server for the checker:
+     `bash "<plugin-root>/scripts/visual-measure.sh" --serve start --project "<project-root>" <slice-plan>` — never a
+     command of your own. `SERVER=started` or `none` → go on. `cannot-run` → the stop below, with its `REASON=`. Derive the
+     Try-this steps from the trigger now (the Demo-Setup table below).
+   - **Judge, then record** (5a steps 3 and 4). Then, whatever the checker returned, run
+     `bash "<plugin-root>/scripts/visual-measure.sh" --serve stop --project "<project-root>" <slice-plan>`; a stop that
+     reads `cannot-run` is the stop below too (a server may be left running — name its `PGID=`). Steps 5 and 6 do not
+     run: there is no human to show or ask.
+   - **`VERDICT=pass`** → 0b passes. **`VERDICT=fail` with `HEAVY=0`** — the checker's doubt, a malformed line or a
+     measured overflow it left unanswered: there is nothing to build → read the loop (its `CHECKS=` for the package),
+     then the stop below, with its `REASON=`.
+     **`VERDICT=fail` with Heavy findings** → read the loop:
+     `bash "<plugin-root>/scripts/visual-findings-state.sh" loop --project "<project-root>" --plan <slice-plan>` — the
+     rounds are derived from `## Visual Evidence`, never counted by you.
+     - `TRIP=-` → **loop back to Phase 4.** Append to `## Sub-Tasks`, below the existing items, one unchecked item per
+       Heavy finding of the round: `- [ ] Visual <V-ID> — <page> · <where> · <deviation>` (the `FINDING=` line's
+       fields). Append to `## Decisions Made During This Slice`: `**Visual check <CHECK> → loop-back to Phase 4**
+       (<ISO date>) — <HEAVY> Heavy finding(s), round <ROUNDS> of <CAP>; the autopilot rule (D44 → Loop cap).`
+       <!-- craft:writes status=implementing --> Write `Status: implementing` and return to the builder: it builds the
+       new sub-tasks, and Phase 5 runs again from 0a.
+     - `TRIP=cap` or `TRIP=returning` → the stop below, with the trip as its reason.
+   - **The stop** — a check that cannot run, a tripped loop, or a fail with nothing to build. The slice does not land;
+     never a skip, never a pass.
+     <!-- craft:writes status=blocked --> Set `Status: blocked` and write the rest of the blocked state exactly as
+     `agents/slice-builder.md` → **Write the blocked state** defines it, with `Blocked-status: testing`,
+     `Blocked-on: visual check — <the trip: cap | returning <RETURNING> — or fail: <REASON> — or cannot-run: <REASON>>`
+     and `Blocker-type: decision` for a trip or a fail, `access` for a `session_…` or `refused:…` reason, `external` for
+     any other. Its `## Blocker` is
+     the **escalation package — at most 15 lines**: *what's missing* — the last round's Heavy findings (`FINDING=`
+     lines) and the returning places, or the fail's or cannot-run's `REASON=`; *what was tried* — every counted round
+     (`CHECKS=`), one line each with its check, run and Heavy count; *what "unblocked" looks like* — the exact command to
+     go on: a `SAVE_CMD=` as printed (the human runs it as `! <command>`), never one you compose; otherwise what the
+     human fixes, then `/craft:unblock` (back to `testing`) and `/craft:execute <epic-NNN> --autopilot`, which checks
+     once more — or `/craft:test` after the unblock, where the human judges the check and a `[W]` (recorded there as
+     the acceptance) lands the slice. Then
+     write that section's `awaiting-block-decision` handoff and stop.
 1. Prepare 5a (Demo-Setup) — derive the trigger / try-this / expected-effect block, write nothing yet. If it cannot be prepared, take the blocker path below instead, with no pause.
 2. <!-- craft:writes status=paused --> Update the slice plan's `Status: paused` with the pause record (`skills/workflow/SKILL.md` → **Pause record**) and append a Pause Note: *"Awaiting human Phase-5 exercise (subagent-invoked)."*
 3. <!-- craft:handoff status=awaiting-test plan=paused --> Write the 5a block to `.craft/handoff.md` inside the slice worktree with `Status: awaiting-test` and the record's `Paused-since` as its `Episode:`.
 4. Return control to the orchestrator. The orchestrator surfaces the handoff in the final "epic partially complete" block; the user resumes the slice via `/craft:checkout <slice-id>` + `/craft:continue` after exercising the artifact.
 
-The subagent does **not** fabricate the W/B/U answer — sub-step 5c always requires a human. Step 0a is no W/B/U answer:
-it writes `review` only on a helper's pass (D35), and the product feel goes to the human at the epic end.
+The subagent does **not** fabricate the W/B/U answer — sub-step 5c always requires a human. Steps 0a and 0b are no W/B/U
+answer: they write `review` only on the helpers' pass (`verify-run.sh`, D35; `visual-findings-state.sh` on the
+`ui-checker`'s round, D44), and the product feel goes to the human at the epic end.
 
 If 5a cannot even be prepared because a prerequisite is missing — classically, the artifact cannot be exercised because deployment infrastructure does not exist yet — that is a **blocker**, not an `awaiting-test` pause. The subagent follows the slice-builder's **Blocker detection & escalation** instead: classify the blocker, write the first-class `blocked` state (`Blocked-status: testing`), write `.craft/handoff.md` with `Status: awaiting-block-decision`, and stop — rather than writing the `awaiting-test` handoff for an artifact that cannot be run.
 

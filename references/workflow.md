@@ -320,6 +320,8 @@ adjacent to the instruction it describes, so the drift is visible to a reader in
 | `/craft:build` | `paused` | `/craft:continue` | any |
 | `/craft:test` | `review` | `/craft:recap` | any |
 | `/craft:test` | `paused` | `/craft:continue` | any |
+| `/craft:test` | `implementing` | `/craft:build` | any |
+| `/craft:test` | `blocked` | `/craft:unblock` | any |
 | `/craft:recap` | `refactoring` | `/craft:refactor` | phase7-kept |
 | `/craft:recap` | `reviewing` | `/craft:review` | phase7-dropped |
 | `/craft:refactor` | `refactoring` | `/craft:refactor` | phase7-kept |
@@ -335,6 +337,7 @@ adjacent to the instruction it describes, so the drift is visible to a reader in
 | `/craft:block` | `blocked` | `/craft:unblock` | any |
 | `/craft:pause` | `paused` | `/craft:continue` | any |
 | `/craft:execute` | `paused` | `/craft:continue` | any |
+| `/craft:execute` | `blocked` | `/craft:unblock` | any |
 
 <!-- /craft:transitions -->
 
@@ -894,7 +897,7 @@ When `/craft:execute <epic-or-slice>` is used, the 9-phase loop runs across para
 | 1–2 (Brainstorm, Alignment) | main | Pre-slice; unchanged. |
 | 3 (Planning) | main | `/craft:plan` writes the plan file on main. Worktrees are NOT created here. |
 | 4 (Implementation) | slice-worktree | `/craft:execute` creates `../<repo>-worktrees/<slice-id>-<slug>/` on branch `<slice-id>-<slug>` from the epic-branch (or `main` for a lone slice). `/craft:execute` hands the main checkout's plan into it (`scripts/plan-roundtrip.sh in`), committed or not, so the plan the `slice-builder` works on is the worktree's copy. The `slice-builder` subagent runs `/craft:build` here. |
-| 5 (Testing) | slice-worktree | Subagent-callable mode of `/craft:test` writes `.craft/handoff.md` and pauses — Phase 5 requires a human. The one exception: in an autopilot run a helper's pass of the committed checks (`/craft:test` → Subagent Mode step 0a, D35); the product feel then goes to the human at the epic end. |
+| 5 (Testing) | slice-worktree | Subagent-callable mode of `/craft:test` writes `.craft/handoff.md` and pauses — Phase 5 requires a human. The one exception: in an autopilot run a helper's pass of the committed checks (`/craft:test` → Subagent Mode step 0a, D35) and, for a plan with a visual block, of the visual check (step 0b, D44); the product feel then goes to the human at the epic end. |
 | 6 (Recap) | slice-worktree | Subagent-callable mode of `/craft:recap` auto-drafts the What/Why/Walk-through. Flagged for human review at checkout. |
 | 7 (Refactor) | slice-worktree | Subagent-callable mode of `/craft:refactor` skips if `rules.md` declares Phase 7 dropped; otherwise writes handoff candidates without applying. In an autopilot run it records its candidates as decision lines, applies none and goes on to Phase 8 — the epic-end digest shows them (`/craft:refactor` → Subagent Mode defines it). |
 | 8 (Review) | slice-worktree | Subagent-callable mode of `/craft:review` applies in-phase fixes automatically; open findings write a handoff and stop — the plan is not paused (`/craft:review` → Subagent Mode defines the outcome). |

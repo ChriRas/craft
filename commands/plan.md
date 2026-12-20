@@ -406,6 +406,13 @@ file** defines it, from the template, with its status and frontmatter — this s
   `scripts/verify-run.sh`) with at least one check that exercises the trigger and asserts the effect — it is how an
   autopilot run passes Phase 5 without a human (D35). A slice whose effect no command can check gets a `NEEDS-HUMAN:`
   line saying so.
+- **The visual block, for a page** (D44, slice-116). When the project has pages and the entry changes what one shows —
+  a view, a template, a style, a component; in doubt it does — `## Test Strategy` also carries a `<!-- craft:visual -->`
+  block (grammar: the header of `scripts/visual-measure.sh`) naming the pages the entry changes, with a `server` line
+  when they need a server the plan can start. Without it the autopilot's visual check never runs and the page lands
+  unseen. A page you cannot name — its URL, the command that serves it, the logged-in marker of a login — gets a
+  `NEEDS-HUMAN:` line saying so, never a guessed URL. A project without pages (a CLI, a library, a backend) gets no
+  block: its checks by command stand alone.
 - **The pipeline marker.** Add the frontmatter line `> Planned-by: autopilot` directly below `> Depends-On:`. It is what
   makes the plan await the gate (`scripts/plan-gate-state.sh`); a hand-planned slice never carries it.
 - **Steps 6, 8 and 8b are the master's.** Use the ID and path from the brief; never read or write `.claude/plans/.next-id`

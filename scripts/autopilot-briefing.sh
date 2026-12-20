@@ -104,9 +104,10 @@ cat > "$TMP/briefing.py" <<'PY'
 import re, sys
 
 STOPS = [
-    "   Stops for you at: Phase-5 checks that are refused or missing, a bug the autonomous debug loop could not fix, review",
-    "   ping-pong (a finding whose one autonomous loop-back did not hold, or the round cap), scope questions, blockers,",
-    "   failures, the usage budget (the limits in craft-profile.md → ## Autopilot; without a usage reading after every",
+    "   Stops for you at: Phase-5 checks that are refused or missing, a bug the autonomous debug loop could not fix, a visual",
+    "   check that cannot run (an expired login session too) or whose loop tripped, review ping-pong (a finding whose one",
+    "   autonomous loop-back did not hold, or the round cap), scope questions, blockers, failures, the usage budget (the",
+    "   limits in craft-profile.md → ## Autopilot; without a usage reading after every",
     "   slice) — and at the end (with the UX demo script).",
 ]
 
