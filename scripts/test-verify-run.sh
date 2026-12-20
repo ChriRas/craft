@@ -204,10 +204,11 @@ for c in 'echo x && rm -f y' 'echo x; rm y' 'a || rm y' 'ls | xargs rm' 'echo "$
          'for f in a b; do rm $f; done' '(cd x; rm y)' 'timeout 30 rm y' 'FOO=bar rm y' 'nice -n 5 rm y' \
          'command rm y' $'true\nrm y' "rm -- '/a b/c.md'" \
          '/bin/rm y' "sh -c 'rm y'" 'bash -c "rm -f y"' 'env rm y' 'env FOO=1 rm y' 'sudo rm y' 'sudo -u root rm y' \
-         'timeout -s KILL 5 rm y' 'bash -lc "rm y"' 'sh -ec "rm y"' 'env -u X rm y'; do
+         'timeout -s KILL 5 rm y' 'bash -lc "rm y"' 'sh -ec "rm y"' 'env -u X rm y' \
+         'exec rm y' 'cd x && exec rm y' 'exec -a name rm y' 'exec -cl rm y'; do
   [[ "$(field MATCH "$(match "$F" "$c")")" == yes ]] && ok "matched: $c" || bad "not matched: $c"
 done
-for c in 'echo rm' 'grep -c rm notes.txt' 'bash scripts/test-x.sh' 'command -v rm'; do
+for c in 'echo rm' 'grep -c rm notes.txt' 'bash scripts/test-x.sh' 'command -v rm' 'exec -a rm true' 'exec >log'; do
   [[ "$(field MATCH "$(match "$F" "$c")")" == no ]] && ok "not matched (no rm subcommand): $c" || bad "false match: $c"
 done
 

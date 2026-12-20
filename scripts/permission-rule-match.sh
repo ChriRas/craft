@@ -118,7 +118,7 @@ def spec_regex(spec):
 # timeout / time / nice / nohup / stdbuf / command / builtin / noglob, a bare xargs, and any leading
 # variable assignment. So a rule is tried against the whole command AND every subcommand, raw and
 # normalised. Beyond the matching Claude Code does it also tries the program basename (/bin/rm), strips
-# env / sudo / doas, and reads the string of bash|sh|zsh -c as a command of its own — each only adds
+# env / sudo / doas / exec, and reads the string of bash|sh|zsh -c as a command of its own — each only adds
 # refusals. KNOWN LIMITS (a form not matched runs — a caller that runs commands has no permission check
 # behind it): commands inside a script or file a check calls, eval, aliases, functions, interpreters
 # other than the shells above (python -c, perl -e, …). In the safe direction: separators and
@@ -155,6 +155,16 @@ def strip_words(words):
             words = words[1:]
             while words and words[0].startswith("-"):
                 words = words[1:]
+            changed = True
+        elif base == "exec" and len(words) > 1:
+            # beyond the Claude Code wrapper list, like env / sudo / doas below: `exec python3 …` runs python3, so a
+            # rule on python3 applies (slice-116 — the server line of a visual block ran its server through `exec`, past a deny rule).
+            # Its flags: -c, -l, and -a <name>; a bare `exec` (redirections only) runs nothing and stays as it is.
+            words = words[1:]
+            while words and words[0].startswith("-"):
+                flag = words.pop(0)
+                if flag == "-a" and words:
+                    words.pop(0)
             changed = True
         elif base in ("env", "sudo", "doas"):
             # beyond the Claude Code wrapper list: each only adds refusals (slice-051 R1-9)
