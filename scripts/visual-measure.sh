@@ -48,6 +48,9 @@
 #                                              in the foreground: a command that detaches (`… up -d`) reads
 #                                              exited_0 and is not stopped. Something already answering
 #                                              <ready-url> before the start is cannot-run (server_port_in_use)
+#   - conflict :: <text>                       never written by hand: `--collect` (below) writes it into an epic
+#                                              plan's block when two slices disagree; the block then reads
+#                                              cannot-run (REASON=conflict:<text>) until the human resolves it
 #   - design :: <ref>                          optional, once; the design reference the ui-checker agent puts
 #                                              beside the screenshots (D44 → Design reference). <ref> is an
 #                                              http:// or https:// URL, or a path relative to the project root
@@ -55,7 +58,7 @@
 #                                              guard refuses to Read. Not measured, not opened: the helper only
 #                                              checks it and prints it as DESIGN= for the checker
 #
-# The block is the run of `- ` lines directly below the marker; each must match one of the five forms. A
+# The block is the run of `- ` lines directly below the marker; each must match one of the six forms. A
 # page / modes / login / server / design line anywhere else in `## Test Strategy` makes the block malformed.
 # One marker.
 #
@@ -97,6 +100,17 @@
 #       grammar for scripts/visual-browser.sh: `LOGIN=none` (no block or no login line), `LOGIN=malformed` with
 #       REASON=, or `LOGIN=restore`, `LOGIN_KEY=<key>`, `LOGIN_CHECK=text|url`, `LOGIN_VALUE=<text or glob>`,
 #       `LOGIN_URL=<the first page's URL>`, `SAVE_CMD=<command>`. Exit 0.
+#
+#   visual-measure.sh --collect <epic-plan> --project <root> <slice-plan>
+#       (slice-117, D44 → Evidence) a3 carries a landed slice's block into its epic plan, so the epic check before a5
+#       knows every page the epic built — the slice plan is closed by then. The slice plan is only read; the epic plan's
+#       `## Test Strategy` (created directly above `## UX Demo Script`, else `## Autopilot Log`, else at the end) gets
+#       one block, rewritten in place: pages united in order (an equal page line once), modes united, the login, server
+#       and design line taken when the epic block has none. A page name with another URL, or a login / server / design
+#       line that differs from the epic block's, is a conflict: the epic block keeps its own line and gains
+#       `- conflict :: <slice-id>: <what>` — never a guess. Every other byte of the epic plan stays as it was. Prints
+#       (exit 0): COLLECT=added|unchanged|none|malformed|conflict, PAGES=<n> (the epic block's pages), REASON= (none /
+#       malformed), CONFLICT=<text> (one per new conflict line). `none`: the slice plan has no block — nothing written.
 #
 #   visual-measure.sh --serve start|stop --project <root> <slice-plan>
 #       (slice-116) the block's `server` line for the ui-checker, which walks the Try-this steps against a running
@@ -142,10 +156,12 @@ PROJECT=""
 PLAN=""
 LOGIN_ONLY=no
 SERVE=""
+COLLECT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --project) PROJECT="${2:-}"; shift 2 ;;
     --login) LOGIN_ONLY=yes; shift ;;
+    --collect) COLLECT="${2:-}"; [[ -n "$COLLECT" ]] || { echo "ERROR=missing_epic_plan" >&2; exit 2; }; shift 2 ;;
     --serve) SERVE="${2:-}"; [[ "$SERVE" == start || "$SERVE" == stop ]] || { echo "ERROR=serve_not_start_or_stop" >&2; exit 2; }; shift 2 ;;
     --*) echo "ERROR=unknown_argument:$1" >&2; exit 2 ;;
     *) [[ -z "$PLAN" ]] || { echo "ERROR=one_plan_only" >&2; exit 2; }; PLAN="$1"; shift ;;
@@ -154,9 +170,17 @@ done
 [[ -n "$PROJECT" && -d "$PROJECT" ]] || { echo "ERROR=missing_project" >&2; exit 2; }
 [[ -n "$PLAN" ]] || { echo "ERROR=missing_plan" >&2; exit 2; }
 case "$PLAN" in /*) ;; *) PLAN="$PROJECT/$PLAN" ;; esac
-[[ -f "$PLAN" && -w "$PLAN" ]] || { echo "ERROR=plan_not_found:$PLAN" >&2; exit 3; }
+if [[ -n "$COLLECT" ]]; then
+  # --collect only reads the slice plan; the epic plan is the one written
+  [[ -f "$PLAN" ]] || { echo "ERROR=plan_not_found:$PLAN" >&2; exit 3; }
+  case "$COLLECT" in /*) ;; *) COLLECT="$PROJECT/$COLLECT" ;; esac
+  [[ -f "$COLLECT" && -w "$COLLECT" ]] || { echo "ERROR=epic_plan_not_found:$COLLECT" >&2; exit 3; }
+else
+  [[ -f "$PLAN" && -w "$PLAN" ]] || { echo "ERROR=plan_not_found:$PLAN" >&2; exit 3; }
+fi
 
 cannot_run_early() {
+  [[ -z "$COLLECT" ]] || { echo "COLLECT=malformed"; echo "REASON=$1"; exit 0; }
   [[ -z "$SERVE" ]] || { echo "SERVER=cannot-run"; echo "REASON=$1"; exit 0; }
   echo "RESULT=cannot-run"; echo "MEASURED=0"; echo "FINDINGS=0"; echo "FAILED=-"; echo "ROUND=-"
   echo "EVIDENCE_DIR=-"; echo "REASON=$1"
@@ -168,15 +192,20 @@ command -v python3 >/dev/null 2>&1 || cannot_run_early python3_not_found
 
 # The plan with every example region blanked, line count kept (the one definition of "example").
 BLANKED="$(mktemp)"
-trap 'rm -f "$BLANKED"' EXIT
+EPIC_BLANKED="$(mktemp)"
+trap 'rm -f "$BLANKED" "$EPIC_BLANKED"' EXIT
 bash "$SCRIPT_DIR/example-regions.sh" blank markdown "$PLAN" > "$BLANKED" 2>/dev/null \
   || cannot_run_early malformed:example_regions_unavailable
+if [[ -n "$COLLECT" ]]; then
+  bash "$SCRIPT_DIR/example-regions.sh" blank markdown "$COLLECT" > "$EPIC_BLANKED" 2>/dev/null \
+    || cannot_run_early malformed:example_regions_unavailable
+fi
 
 PROJECT="$(cd "$PROJECT" && pwd -P)"
-python3 - "$PLAN" "$BLANKED" "$PROJECT" "$SCRIPT_DIR" "$LOGIN_ONLY" "$SERVE" <<'PY'
+python3 - "$PLAN" "$BLANKED" "$PROJECT" "$SCRIPT_DIR" "$LOGIN_ONLY" "$SERVE" "$COLLECT" "$EPIC_BLANKED" <<'PY'
 import datetime, json, os, re, shlex, shutil, signal, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
-plan, blanked, project, script_dir, login_only, SERVE = sys.argv[1:7]
+plan, blanked, project, script_dir, login_only, SERVE, COLLECT, epic_blanked = sys.argv[1:9]
 login_only = login_only == "yes"
 
 # An internal error is doubt: it reads cannot-run (with a round once the plan is parsed) and exits 0 like every run
@@ -185,6 +214,11 @@ login_only = login_only == "yes"
 def _on_error(etype, value, tb):
     sys.__excepthook__(etype, value, tb)
     g = globals()
+    if g.get("COLLECT"):
+        # --collect: the epic plan is written by one atomic rename at the end, so an error leaves it as it was
+        print("COLLECT=malformed\nREASON=internal_error:%s" % etype.__name__)
+        sys.stdout.flush()
+        os._exit(0)
     if g.get("SERVE"):
         # --serve: the group it may have started is stopped first; the plan is never written in this mode
         if g.get("_serve_proc") is not None:
@@ -225,7 +259,8 @@ LOGIN_RE = re.compile(r'- login :: restore ([A-Za-z0-9][A-Za-z0-9._-]{0,31}) (?:
 LOGIN_ANY_RE = re.compile(r"- login :: .*")
 SERVER_RE = re.compile(r"- server :: (.+?) :: (\S+)")
 DESIGN_RE = re.compile(r"- design :: (\S+)")
-SHAPED_RE = re.compile(r"\s*[-*+]\s+(page|modes|login|server|design)\b.* :: ")
+CONFLICT_RE = re.compile(r"- conflict :: (.+)")
+SHAPED_RE = re.compile(r"\s*[-*+]\s+(page|modes|login|server|design|conflict)\b.* :: ")
 
 with open(plan, encoding="utf-8", newline="") as fh:
     original = fh.read()
@@ -256,71 +291,82 @@ def code(s):
     return "`%s`" % neutral(s)
 
 # --- the slice id (the evidence directory's name) -------------------------------------------------
-m = re.search(r"(?m)^> Slice-ID:\s*(\S+)", original)
+m = re.search(r"(?m)^> (?:Slice|Epic)-ID:\s*(\S+)", original)
 SLICE_ID = re.sub(r"[^a-z0-9-]", "-", (m.group(1) if m else os.path.splitext(os.path.basename(plan))[0]).lower())
 
 # --- parse: the marker inside ## Test Strategy, then the run of `- ` lines ------------------------
-in_ts, markers, ts_lines = False, [], []
-for i, raw in enumerate(lines):
-    line = raw.rstrip("\r")
-    if line.startswith("## "):
-        in_ts = line.strip() == "## Test Strategy"
-        continue
-    if in_ts:
-        ts_lines.append(i)
-        if line.strip() == MARKER:
-            markers.append(i)
+def parse_block(lines):
+    # the one reading of the grammar: (pages, modes or None, login, server, design, conflicts, reasons, markers,
+    # (first, end) line indexes of the block — the marker through its last `- ` line — or None)
+    in_ts, markers, ts_lines = False, [], []
+    for i, raw in enumerate(lines):
+        line = raw.rstrip("\r")
+        if line.startswith("## "):
+            in_ts = line.strip() == "## Test Strategy"
+            continue
+        if in_ts:
+            ts_lines.append(i)
+            if line.strip() == MARKER:
+                markers.append(i)
 
-pages, modes, login, server, design, reasons = [], None, None, None, None, []
-if len(markers) > 1:
-    reasons.append("malformed:%d_markers" % len(markers))
-elif markers:
-    j = markers[0] + 1
-    while j < len(lines) and lines[j].rstrip("\r").startswith("- "):
-        text = lines[j].rstrip("\r")
-        mp, mm, ml, ms = PAGE_RE.fullmatch(text), MODES_RE.fullmatch(text), LOGIN_RE.fullmatch(text), SERVER_RE.fullmatch(text)
-        md = DESIGN_RE.fullmatch(text)
-        if mp:
-            name, url = mp.group(1), mp.group(2)
-            if any(p[0] == name for p in pages):
-                reasons.append("malformed:duplicate_page_%s" % name)
-            if not re.match(r"(https?|file)://", url):
-                reasons.append("malformed:url_scheme_line_%d" % (j + 1))
-            pages.append((name, url))
-        elif mm:
-            vals = [v.strip() for v in mm.group(1).split(",") if v.strip()]
-            if modes is not None or not vals or any(v not in ("light", "dark") for v in vals):
-                reasons.append("malformed:modes_line_%d" % (j + 1))
-            modes = list(dict.fromkeys(vals))
-        elif ml:
-            if login is not None:
-                reasons.append("malformed:second_login_line_%d" % (j + 1))
-            login = {"key": ml.group(1), "check": "text" if ml.group(2) is not None else "url",
-                     "value": ml.group(2) if ml.group(2) is not None else ml.group(3)}
-        elif LOGIN_ANY_RE.fullmatch(text):
-            # the old `restore <key>` without a logged-in marker, check-fn, or another shape (slice-115)
-            reasons.append("malformed:login_line_%d_needs_check-text_or_check-url" % (j + 1))
-        elif ms:
-            if server is not None:
-                reasons.append("malformed:second_server_line_%d" % (j + 1))
-            server = (ms.group(1).strip(), ms.group(2))
-            if not re.match(r"https?://", server[1]):
-                reasons.append("malformed:ready_url_line_%d" % (j + 1))
-        elif md:
-            if design is not None:
-                reasons.append("malformed:second_design_line_%d" % (j + 1))
-            design = md.group(1)
-            if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", design) and not re.match(r"https?://", design):
-                reasons.append("malformed:design_ref_line_%d" % (j + 1))
-        else:
-            reasons.append("malformed:line_%d" % (j + 1))
-        j += 1
-    if not pages and not any(r.startswith("malformed:line") for r in reasons):
-        reasons.append("malformed:no_pages")
-    block = set(range(markers[0], j))
-    for k in ts_lines:
-        if k not in block and SHAPED_RE.match(lines[k]):
-            reasons.append("malformed:visual_line_outside_block_line_%d" % (k + 1))
+    pages, modes, login, server, design, conflicts, reasons = [], None, None, None, None, [], []
+    if len(markers) > 1:
+        reasons.append("malformed:%d_markers" % len(markers))
+    elif markers:
+        j = markers[0] + 1
+        while j < len(lines) and lines[j].rstrip("\r").startswith("- "):
+            text = lines[j].rstrip("\r")
+            mp, mm, ml, ms = PAGE_RE.fullmatch(text), MODES_RE.fullmatch(text), LOGIN_RE.fullmatch(text), SERVER_RE.fullmatch(text)
+            md = DESIGN_RE.fullmatch(text)
+            if mp:
+                name, url = mp.group(1), mp.group(2)
+                if any(p[0] == name for p in pages):
+                    reasons.append("malformed:duplicate_page_%s" % name)
+                if not re.match(r"(https?|file)://", url):
+                    reasons.append("malformed:url_scheme_line_%d" % (j + 1))
+                pages.append((name, url))
+            elif mm:
+                vals = [v.strip() for v in mm.group(1).split(",") if v.strip()]
+                if modes is not None or not vals or any(v not in ("light", "dark") for v in vals):
+                    reasons.append("malformed:modes_line_%d" % (j + 1))
+                modes = list(dict.fromkeys(vals))
+            elif ml:
+                if login is not None:
+                    reasons.append("malformed:second_login_line_%d" % (j + 1))
+                login = {"key": ml.group(1), "check": "text" if ml.group(2) is not None else "url",
+                         "value": ml.group(2) if ml.group(2) is not None else ml.group(3)}
+            elif LOGIN_ANY_RE.fullmatch(text):
+                # the old `restore <key>` without a logged-in marker, check-fn, or another shape (slice-115)
+                reasons.append("malformed:login_line_%d_needs_check-text_or_check-url" % (j + 1))
+            elif ms:
+                if server is not None:
+                    reasons.append("malformed:second_server_line_%d" % (j + 1))
+                server = (ms.group(1).strip(), ms.group(2))
+                if not re.match(r"https?://", server[1]):
+                    reasons.append("malformed:ready_url_line_%d" % (j + 1))
+            elif CONFLICT_RE.fullmatch(text):
+                conflicts.append(CONFLICT_RE.fullmatch(text).group(1))
+            elif md:
+                if design is not None:
+                    reasons.append("malformed:second_design_line_%d" % (j + 1))
+                design = md.group(1)
+                if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", design) and not re.match(r"https?://", design):
+                    reasons.append("malformed:design_ref_line_%d" % (j + 1))
+            else:
+                reasons.append("malformed:line_%d" % (j + 1))
+            j += 1
+        if not pages and not any(r.startswith("malformed:line") for r in reasons):
+            reasons.append("malformed:no_pages")
+        block = set(range(markers[0], j))
+        for k in ts_lines:
+            if k not in block and SHAPED_RE.match(lines[k]):
+                reasons.append("malformed:visual_line_outside_block_line_%d" % (k + 1))
+    span = (markers[0], j) if len(markers) == 1 else None
+    return pages, modes, login, server, design, conflicts, reasons, markers, span
+
+pages, modes, login, server, design, conflicts, reasons, markers, _span = parse_block(lines)
+for c in conflicts:
+    reasons.append("conflict:" + c)
 modes = modes or ["light"]
 
 # What the human runs to save the session again: THE one definition, printed as SAVE_CMD= with every session_*
@@ -408,6 +454,107 @@ if login_only:
         print("LOGIN=restore\nLOGIN_KEY=%s\nLOGIN_CHECK=%s\nLOGIN_VALUE=%s\nLOGIN_URL=%s\nSAVE_CMD=%s"
               % (login["key"], login["check"], login["value"], pages[0][1], SAVE_CMD))
     sys.exit(0)
+
+# --- --collect: a landed slice's block into its epic plan (slice-117) — the slice plan is only read ----
+if COLLECT:
+    def done(state, n=0, reason=None, new_conflicts=()):
+        print("COLLECT=" + state)
+        print("PAGES=%d" % n)
+        if reason:
+            print("REASON=" + reason)
+        for c in new_conflicts:
+            print("CONFLICT=" + c)
+        sys.exit(0)
+    if not markers:
+        done("none", reason="no_block")
+    real = [r for r in reasons if not r.startswith("conflict:")]
+    if real:
+        done("malformed", reason="slice:" + ",".join(real))
+    with open(COLLECT, encoding="utf-8", newline="") as fh:
+        etext = fh.read()
+    enl = "\r\n" if "\r\n" in etext else "\n"
+    elines = open(epic_blanked, encoding="utf-8", newline="").read().split("\n")
+    olines = etext.split("\n")
+    e_pages, e_modes, e_login, e_server, e_design, e_conflicts, e_reasons, e_markers, e_span = parse_block(elines)
+    e_real = [r for r in e_reasons if not r.startswith("conflict:")]
+    if e_markers and e_real:
+        done("malformed", n=len(e_pages), reason="epic:" + ",".join(e_real))
+    sid = SLICE_ID
+    # an epic block without a `- modes` line means light, as any block does (review R1-2): never drop it
+    pages_out = list(e_pages)
+    modes_out = list(e_modes) if e_modes is not None else (["light"] if e_markers else [])
+    login_out, server_out, design_out, conflicts_out = e_login, e_server, e_design, list(e_conflicts)
+    new = []
+    for name, url in pages:
+        have = [u for n2, u in pages_out if n2 == name]
+        if not have:
+            pages_out.append((name, url))
+        elif have[0] != url:
+            new.append("%s: page %s is %s here, %s in the epic" % (sid, name, url, have[0]))
+    for mo in (modes or []):
+        if mo not in modes_out:
+            modes_out.append(mo)
+    if login is not None:
+        if login_out is None:
+            login_out = login
+        elif login_out != login:
+            new.append("%s: another login line (restore %s)" % (sid, login["key"]))
+    if server is not None:
+        if server_out is None:
+            server_out = server
+        elif server_out != server:
+            new.append("%s: another server line (%s)" % (sid, server[1]))
+    if design is not None:
+        if design_out is None:
+            design_out = design
+        elif design_out != design:
+            new.append("%s: another design reference (%s)" % (sid, design))
+    new = [neutral(c) for c in new if neutral(c) not in conflicts_out]
+    conflicts_out += new
+    def fmt_login(l):
+        return ('- login :: restore %s check-text "%s"' % (l["key"], l["value"]) if l["check"] == "text"
+                else "- login :: restore %s check-url %s" % (l["key"], l["value"]))
+    block = [MARKER] + ["- page %s :: %s" % pu for pu in pages_out]
+    if modes_out and modes_out != ["light"]:
+        block.append("- modes :: " + ", ".join(modes_out))
+    if login_out is not None:
+        block.append(fmt_login(login_out))
+    if server_out is not None:
+        block.append("- server :: %s :: %s" % server_out)
+    if design_out is not None:
+        block.append("- design :: " + design_out)
+    block += ["- conflict :: " + c for c in conflicts_out]
+    if e_span is not None:
+        a, b = e_span
+        if [l.rstrip("\r") for l in olines[a:b]] == block:
+            done("unchanged", n=len(pages_out))
+        out = olines[:a] + [l + ("\r" if enl == "\r\n" else "") for l in block] + olines[b:]
+        text = "\n".join(out)
+    else:
+        blk = enl.join(block)
+        ts = next((k for k, l in enumerate(elines) if l.rstrip("\r").strip() == "## Test Strategy"), None)
+        if ts is not None:
+            # the section exists without a block: the block becomes its last lines
+            nxt = next((k for k in range(ts + 1, len(elines)) if elines[k].startswith("## ")), len(elines))
+            at = sum(len(l) + 1 for l in olines[:nxt]) if nxt < len(olines) else len(etext)
+            before = etext[:at].rstrip("\r\n")
+            text = before + enl + enl + blk + enl + (enl + etext[at:] if nxt < len(olines) else "")
+        else:
+            sec = "## Test Strategy" + enl + enl + blk + enl
+            anchor = next((k for name in ("## UX Demo Script", "## Autopilot Log")
+                           for k, l in enumerate(elines) if l.rstrip("\r").strip() == name), None)
+            if anchor is not None:
+                at = sum(len(l) + 1 for l in olines[:anchor])
+                text = etext[:at] + sec + enl + etext[at:]
+            else:
+                text = etext.rstrip("\r\n") + enl + enl + sec
+    d = os.path.dirname(COLLECT) or "."
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".visual-collect-", suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    os.chmod(tmp, os.stat(COLLECT).st_mode & 0o7777)
+    os.replace(tmp, COLLECT)
+    done("conflict" if new else "added", n=len(pages_out), new_conflicts=new)
 
 # --- --serve start|stop: the block's server for the ui-checker (slice-116) — the plan is never written ----
 if SERVE:

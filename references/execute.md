@@ -774,7 +774,7 @@ not the master's: it stops the run and asks.
 | Merge into the trunk | **the human**, at a5 | the digest |
 
 <!-- craft:anchor budget-guard -->
-### The budget guard — `usage-state.sh` (a2, a3, a4)
+### The budget guard — `usage-state.sh` (a2, a3, a4, a4-epic-check)
 
 The run must not start a slice the plan's 5-hour window cannot carry, nor go on past the weekly limit (D32, design
 record §6). The master never judges the numbers: `scripts/usage-state.sh` reads them off the statusline tap and the
@@ -806,7 +806,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/usage-state.sh" --gate <before|after> --epic
   - `start` → *Autopilot — stopped* for that slice. No correction is needed: the re-run writes a fresh `▶` line, and an
     earlier invocation's line never feeds a Δ. The human re-runs (after fixing the helper, when it gave no line).
   - `landed` → the slice has landed: *Autopilot — stopped after a landed slice*, or — after the epic's last slice —
-    a5 runs as usual. The human corrects the `✓` line by hand (`usage-state.sh`'s header shows its shape) so its Δ counts.
+    `a4-epic-check` runs as usual. The human corrects the `✓` line by hand (`usage-state.sh`'s header shows its shape) so its Δ counts.
   - When the gate before it gave no `VERDICT=` (the helper is broken), the line was never the cause: log the gate's
     `budget check failed: …` instead, as above.
 - `WARN=` lines are printed, not logged; they never change what the master does.
@@ -950,13 +950,8 @@ seeded: this checkout is already primed.
    loop-back never saw the code that lands. A heading without `review rounds:` counts only when the plan holds no
    loop-back decision at all. Otherwise Phase 5 was passed by the human (`[W]`). Hold the phrase for the landed line:
    `verified by command (<p>/<n>, run <r>, <round datetime>)` or `Phase 5 by you ([W])`.
-2. **The visual lock** (D44, slice-116) — `bash "<plugin-root>/scripts/visual-findings-state.sh" land --project
-   "<project-root>" --plan <slice-plan> --phase5 <command | human>` (`human` when 1 read `[W]`). `LAND=no` → the
-   slice does not land: <!-- craft:writes status=blocked --> set `Status: blocked`, the rest as `agents/slice-builder.md`
-   → **Write the blocked state** defines it (`Blocker-type: decision`, `Blocked-on: visual check — <REASON>`,
-   `Blocked-status: testing`), then stop the run like a Handoff (a2), naming `/craft:unblock`, then this command
-   again. It runs before 3, so a slice that does not land writes nothing into the epic plan. `REASON=accepted_by_human:…`
-   (the human passed Phase 5 after a stop, `/craft:test`) → the phrase from 1 is `Phase 5 by you ([W])`.
+2. **The visual lock** — run the section `a3-visual` now, whole: a slice that does not land stops there, and a slice that
+   does gets the phrase for its `- Visual check:` line.
 3. **The demo block** — skip it when `## UX Demo Script` already holds a `### <slice-id> —` block (a re-run). Otherwise
    append it as the last lines of that section, never rewriting an earlier block. A missing section goes directly above
    `## Autopilot Log`, or at the end of the file. On the first append, drop the section's `(no slices landed yet)` line
@@ -970,6 +965,7 @@ seeded: this checkout is already primed.
    - Expected: <the slice plan's ## Effect, verbatim>
    - Checked by: <the verify block's check names, comma-separated — or "none">
    - Phase 5: <the phrase from 1>
+   - Visual check: <the phrase from 2>
    ```
 
 Then land it. Run `/craft:commit` following its **Autopilot Mode** section: the split without confirmation,
@@ -983,12 +979,32 @@ text's **last** field: the forecast of every later `before` gate is the mean of 
 `Δ five_hour ? %`, and check against that. Run the budget guard's log check (`landed`), then print the line. Hold the
 `after` gate's `VERDICT=` for a4.
 
+<!-- craft:anchor a3-visual -->
+### a3 (continued) — The visual lock and the epic's pages (D44, slice-116 / slice-117)
+
+1. **The lock** — `bash "<plugin-root>/scripts/visual-findings-state.sh" land --project "<project-root>" --plan
+   <slice-plan> --phase5 <command | human>` (`human` when a3's step 1 read `[W]`). `LAND=no` → the slice does not land:
+   <!-- craft:writes status=blocked --> set `Status: blocked`, the rest as `agents/slice-builder.md` → **Write the
+   blocked state** defines it (`Blocker-type: decision`, `Blocked-on: visual check — <REASON>`, `Blocked-status:
+   testing`), then stop the run like a Handoff (a2), naming `/craft:unblock`, then this command again. It runs before
+   the demo block, so a slice that does not land writes nothing into the epic plan. `REASON=accepted_by_human:…` (the
+   human passed Phase 5 after a stop, `/craft:test`) → the phrase from a3's step 1 is `Phase 5 by you ([W])`.
+2. **The epic's pages** — `LAND=yes` → `bash "<plugin-root>/scripts/visual-measure.sh" --collect "<epic-plan>"
+   --project "<project-root>" <slice-plan>` carries the slice's block into the epic plan for the epic check
+   (`a4-epic-check`). `COLLECT=added`, `unchanged`, `none` → go on; `conflict` → go on and print each `CONFLICT=` line —
+   the epic check stops on it, with the human to settle it; `malformed`, or no `COLLECT=` line → the slice does not land,
+   exactly as `LAND=no` in 1, with `Blocked-on: visual collect — <REASON>`.
+3. **The phrase for the demo block's `- Visual check:` line**, from 1's `REASON=`: `no_visual_block` → `no pages`;
+   `pass:check_<c>` → `passed (check <c>)`; `accepted_by_human:…` → `accepted by you ([W])`; `phase5_by_human` →
+   `Phase 5 by you ([W])`. `visual-findings-state.sh gate` reads exactly these four before a5.
+
 <!-- craft:anchor a4 -->
 ### a4 — No halt between slices: s4
 
 Replaces s4. **First the budget:** when a slice of the epic is still to build, a3's `after` verdict `stop` (or no
 `VERDICT=` line) stops the run as the budget guard says — with the *stopped after a landed slice* block — without any reading, not even
-a last one, the run stops after every slice (conservative mode), and the human's re-run is the answer. After the epic's last slice it does not stop: a5 follows.
+a last one, the run stops after every slice (conservative mode), and the human's re-run is the answer. After the epic's last slice the
+same stop holds, before `a4-epic-check` (its browser check is the run's last large step); the re-run starts there.
 Without a halt, **run the step-1c helper once more** — the same command, `--slices-from <epic-plan>` and no slice
 list — the slice just landed now reads `ACTION=skip` — and act on it exactly as step 1c does. **A `RESULT=conflict`
 or a helper that cannot run stops the run here** — log `⛔ · <epic-id> · re-run state: <each conflict's SLICE and REASON,
@@ -996,13 +1012,47 @@ or RESULT_REASON, or the ERROR=>`, release the lock and emit *Autopilot — stop
 `re-run state` and step 1c's fix for each REASON — it replaces step 1c's abort message here — and never
 goes on to a5: a5 is reached only from s1, over lines that read `RESULT=ok` (slice-057's probe 1 read a conflict and
 went on to a5). Then go back to s1 with those fresh lines; the step-1c lines from before the landing still name the landed slice
-`resume`, and s1 would pick it again (slice-049 review R1). s1 sends the run to a5 once every slice has landed. (s0
+`resume`, and s1 would pick it again (slice-049 review R1). s1 sends the run to a5 once every slice has landed —
+through `a4-epic-check` first. (s0
 does not apply: an autopilot slice never waits on a PR.) s1's stop on a held slice is a stop like a2's: log it `⛔`.
+
+<!-- craft:anchor a4-epic-check -->
+### a4 (end) — The epic check before a5 (D44, slice-117)
+
+When s1 sends the run to a5 — every slice landed — run this first, on the epic branch, from the project root; a5 starts
+only from its step 0 or 5. Commands below: `<v>` is `bash "<plugin-root>/scripts/visual-measure.sh"`, `<f>` is `bash
+"<plugin-root>/scripts/visual-findings-state.sh"`, each with `--project "<project-root>"` and the epic plan.
+
+0. **The gate first** — `<f> gate … --branch <epic-branch>`. `GATE=open` → a5 (no slice had pages, or a fresh pass,
+   or the human's acceptance — a re-run never checks over it). `REASON=slice_unchecked:…` or `branch_unreadable:…`, or
+   no `GATE=` line → the stop (6): no check repairs it.
+1. **Budget, then a server left behind** — the budget guard's `--gate before --epic-plan <epic-plan>` (`budget-guard`;
+   a `stop` is its stop, nothing started). Then `<v> --serve stop …`: it stops only a server an interrupted check
+   started (`SERVER=none` or `stopped` → go on; `cannot-run` → the stop (6), with `REASON=` and `PGID=`).
+2. **Measure** — `<v> …`: every page the slices carried over (`a3-visual`). `RESULT=cannot-run`, or no `RESULT=`
+   line → the stop (6) with its `REASON=` (and `SAVE_CMD=`; a collect conflict reads here).
+3. **The server** — `<v> --serve start …`: `SERVER=started` or `none` → go on; `cannot-run` → the stop (6).
+4. **Judge, then record** — spawn the `ui-checker` as `/craft:test` 5a step 3 does, for the epic plan and the
+   measure's `ROUND=`, with the epic plan's `## UX Demo Script` as the Try-this steps across every slice — the agent's
+   *The epic check*. Then `<f> append … --run <ROUND> --from <its checker file>`, then `<v> --serve stop …`. Never a
+   line of your own in `## Visual Evidence`.
+5. **The gate again** — as in 0. `GATE=open` → a5; else the stop (6).
+6. **The stop** — never a skip, never a pass. Run `<v> --serve stop …` first when step 3 started a server. Log
+   `⛔ · <epic-id> · epic check: <the gate's REASON=, or the step's>` through the log helper, print it, then `<f> state
+   …`'s `FINDING=` lines (or why the check could not run), then the human's next step, every path resolved, in code
+   blocks: for findings, the acceptance — `<f> accept --project "<project-root>" --plan <epic-plan>`, which they run
+   as `! <command>` when they take them as they are — or a correction slice they plan (`/craft:plan`, an entry of this
+   epic); for a `- conflict ::` line, the epic block to edit (keep the right line, drop the conflict line); for an
+   expired login, the `SAVE_CMD=`; for a `PGID=`, that process group; for `slice_unchecked` / `branch_unreadable`,
+   the demo block's `- Visual check:` line or the branch to fix — no acceptance opens those. Then the re-run,
+   `/craft:execute <epic-NNN> --autopilot`. Release the lock (step 1) — nothing asked, nothing merged.
 
 <!-- craft:anchor a5 -->
 ### a5 — Epic end: digest and sign-off
 
-Replaces s5. Every slice of the epic now reads `ACTION=skip`. **The digest is generated, never written** — run the
+Replaces s5. Every slice of the epic now reads `ACTION=skip`. **The lock first:** run `a4-epic-check`'s step 0 — only
+`GATE=open` goes on; anything else is that section's stop (6), never the digest or the question (D44 → *Evidence*).
+**The digest is generated, never written** — run the
 helper `scripts/epic-digest.sh` from the project root,
 
 ```

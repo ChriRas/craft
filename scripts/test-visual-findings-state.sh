@@ -771,18 +771,20 @@ t = re.sub(r"\s+", " ", open(sys.argv[1], encoding="utf-8").read())
 m = re.search(r"<!-- craft:anchor a3 -->(.*?)<!-- craft:anchor a4 -->", t)
 a3 = m.group(1) if m else ""
 broken = []
+# slice-117: the lock lives in its own section `a3-visual`; a3's step 2 runs it, before the demo block and the commit
+step2 = a3.find("2. **The visual lock** — run the section `a3-visual` now, whole")
 lock, land = a3.find("visual-findings-state.sh\" land --project"), a3.find("Then land it.")
 demo = a3.find("**The demo block**")
-if lock < 0 or land < 0 or lock > land:
+if step2 < 0 or land < 0 or step2 > land or lock < a3.find("<!-- craft:anchor a3-visual -->"):
     broken.append("the land check runs before /craft:commit")
-if demo < 0 or lock > demo:
+if demo < 0 or step2 > demo:
     broken.append("the land check runs before the demo block (a slice that does not land writes nothing — review R1-2)")
-for s, why in (("--phase5 <command | human>` (`human` when 1 read `[W]`)", "--phase5 from step 1's phrase"),
+for s, why in (("--phase5 <command | human>` (`human` when a3's step 1 read `[W]`)", "--phase5 from step 1's phrase"),
                ("`LAND=no` → the slice does not land", "LAND=no does not land"),
                ("<!-- craft:writes status=blocked --> set `Status: blocked`", "the blocked state"),
                ("`Blocked-status: testing`", "back to testing on unblock"),
                ("stop the run like a Handoff (a2)", "a stop like a2's"),
-               ("`REASON=accepted_by_human:…` (the human passed Phase 5 after a stop, `/craft:test`) → the phrase from 1 is `Phase 5 by you ([W])`",
+               ("`REASON=accepted_by_human:…` (the human passed Phase 5 after a stop, `/craft:test`) → the phrase from a3's step 1 is `Phase 5 by you ([W])`",
                 "an accepted slice lands as the human's Phase 5 (review R1-1)")):
     if s not in a3:
         broken.append(why)
@@ -801,7 +803,7 @@ PY
 python3 - "$EXEC_MD" "$MUT/execute2.md" <<'PY'
 import sys
 t = open(sys.argv[1], encoding="utf-8").read()
-open(sys.argv[2], "w", encoding="utf-8").write(t.replace("the phrase from 1 is `Phase 5 by you ([W])`", "the phrase from 1 stands", 1))
+open(sys.argv[2], "w", encoding="utf-8").write(t.replace("the phrase from a3's step 1 is `Phase 5 by you ([W])`", "the phrase from 1 stands", 1))
 PY
 [[ -n "$(pins_a3 "$MUT/execute2.md")" ]] && ok "mutated execute.md (accepted slice keeps 'verified by command') → red" || bad "mutated execute.md (accept phrase) stayed green"
 

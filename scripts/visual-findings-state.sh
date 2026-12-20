@@ -17,7 +17,8 @@
 #   visual-findings-state.sh state  --project <root> --plan <slice-plan>
 #   visual-findings-state.sh loop   --project <root> --plan <slice-plan>
 #   visual-findings-state.sh land   --project <root> --plan <slice-plan> --phase5 command|human
-#   visual-findings-state.sh accept --project <root> --plan <slice-plan>
+#   visual-findings-state.sh accept --project <root> --plan <slice-plan|epic-plan>
+#   visual-findings-state.sh gate   --project <root> --plan <epic-plan> --branch <epic-branch>
 #
 # The checker file (the agent writes it into .craft/visual/<slice-id>/run-<r>/checker.md; one item per line):
 #
@@ -92,17 +93,41 @@
 #
 # `--phase5` is a3 step 1's answer: `command` (verified by command) or `human` ([W]).
 #
-# `accept` (review R1-1) records the human's `[W]` in an interactive `/craft:test` — only there: the builder's Subagent
-# Mode never runs it, an acceptance is the human's and nobody else's. For a plan with a visual block it appends
+# `accept` (review R1-1) records the human's `[W]` in an interactive `/craft:test`, and — on an epic plan (`> Epic-ID:`)
+# — the human's acceptance of the epic check's findings, run as `! <command>` from /craft:execute a4-epic-check's stop
+# (slice-117). Nobody else runs it: the builder's Subagent Mode never does, an acceptance is the human's and nobody
+# else's. For a plan with a visual block it appends
 #
 #   ### Accepted — <UTC datetime> · by you ([W]) · check <c|->
 #
 #   - note · Phase 5 passed by the human after the last check; /craft:execute a3 lands the slice on it
 #
+# (on an epic plan the note reads `- note · the epic check's findings accepted by the human; /craft:execute a5 asks
+# on it`)
 # at the end of `## Visual Evidence` (created like visual-measure.sh creates it) and prints ACCEPT=written, CHECK=,
 # AT=; without a block it writes nothing (ACCEPT=none, REASON=no_visual_block). A later `### Run` / `### Check` round
 # or a newer full verification round supersedes it (`land`). `loop` reads it like a pass: the rounds before it are
 # the human's, never counted again.
+#
+# `gate` (slice-117, D44 → Evidence) is the lock before /craft:execute a5: the merge question is reached only over
+# fresh evidence of the epic check. It reads the epic plan (its block is the one `visual-measure.sh --collect` carried
+# over from the landed slices) and git, writes nothing, and prints GATE=open|closed and REASON=:
+#
+#   open    no_visual_block                 the epic plan carries no block — no slice of the epic had pages
+#   open    accepted_by_human:<UTC>         the human's `accept` is the section's last round and newer than the
+#                                           branch's last commit
+#   open    pass:check_<c>                  the last check passed and is newer than the branch's last commit
+#   closed  verdict:<v>[:<reason>]          the last check is not a pass (fail, cannot-run, none, stale)
+#   closed  check_older_than_branch:<check UTC><<commit UTC>   code changed after the passing check
+#   closed  accepted_older_than_branch:<UTC><<commit UTC>      code changed after the human's acceptance
+#   closed  branch_unreadable:<branch>      git could not name the branch's last commit — doubt
+#   closed  slice_unchecked:<slice-id>      a `### <slice-id> —` block of `## UX Demo Script` without a `- Visual
+#                                           check:` line of a3's forms (passed (check <c>) · accepted by you ([W]) ·
+#                                           Phase 5 by you ([W]) · no pages)
+#
+# "The branch's last commit" is the newest commit on <epic-branch> touching anything but `.claude/plans/` (the
+# plans' own bookkeeping changes no page), its committer date in UTC; a check or acceptance at the same second counts
+# as newer. Also printed: CHECK=<c|->, COMMIT_AT=<UTC|->, one `SLICE=<slice-id> VISUAL=<phrase|->` per demo block.
 #
 # Errors (stderr, no VERDICT= / LAST= / LAND=): exit 2 usage (also `land` without --phase5 command|human); exit 3 plan not found / not writable, no `## Visual Evidence`, no
 # `### Run <r>` in it, the checker file unreadable. Example regions are scripts/example-regions.sh's answer (a
@@ -113,11 +138,11 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { echo "usage: visual-findings-state.sh append --project <root> --plan <plan> --run <r> --from <file> | state|loop|accept --project <root> --plan <plan> | land --project <root> --plan <plan> --phase5 command|human" >&2; exit 2; }
+usage() { echo "usage: visual-findings-state.sh append --project <root> --plan <plan> --run <r> --from <file> | state|loop|accept --project <root> --plan <plan> | land --project <root> --plan <plan> --phase5 command|human | gate --project <root> --plan <epic-plan> --branch <branch>" >&2; exit 2; }
 
 MODE="${1:-}"; shift || true
-case "$MODE" in append|state|loop|land|accept) ;; *) usage ;; esac
-PROJECT="" PLAN="" RUN="" FROM="" PHASE5=""
+case "$MODE" in append|state|loop|land|accept|gate) ;; *) usage ;; esac
+PROJECT="" PLAN="" RUN="" FROM="" PHASE5="" BRANCH=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --project) PROJECT="${2:-}"; shift 2 ;;
@@ -125,6 +150,7 @@ while [[ $# -gt 0 ]]; do
     --run) RUN="${2:-}"; shift 2 ;;
     --from) FROM="${2:-}"; shift 2 ;;
     --phase5) PHASE5="${2:-}"; shift 2 ;;
+    --branch) BRANCH="${2:-}"; shift 2 ;;
     *) echo "ERROR=unknown_argument:$1" >&2; exit 2 ;;
   esac
 done
@@ -134,6 +160,9 @@ if [[ "$MODE" == append ]]; then
   [[ "$RUN" =~ ^[1-9][0-9]*$ ]] || { echo "ERROR=run_not_a_number" >&2; exit 2; }
   [[ -n "$FROM" ]] || { echo "ERROR=missing_from" >&2; exit 2; }
   [[ -r "$FROM" && -f "$FROM" ]] || { echo "ERROR=checker_file_unreadable:$FROM" >&2; exit 3; }
+fi
+if [[ "$MODE" == gate ]]; then
+  [[ -n "$BRANCH" ]] || { echo "ERROR=missing_branch" >&2; exit 2; }
 fi
 if [[ "$MODE" == land ]]; then
   [[ "$PHASE5" == command || "$PHASE5" == human ]] || { echo "ERROR=phase5_not_command_or_human" >&2; exit 2; }
@@ -149,10 +178,10 @@ trap 'rm -f "$BLANKED"' EXIT
 bash "$SCRIPT_DIR/example-regions.sh" blank markdown "$PLAN" > "$BLANKED" 2>/dev/null \
   || { echo "ERROR=example_regions_unavailable" >&2; exit 3; }
 
-python3 - "$MODE" "$PROJECT" "$PLAN" "$BLANKED" "$RUN" "$FROM" "$PHASE5" <<'PY'
-import datetime, os, re, sys, tempfile
+python3 - "$MODE" "$PROJECT" "$PLAN" "$BLANKED" "$RUN" "$FROM" "$PHASE5" "$BRANCH" <<'PY'
+import datetime, os, re, subprocess, sys, tempfile
 
-mode, project, plan, blanked, run, src, phase5 = sys.argv[1:8]
+mode, project, plan, blanked, run, src, phase5, branch = sys.argv[1:9]
 SEP = " · "
 NAME = r"[a-z0-9][a-z0-9-]*"
 PLACE = r"\d+/(?:light|dark)"
@@ -461,6 +490,8 @@ if mode == "accept":
     c = str(max(checks)) if checks else "-"
     stamp = utc_now()
     block = nl.join(["### Accepted — %s · by you ([W]) · check %s" % (stamp, c), "",
+                     "- note · the epic check's findings accepted by the human; /craft:execute a5 asks on it"
+                     if re.search(r"^> Epic-ID:", "\n".join(blank_lines), re.M) else
                      "- note · Phase 5 passed by the human after the last check; /craft:execute a3 lands the slice on it"]) + nl
     if ve_lo is not None:
         text = at_section_end(block)
@@ -478,6 +509,58 @@ if mode == "accept":
     print("CHECK=" + c)
     print("AT=" + stamp)
     sys.exit(0)
+
+# --- gate: the lock before /craft:execute a5 (slice-117, D44 → Evidence) ------------------------------
+if mode == "gate":
+    VISUAL_FORMS = re.compile(r"passed \(check \d+\)|accepted by you \(\[W\]\)|Phase 5 by you \(\[W\]\)|no pages")
+    out = {}
+    def say(state, reason):
+        print("GATE=" + state)
+        print("REASON=" + reason)
+        for k in ("CHECK", "COMMIT_AT"):
+            print("%s=%s" % (k, out.get(k, "-")))
+        for sid, ph in slices:
+            print("SLICE=%s VISUAL=%s" % (sid, ph or "-"))
+        sys.exit(0)
+    # every slice's demo block and its `- Visual check:` line (a3 writes it when the slice lands)
+    slices = []
+    ul, uh = section_bounds("UX Demo Script")
+    if ul is not None:
+        for i in range(ul + 1, uh):
+            line = blank_lines[i].rstrip("\r")
+            m = re.match(r"### (slice-\d+) — ", line)
+            if m:
+                slices.append([m.group(1), None])
+            elif slices and line.startswith("- Visual check: ") and slices[-1][1] is None:
+                slices[-1][1] = line[len("- Visual check: "):].strip()
+    if not has_visual_block():
+        say("open", "no_visual_block")
+    for sid, ph in slices:
+        if not ph or not VISUAL_FORMS.fullmatch(ph):
+            say("closed", "slice_unchecked:" + sid)
+    try:
+        r = subprocess.run(["git", "-C", project, "log", "-1", "--format=%ct", branch, "--", ".",
+                            ":(exclude).claude/plans"], capture_output=True, text=True, timeout=30)
+        ts = r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        ts = ""
+    if not ts.isdigit():
+        say("closed", "branch_unreadable:" + branch)
+    commit_at = datetime.datetime.fromtimestamp(int(ts), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out["COMMIT_AT"] = commit_at
+    hs = heads()
+    if hs and hs[-1][1] == "Accepted":
+        if hs[-1][3] >= commit_at:
+            say("open", "accepted_by_human:%s" % hs[-1][3])
+        say("closed", "accepted_older_than_branch:%s<%s" % (hs[-1][3], commit_at))
+    st, c, _, _, _ = last_state()
+    out["CHECK"] = c
+    if st["verdict"] != "pass":
+        say("closed", "verdict:%s%s" % (st["verdict"], ":" + st["reason"] if st["reason"] else ""))
+    check_at = check_head(c)[0] or ""
+    if check_at < commit_at:
+        say("closed", "check_older_than_branch:%s<%s" % (check_at or "-", commit_at))
+    say("open", "pass:check_%s" % c)
 
 # --- append: parse the checker file, write the round ------------------------------------------------
 run_no = int(run)

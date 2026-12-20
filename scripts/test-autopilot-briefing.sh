@@ -101,7 +101,7 @@ STOPS='   Stops for you at: Phase-5 checks that are refused or missing, a bug th
    check that cannot run (an expired login session too) or whose loop tripped, review ping-pong (a finding whose one
    autonomous loop-back did not hold, or the round cap), scope questions, blockers, failures, the usage budget (the
    limits in craft-profile.md → ## Autopilot; without a usage reading after every
-   slice) — and at the end (with the UX demo script).'
+   slice), the epic check across every page before the end — and at the end (with the UX demo script).'
 block() { # <order-line-body> [trunk] [title]
   printf '▶ Autopilot run — epic-900 "%s"\n   Builds in place on epic-900-demo; %s is not touched until you say yes at the end.\n   This checkout is occupied: do not edit files or switch branches here until the run stops.\n   Order: %s\n%s\n   Stop:   Esc.   Resume after any stop:   /craft:execute epic-900 --autopilot' \
     "${3-Demo}" "${2-main}" "$1" "$STOPS"
@@ -121,7 +121,7 @@ fx 901:alpha:planning 902:beta:planning 903:gamma:planning
 run --trunk main "$EPIC"
 expect_block "a fresh epic: the exact block" "slice-901 (build) → slice-902 (build) → slice-903 (build)"
 expect "the Stops lines in the block are the table's, byte-equal" \
-  "$(printf '%s\n' "$OUT" | sed -n '/^   Stops for you at:/,/^   slice) — and at the end/p')" "$STOPS"
+  "$(printf '%s\n' "$OUT" | sed -n '/^   Stops for you at:/,/ — and at the end (with the UX demo script)\.$/p')" "$STOPS"
 expect "the block ends with the Esc / resume line, as one line" "$(printf '%s\n' "$OUT" | tail -n 1)" \
   "   Stop:   Esc.   Resume after any stop:   /craft:execute epic-900 --autopilot"
 

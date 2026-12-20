@@ -95,7 +95,7 @@ before `s1`, because they change `s1` … `s5` and must be in hand before any of
 - `autopilot-log` — every log line through the helper (autopilot)
 - `master-files` — the master's own files (autopilot)
 - `who-decides` — who decides what (autopilot)
-- `budget-guard` — the budget guard (autopilot: a2, a3, a4)
+- `budget-guard` — the budget guard (autopilot: a2, a3, a4, a4-epic-check)
 - `cache-guard` — the cache guard: arm at every human stop (autopilot)
 - `cache-guard-disarm` — disarm, the restart, a guard that cannot arm (autopilot)
 - `pre-a5` — manifest readable
@@ -129,7 +129,9 @@ before `s1`, because they change `s1` … `s5` and must be in hand before any of
 - `a2` — build with a foreground builder (autopilot: changes s2's delegation)
 - `a2-outcome` — classify the outcome (autopilot)
 - `a3` — land on the epic branch at Level 2 (autopilot: changes s3)
+- `a3-visual` — the visual lock and the epic's pages (autopilot: a3's step 2)
 - `a4` — no halt between slices (autopilot: changes s4, and s1's stop on a held slice)
+- `a4-epic-check` — the epic check before a5 (autopilot: when s1 sends the run to a5)
 - `a5` — epic end: the digest and the sign-off (autopilot: replaces s5)
 - `a5-answer` — the answers (autopilot)
 - `s1` — order and tie-break

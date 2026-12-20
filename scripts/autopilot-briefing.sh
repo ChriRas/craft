@@ -108,7 +108,7 @@ STOPS = [
     "   check that cannot run (an expired login session too) or whose loop tripped, review ping-pong (a finding whose one",
     "   autonomous loop-back did not hold, or the round cap), scope questions, blockers, failures, the usage budget (the",
     "   limits in craft-profile.md → ## Autopilot; without a usage reading after every",
-    "   slice) — and at the end (with the UX demo script).",
+    "   slice), the epic check across every page before the end — and at the end (with the UX demo script).",
 ]
 
 def fail(code, reason):

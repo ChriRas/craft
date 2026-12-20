@@ -249,6 +249,29 @@ perl -0pi -e 's/\n\nv\n/\n\n```\n## UX Demo Script\n\n### slice-901 — decoy\n`
 run "$EPIC"
 expect_error "a heading inside a fence is not the section" 7 "ux_demo_script_missing"
 
+# slice-117: a slice's `- Visual check:` line → `visual:` under it; an epic plan with a visual block → one
+# `epic check:` line from visual-findings-state.sh gate, before the demo script; no block → no epic-check line
+VDEMO="${DEMO/- Phase 5: verified by command (1\/1, run 1, 2026-10-02T10:00:00Z)/- Phase 5: verified by command (1/1, run 1, 2026-10-02T10:00:00Z)
+- Visual check: passed (check 2)}"
+VDEMO="${VDEMO}
+- Visual check: no pages"
+reset; epic "$VDEMO"; archives
+run "$EPIC"
+grep -qx '      visual: passed (check 2)' <<< "$OUT" && [[ "$(grep -c '^      visual: ' <<< "$OUT")" == 2 ]] \
+  && [[ "$(sed -n '/^   slice-902 — /{n;p;}' <<< "$OUT")" == "      visual: no pages" ]] \
+  && ! grep -q '^   epic check:' <<< "$OUT" \
+  && ok "a Visual check line → a visual: line under its slice; no visual block → no epic check line" || bad "visual lines — got: $OUT"
+perl -0pi -e 's/## Autopilot Log/## Test Strategy\n\n<!-- craft:visual -->\n- page list :: http:\/\/127.0.0.1:9\/list\n\n## Autopilot Log/' "$P/$EPIC"
+run "$EPIC"
+[[ "$(grep -n '' <<< "$OUT" | grep -E 'epic check: closed — branch_unreadable:epic-900-demo$' | cut -d: -f1)" == \
+   "$(( $(grep -n '   UX demo script — ' <<< "$OUT" | cut -d: -f1) - 1 ))" ]] \
+  && ok "a visual block, no git branch → 'epic check: closed — branch_unreadable:…' directly above the demo script" || bad "epic check closed — got: $OUT"
+( cd "$P" && export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && git init -q -b epic-900-demo && echo a > app.txt \
+  && git add app.txt && git -c user.email=t@t -c user.name=t commit -qm code ) >/dev/null 2>&1
+printf '\n## Visual Evidence\n\n### Run 1 — 2099-01-01T00:00:00Z\n\n- list · 768 · light · pass · `x.png`\n\n### Check 1 — 2099-01-01T00:00:01Z · run 1\n\n- note · all good\n' >> "$P/$EPIC"
+run "$EPIC"
+grep -qx '   epic check: open — pass:check_1' <<< "$OUT" && ok "a passing check newer than the branch → 'epic check: open — pass:check_1'" || bad "epic check open — got: $OUT"
+
 echo
 echo "RESULT: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]

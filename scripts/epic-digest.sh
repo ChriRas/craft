@@ -24,9 +24,11 @@
 #
 #   ✓ Autopilot — <epic-id> complete: <M> slices on <epic-id>-<epic-slug>
 #      <slice-id> — <first sentence of the archive's ## What>
+#         visual: <the phrase>                              the slice's `- Visual check:` line (slice-117)
 #         follow-up: <a ## Follow-ups bullet>               one per bullet, in order
 #         refactor candidate: <the line, prefix dropped>    one per candidate line, in order
 #      …                                                    one entry per slice, in decomposition order
+#      epic check: <open|closed> — <REASON>                 only for an epic plan with a visual block
 #      UX demo script — walk it before you answer (the epic plan's ## UX Demo Script):
 #         <the section, from its first ### line to its end, each line as written>
 #
@@ -36,6 +38,10 @@
 #   a `code span`; without one, the whole paragraph. Known limit: an abbreviation (`e.g. `) ends it.
 # - follow-up: a `- ` bullet at column 0 of `## Follow-ups`; an indented line right below it continues
 #   it (joined by one space); a bullet reading `(none)` is no follow-up.
+# - visual: the `- Visual check:` line /craft:execute a3 writes into the slice's `### <slice-id> —` block of the epic
+#   plan's ## UX Demo Script (its first one); no such line → no visual line (an epic landed before slice-117).
+# - epic check: scripts/visual-findings-state.sh gate's GATE= and REASON= for the branch <epic-id>-<epic-slug> — a5
+#   reads the same gate before it runs this helper; a gate that cannot run reads `closed — gate_unavailable`.
 # - refactor candidate: a line anywhere in the archive that starts with
 #   `- **Refactor candidate (autopilot, not applied):**` — the form /craft:refactor → Subagent Mode
 #   writes; a mere mention of the prefix elsewhere on a line is not one. The no-candidate line
@@ -103,8 +109,8 @@ while IFS= read -r line; do
 done <<<"$resolved"
 grep -q '^RESULT=ok$' <<<"$resolved" || die 5 "unresolved"
 
-python3 - "$EPIC" "$TMP/epic.blank" "${args[@]}" <<'PY'
-import re, sys
+python3 - "$EPIC" "$TMP/epic.blank" "$SCRIPT_DIR" "$PROJECT" "${args[@]}" <<'PY'
+import re, subprocess, sys
 
 def fail(code, reason):
     sys.stderr.write("ERROR=%s\n" % reason)
@@ -150,8 +156,8 @@ def first_sentence(par):
             return par[: k + 1]
     return par
 
-epic, epic_blank_path = sys.argv[1], sys.argv[2]
-rest = sys.argv[3:]
+epic, epic_blank_path, script_dir, project = sys.argv[1:5]
+rest = sys.argv[5:]
 epic_lines, epic_blank = lines(epic), lines(epic_blank_path)
 
 epic_id = frontmatter(epic_blank, "Epic-ID")
@@ -162,6 +168,17 @@ if not slug:
     fail(4, "epic_frontmatter:Epic-Slug")
 
 CAND = re.compile(r"^- \*\*Refactor candidate \(autopilot, not applied\):\*\*\s?(.*)$")
+
+# each slice's `- Visual check:` line in its demo block (slice-117)
+visual, cur = {}, None
+ux_body = section(epic_blank, "UX Demo Script")
+if ux_body is not None:
+    for l in epic_blank[ux_body[0]:ux_body[1]]:
+        m = re.match(r"^### (slice-\d+) — ", l)
+        if m:
+            cur = m.group(1)
+        elif cur and l.startswith("- Visual check: ") and cur not in visual:
+            visual[cur] = l[len("- Visual check: "):].strip()
 out = []
 slices = [rest[i:i + 3] for i in range(0, len(rest), 3)]
 out.append("✓ Autopilot — %s complete: %d slices on %s-%s" % (epic_id, len(slices), epic_id, slug))
@@ -181,6 +198,8 @@ for sid, _archive, blank_path in slices:
     if not par:
         fail(6, "what_missing:" + sid)
     out.append("   %s — %s" % (sid, first_sentence(" ".join(par))))
+    if sid in visual:
+        out.append("      visual: " + visual[sid])
 
     fu = section(blank, "Follow-ups")
     if fu is not None:
@@ -206,6 +225,22 @@ for sid, _archive, blank_path in slices:
         m = CAND.match(l)
         if m:
             out.append("      refactor candidate: " + m.group(1).rstrip())
+
+ts = section(epic_blank, "Test Strategy")
+if ts is not None and any(l.strip() == "<!-- craft:visual -->" for l in epic_blank[ts[0]:ts[1]]):
+    gate = {}
+    try:
+        r = subprocess.run(["bash", script_dir + "/visual-findings-state.sh", "gate", "--project", project, "--plan", epic,
+                            "--branch", "%s-%s" % (epic_id, slug)], capture_output=True, text=True, timeout=60)
+        for gl in r.stdout.splitlines():
+            k, _, v = gl.partition("=")
+            gate.setdefault(k, v)
+    except Exception:
+        pass
+    if gate.get("GATE") in ("open", "closed") and gate.get("REASON"):
+        out.append("   epic check: %s — %s" % (gate["GATE"], gate["REASON"]))
+    else:
+        out.append("   epic check: closed — gate_unavailable")
 
 ux = section(epic_blank, "UX Demo Script")
 if ux is None:
