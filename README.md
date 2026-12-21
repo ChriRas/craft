@@ -240,6 +240,7 @@ When you have an epic with multiple slices that can run in parallel, hand the bu
 # Or hands-off, per run (start the session with CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1):
 /craft:execute epic-001 --autopilot   # unplanned entries first: slice-planner agents plan them, you approve the
                                       # package once at the plan gate after a plan-architect review
+                                      # (held while a demo step's test data is open, DEMO_OPEN)
                                       # ([Y] run / [R] revise / [N] stop); then,
                                       # in place on epic-001-<slug>: builds, commits and logs each slice with
                                       # no halt between them; Phase 5 is verified by command from the plan's

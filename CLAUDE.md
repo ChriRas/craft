@@ -166,7 +166,7 @@ bash scripts/test-epic-entry-link.sh
 # Example regions — scripts/example-regions.sh is the ONE answer to "is this line an example
 # rather than content?", shared by every parser of the plan files (epic-entry-link.sh, review-findings-state.sh,
 # verify-run.sh, visual-measure.sh, visual-findings-state.sh, usage-state.sh, autopilot-log.sh, autopilot-briefing.sh, epic-close-state.sh, flow-state.sh,
-# epic-digest.sh, plan-gate-state.sh, prime-report.sh, knowledge-index.sh, reference-section.sh) and by test-workflow-status-graph.sh, test-model-enum.sh and
+# epic-digest.sh, plan-gate-state.sh, demo-steps-state.sh, prime-report.sh, knowledge-index.sh, reference-section.sh) and by test-workflow-status-graph.sh, test-model-enum.sh and
 # test-choice-prompts.sh. Four scripts used to decide it separately
 # with naive parity toggles and demonstrably disagreed. It PARSES the constructs instead of
 # counting them: fenced blocks (nested, indented, blockquoted, unclosed), multi-line HTML comment
@@ -242,7 +242,8 @@ bash scripts/test-verify-run.sh
 # plans no entry of any epic links, which /craft:execute → ap asks about before planning — and pins that execute.md /
 # plan.md / the agent use it. Since slice-055 it also parses the epic plan's ## Plan Review (the plan-architect's rounds):
 # open findings, malformed lines (counted open, autonomy 0) and the autonomous revision rounds left per planning pass.
-# Keep green.
+# Since slice-118 also DEMO_OPEN per plan and DEMO_OPEN_COUNT over awaiting plans (demo-steps-state.sh's OPEN=, kept apart
+# from NEEDS_HUMAN; the helper missing counts 1) and the ap-gate's [Y] withheld on it. Keep green.
 bash scripts/test-plan-gate-state.sh
 
 # Autopilot epic-end digest — scripts/epic-digest.sh prints the whole "Autopilot — epic complete" block that
@@ -560,18 +561,30 @@ bash scripts/test-visual-findings-state.sh
 # first; a4's budget stop before the epic check), the router's map and agents/ui-checker.md — mutated copies go red. Keep green.
 bash scripts/test-epic-visual-gate.sh
 
+# Demo steps and their data — scripts/demo-steps-state.sh (slice-118, D44 → Test data) is the one reader of a slice plan's
+# <!-- craft:demo --> block in ## Test Strategy (`- step <n> :: <action> :: data none | <what exists> | missing: <case> |
+# seed: <case> → <file>`, the grammar in its header): a slice with a visual block but no demo block, a `missing:` step, a
+# `seed:` without its `Seed:` sub-task or a malformed block is open. plan-gate-state.sh counts it as DEMO_OPEN and the
+# autopilot's plan gate withholds [Y]; /craft:plan step 3b asks about missing data and P7 checks it; a3, /craft:test 5a and
+# the ui-checker take Try this from the block. Covers every data kind, the STEP= format, every malformed shape (a kind word
+# misspelt, a placeholder), a `Seed:` sub-task covering only up to its file's end, a fenced decoy, a marker outside the
+# section, CRLF, read-only, usage, and the pins on plan.md (3b, P7 only warns, Subagent Mode, an architect's note never
+# answering `missing:`), the template, slice-planner, test.md 5a, ui-checker, a3 and the plan gate's `Demo step` line —
+# mutated copies go red. Keep green.
+bash scripts/test-demo-steps-state.sh
+
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
 # verified with Claude Code 2.1.270):
 claude --plugin-dir /path/to/this/repo
 ```
 
 This repo has no build tooling and no conventional test framework — it ships Markdown
-commands/skills, JSON manifests, and Bash hooks. The thirty-seven harnesses above are the
+commands/skills, JSON manifests, and Bash hooks. The thirty-eight harnesses above are the
 exception: they cover the `hooks/` + `scripts/` Bash surface, the phase-transition
 graph the command Markdown encodes, the published docs-site's sync with the
 plugin surface, the plugin runtime's drift from the working tree, the required toolchain,
 the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the secrets guard, its onboarding helper, the secrets mask, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the one reader of a reference section, the statusline tap's wiring, the single declaration of the allowed model values, the
-single definition of what counts as an example rather than content, delete-safe closing, the autopilot's verification by command, the visual check's measurement, its judgement, and the epic check's gate before the merge question.
+single definition of what counts as an example rather than content, delete-safe closing, the autopilot's verification by command, the visual check's measurement, its judgement, the epic check's gate before the merge question, and the demo steps' data.
 
 ## Dogfooding Is Not Self-Verification
 

@@ -181,7 +181,12 @@ D44 hands on to a building slice stands under its *Not decided here*.
 - **Test data** — the planner names per demo step the data it needs; missing data is asked at the plan gate (in an
   interactive run by `/craft:plan`): generate or not, which variations, business-coherent; it goes into the project's
   seed where the stack-pack says; a step the check cannot reach is a finding, never a pass. *Builds it:*
-  `test-data-coverage` (with the seed location from `stack-pack-ui-hooks`).
+  `test-data-coverage` (with the seed location from `stack-pack-ui-hooks`) — slice-118: a `<!-- craft:demo -->` block in
+  the slice plan's `## Test Strategy`, one `- step <n> :: <action> :: data …` line per step (`none`, what exists,
+  `missing: <business case>`, `seed: <business case> → <file>` with its `Seed:` sub-task; the grammar in
+  `scripts/demo-steps-state.sh`); open data counts as `DEMO_OPEN` in `plan-gate-state.sh` and holds the plan gate like a
+  `NEEDS-HUMAN:` line; `/craft:plan` step 3b asks; a3, `/craft:test` 5a and the `ui-checker` walk those steps. The plan
+  names the seed file until `stack-pack-ui-hooks` supplies a default (user, 2026-12-20).
 - **Demo** — `agent-browser --headed --input-mode smooth`, one chat line per step ("now: …, expected: …"), the recording
   kept as `.craft/visual/<epic>/demo.webm`; Claude in Chrome only when connected and wanted. *Builds it:*
   `acceptance-demo`.
