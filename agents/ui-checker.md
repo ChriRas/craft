@@ -26,7 +26,8 @@ The brief names:
   itself stands in the plan under `## Visual Evidence` → `### Run <r>`; its screenshots lie in
   `.craft/visual/<slice-id>/run-<r>/`.
 - **The block** — the plan's `<!-- craft:visual -->` lines (pages, modes, login, server, design).
-- **Try this** — the demo steps 5a derived from the plan's trigger, and **Expected** — the plan's `## Effect`.
+- **Try this** — the plan's demo steps, each with its data (its `<!-- craft:demo -->` block, read by
+  `scripts/demo-steps-state.sh`; without one, the steps 5a derived from the trigger), and **Expected** — `## Effect`.
 - **Your checker file** — `.craft/visual/<slice-id>/run-<r>/checker.md`.
 
 ### The epic check
@@ -79,7 +80,9 @@ Start from the first page of the block, at 1280 px (`set viewport 1280 900`), an
 screenshot `.craft/visual/<slice-id>/run-<r>/step-<n>.png`, `Read` it and compare it with what the step should show
 and, after the last step, with the Expected effect. A step you cannot perform — the element is missing, the action
 fails, the page shows an error — is a **Heavy** finding `step <n>`, never a skip: a step the check cannot reach is a
-finding (D44 → *Test data*). Data the step needs and the project lacks is such a finding too; say which data.
+finding (D44 → *Test data*). Data the step needs and the project lacks is such a finding too: a step whose
+`data` the page does not show (the paid invoice is not in the list), or one still `missing:` — name the data as the
+step's line gives it, never invent other data to get past it.
 
 **Every browser call goes through the wrapper, and nothing else:**
 

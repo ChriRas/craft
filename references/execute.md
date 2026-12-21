@@ -675,7 +675,7 @@ it, nothing can say the gate was passed.
 4. **Check the package.** Per awaiting plan: `/craft:plan`'s P1–P3 on the file, and a `<!-- craft:verify -->` block in
    `## Test Strategy`. Over all the epic's plans: A6's dependency rule — every `Depends-On:` ID resolves, and the graph
    has no cycle; a violation is a failed check on the plans it names. Then run `plan-gate-state.sh` again; its `PLAN … GATE=awaiting` lines are the package, its
-   `NEEDS_HUMAN=` counts are the open questions.
+   `NEEDS_HUMAN=` and `DEMO_OPEN=` counts are the open questions.
 4b. **The plan review** — one `plan-architect` spawn per round (slice-055). The round's kind: `first` right after
    steps 1–3 ran in this invocation, `auto` right after an autonomous revision (below), `review-only` otherwise (after
    `[R]`, or when steps 0–3 were skipped). Settle the model: follow `model-defaults.md` → **Spawn-Reachable Values** →
@@ -716,7 +716,7 @@ it, nothing can say the gate was passed.
    the block is printed; the human's answer disarms it <!-- craft:cache-guard disarm -->, *The cache guard*), then emit
    *Autopilot — plan gate*
    (Output Format): per awaiting plan its title, the `## Goal` sentence, Trigger / Effect / Test in one line each, the
-   sub-task count, `Depends-On`, the verify-check count, every `NEEDS-HUMAN:` line as written and every failed check;
+   sub-task count, `Depends-On`, the verify-check count, every `NEEDS-HUMAN:` line as written, every open demo step (the block's `Demo step` line) and every failed check;
    every failed entry with its reserved ID; the plan review — its rounds, and every open finding (`ARCH FINDING=… OPEN=yes`
    and `ARCH_MALFORMED` lines) as written in `## Plan Review`, or that the review did not run; an `ARCH_MALFORMED` line
    with *"⚠ unreadable plan-review line <n> — correct it by hand in `## Plan Review`; autonomous revision stays off
@@ -724,7 +724,7 @@ it, nothing can say the gate was passed.
    `bash "${CLAUDE_PLUGIN_ROOT}/scripts/autopilot-briefing.sh" --trunk <trunk> "<epic-plan>"`, run once, before the
    arm — relayed **unchanged**, as a1 does. When the helper fails, print one line `⚠ run briefing not generated: <ERROR=>` in its
    place: no stop, the plan gate goes on. Offer `[Y]` only
-   when no plan failed a check, no entry failed, and `NEEDS_HUMAN_COUNT=0` — open plan-review findings do not withhold it:
+   when no plan failed a check, no entry failed, `NEEDS_HUMAN_COUNT=0` and `DEMO_OPEN_COUNT=0` — open plan-review findings do not withhold it:
    whether the package is right is the human's call:
    - **`[Y]`** → log `✓ · <epic-id> · plan gate approved: <every awaiting slice-id, comma-separated>` — the line
      `plan-gate-state.sh` reads, so it names every plan the human saw. With open plan-review findings, log next
@@ -960,8 +960,8 @@ seeded: this checkout is already primed.
    ```
    ### <slice-id> — <title>
    - Trigger: <the slice plan's ## Trigger, verbatim>
-   - Try this: <the steps `/craft:test` 5a derives from that trigger — its Demo-Setup table: the click sequence, the
-     exact command, the request, …>
+   - Try this: <the plan's demo steps with their data — `demo-steps-state.sh <slice-plan>`'s `STEP=` lines, one
+     `<n>. <ACTION> — data: <DATA>` each; without a demo block, the steps `/craft:test` 5a derives from that trigger>
    - Expected: <the slice plan's ## Effect, verbatim>
    - Checked by: <the verify block's check names, comma-separated — or "none">
    - Phase 5: <the phrase from 1>
@@ -1326,6 +1326,8 @@ Autopilot — plan gate (ap):
       Trigger: <one line>   Effect: <one line>   Test: <one line>
       Sub-tasks: <n>   Depends-On: <ids or none>   Checks: <n verify checks>
       NEEDS-HUMAN: <the question, as written>          (only when open)
+      Demo step <n>: <ACTION> — data: <DATA>           (per `demo-steps-state.sh <plan>` STEP= line with COVERED=no;
+         a REASON= without a step — no_demo_block, malformed:… — or the helper's ERROR= as written, when DEMO_OPEN > 0)
       ⚠ <failed check>                                 (only when one failed)
    …
    ⛔ slice-<NNN> (entry `<entry>`) could not be planned: <reason>   (only for a failed entry — its reserved ID)
@@ -1334,7 +1336,7 @@ Autopilot — plan gate (ap):
       ⚠ unreadable plan-review line <n> — correct it by hand in `## Plan Review`; autonomous revision stays off until then
    How the run will go: <the briefing block, as `scripts/autopilot-briefing.sh` prints it — or one ⚠ line if it failed>
    [Y] approve and run   [R] <slice-id>[, …] — <note>: revise these   [N] stop, keep the plans
-   ([Y] is offered only when no check, entry or NEEDS-HUMAN above is open or failed — plan-review findings do not withhold it.)
+   ([Y] is offered only when no check, entry, NEEDS-HUMAN or demo step above is open or failed — plan-review findings do not withhold it.)
    <the cache guard's LINE=, verbatim — the block's last line>
 ```
 

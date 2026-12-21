@@ -41,6 +41,11 @@
 > (a design reference). The grammar is defined once, in the header of `scripts/visual-measure.sh`, which measures each
 > page's horizontal overflow at 768 / 1024 / 1280 / 1920 px and writes `## Visual Evidence`; `/craft:test` 5a then has
 > the `ui-checker` agent judge the pages.
+>
+> With the visual block, a marker line `<!-- craft:demo -->`, then the steps the human will try, each with the data it
+> needs, e.g. `- step 1 :: open a paid invoice :: data seed: a paid invoice with its receipt → database/seeders/DemoSeeder.php`
+> (`data none`, `data <what exists>`, `data missing: <business case>`). The grammar is defined once, in the header of
+> `scripts/demo-steps-state.sh`; a `seed:` step needs its sub-task `Seed: <business case> → <file>`.
 
 ## Sub-Tasks
 

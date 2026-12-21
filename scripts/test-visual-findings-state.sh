@@ -822,7 +822,8 @@ for s, why in (("**The visual block, for a page** (D44, slice-116)", "the rule i
                ("A project without pages (a CLI, a library, a backend) gets no block", "no block without pages")):
     if s not in sm:
         broken.append("plan.md: " + why)
-if "the visual block for an entry that changes a page — are the Subagent Mode's rules; follow them there" not in planner:
+# slice-118 widened the pointer to the visual and demo blocks
+if "the visual and demo blocks for an entry that changes a page — are the Subagent Mode's rules; follow them there" not in planner:
     broken.append("slice-planner.md: the pointer to the Subagent Mode's blocks")
 print("\n".join(broken))
 PY

@@ -128,6 +128,19 @@ Capture verbatim. The test strategy is **committed before any code is written**.
 
 If the user cannot articulate a test strategy, push back per Error Handling — do **not** write a plan with an empty test section.
 
+### 3b. Demo steps and their data (a slice with pages)
+
+When the slice changes what a page shows — its `## Test Strategy` gets a `<!-- craft:visual -->` block — draft the steps
+the human will try, each with the data it needs, for a `<!-- craft:demo -->` block in `## Test Strategy` (the grammar,
+`none` / what exists / `missing:` / `seed:`, is defined once, in the header of `scripts/demo-steps-state.sh`; D44 →
+*Test data*). Name what the project's seed or fixtures already hold. For each step whose data does not exist, ask:
+<!-- craft:choice content --> with `AskUserQuestion` — the content in the question text: the step and the data it lacks —
+(generate it / it exists — the human names it / leave it `missing:`); where the tool is not available, ask as text. On
+*generate*, ask as text which variations and which seed file: data that hangs together as a business case (a payment
+with its receipt, a booking with its customer), no meaningless mutations. Write `seed: <business case> → <file>` and add
+the sub-task `Seed: <business case> → <file>` in step 4 — without it the step stays open. A slice without pages skips
+this step.
+
 ### 4. Sub-task decomposition
 
 Ask the user, or propose draft sub-tasks based on the trigger / effect / test answers. Sub-tasks should be small enough to bundle individually (≤ a logical work block).
@@ -265,7 +278,9 @@ explicitly rather than skipping silently.
 
 ## Post-Assertions
 
-Run all six after the procedure completes. Any failure → warn loudly, surface to the user, do **not** pretend success. No auto-rollback.
+Run all seven after the procedure completes. Any failure → warn loudly, surface to the user, do **not** pretend success. No auto-rollback.
+P7 is the exception: it only warns — an open demo step can be the human's own choice in step 3b — so the closing output
+stays a success, naming the open steps.
 
 ### P1 — Plan file exists with valid frontmatter
 
@@ -323,6 +338,15 @@ Failure → *"⚠ Epic entry `<ENTRY>` in `<EPIC_PLAN>` is not linked to slice-<
 followed by step 8b's guidance for the `ERROR=` reason `link` reported — or, when `link` succeeded, the entry's actual
 `resolve` line (and any `IGNORED` line), so the human sees what the epic plan holds now.
 
+### P7 — Demo steps covered
+
+`bash "${CLAUDE_PLUGIN_ROOT}/scripts/demo-steps-state.sh" .claude/plans/slice-<NNN>-<slug>.md` must print `STATE=none` or
+`STATE=complete` (step 3b; D44 → *Test data*).
+
+Failure → *"⚠ Demo steps open in `<path>`: <each `REASON=`>. An autopilot's plan gate withholds `[Y]` until they are
+covered (`DEMO_OPEN`); a step without its data is a Heavy finding of the visual check."* No `STATE=` line → the same
+warning with the helper's `ERROR=`.
+
 ---
 
 ## Output Format
@@ -332,7 +356,7 @@ Success:
 ```
 ✓ Plan: .claude/plans/slice-<NNN>-<slug>.md
 ✓ Pre-assertions: onboarded, template ✓, manifest ✓, counter ✓
-✓ Post-assertions: frontmatter ✓, sections ✓, three universal questions answered, counter incremented, durable capture ✓[, epic entry linked]
+✓ Post-assertions: frontmatter ✓, sections ✓, three universal questions answered, counter incremented, durable capture ✓[, epic entry linked], demo steps ✓ | ⚠ <n> open
 
   [Epic:    epic-<NNN> · entry `<ENTRY>` → slice-<NNN>   (epic plan modified)]
   Trigger: <one line>
@@ -373,6 +397,7 @@ Partial (post-assertion failure):
 | P1/P2/P3 fail after write | Warn loudly; emit partial-completion block; do not auto-rollback. |
 | P4 fails (counter not incremented) | Warn loudly; user fixes `.next-id` manually before the next /craft:plan. |
 | Step 8b `link` fails or P6 fails (epic entry not linked) | Warn loudly; the slice plan stands. Give step 8b's guidance for the helper's `ERROR=` reason; never hand-edit an entry's slice-ID. |
+| P7 warns (demo steps open) | Name each `REASON=`; the closing output stays a success and the auto flow runs. The gate of an autopilot run, or the visual check, holds the open steps. |
 | P5 fails (Durable Capture skipped) | Warn loudly; the dialog's material insight may live only in chat. Capture it to the Decisions section (or `.claude/project/design/`) before /craft:build. |
 
 ---
@@ -413,12 +438,18 @@ file** defines it, from the template, with its status and frontmatter — this s
   unseen. A page you cannot name — its URL, the command that serves it, the logged-in marker of a login — gets a
   `NEEDS-HUMAN:` line saying so, never a guessed URL. A project without pages (a CLI, a library, a backend) gets no
   block: its checks by command stand alone.
+- **The demo block, with the visual block** (D44 → *Test data*, slice-118). Step 3b's `<!-- craft:demo -->` block, from
+  the sources: data the project's seed or fixtures hold is named; data that does not exist is
+  `missing: <business case> — generate? which variations?`, never invented — `plan-gate-state.sh` counts it as
+  `DEMO_OPEN`, and the gate withholds its approval. The human's `[R]` note that answers it turns the step into
+  `seed: <business case> → <file>` with the sub-task `Seed: <business case> → <file>`, business-coherent.
 - **The pipeline marker.** Add the frontmatter line `> Planned-by: autopilot` directly below `> Depends-On:`. It is what
   makes the plan await the gate (`scripts/plan-gate-state.sh`); a hand-planned slice never carries it.
 - **Steps 6, 8 and 8b are the master's.** Use the ID and path from the brief; never read or write `.claude/plans/.next-id`
   and never run `epic-entry-link.sh link` — parallel planners would race on both.
 - **Step 9 and the post-assertions** run as written, except P4 and P6 (the master's). P5's decisions include every
-  judgment call the plan rests on that the sources did not settle, so the human sees them at the gate.
+  judgment call the plan rests on that the sources did not settle, so the human sees them at the gate. P7's open
+  `missing:` steps are expected here: the gate asks them.
 - **An `[R]` round** rewrites the named plan in place, same ID and path, taking the note as the human's answer — a
   `NEEDS-HUMAN:` line the note answers is replaced by the answer. Record the revision as a decision line. An entry whose
   first planning failed has no plan file yet: plan it fresh at the given ID and path, the note as context.
@@ -427,7 +458,8 @@ file** defines it, from the template, with its status and frontmatter — this s
   when applying it would break the plan's own entry or a source the plan rests on — leave the plan as it is and record
   why as a decision line naming that ID. The architect's next round judges the result; never skip a note silently.
   An architect's note is never the human's answer: it never replaces or removes a `NEEDS-HUMAN:` line — a question the
-  note touches stays for the gate.
+  note touches stays for the gate — nor turns a `missing:` demo step into `seed:`: whether data is generated, and which
+  variations, is the human's answer at the gate.
 - **Write `NEEDS-HUMAN:` plainly** — at the start of its own line, or as a list item; `scripts/plan-gate-state.sh` also
   reads a checkbox, a number or bold around the marker, never a mention mid-sentence.
 

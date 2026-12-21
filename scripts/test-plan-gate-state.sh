@@ -327,6 +327,51 @@ sed -i.bak 's/$/\r/' "$P/$EPIC" && rm -f "$P/$EPIC.bak"
 out="$(run "$EPIC")"
 expect "a CRLF plan review still reads" "$(val "$out" ARCH_ROUNDS)/$(arch "$out" P1-1 OPEN)" "1/yes"
 
+# 13c. DEMO_OPEN (slice-118) — demo-steps-state.sh's OPEN= per plan, summed over awaiting plans only; doubt counts 1
+demo_of() { printf '%s\n' "$1" | grep "^PLAN SLICE=$2 " | sed -n 's/.* DEMO_OPEN=\([^ ]*\).*/\1/p'; }
+VIS='## Test Strategy
+
+<!-- craft:visual -->
+- page list :: http://x/list'
+reset; epic '(no autopilot run yet)'; plan slice-101 alpha yes "$VIS"; plan slice-102 beta yes "$VIS
+
+<!-- craft:demo -->
+- step 1 :: open the list :: data none
+- step 2 :: open a paid invoice :: data missing: a paid invoice with its receipt"
+out="$(run "$EPIC")"
+expect "a plan with pages but no demo block, and one with a missing step: DEMO_OPEN 1 / 1" \
+  "$(demo_of "$out" slice-101)/$(demo_of "$out" slice-102)" "1/1"
+expect "DEMO_OPEN_COUNT sums the awaiting plans" "$(val "$out" DEMO_OPEN_COUNT)" "2"
+expect "… and NEEDS_HUMAN stays apart" "$(val "$out" NEEDS_HUMAN_COUNT)" "0"
+plan slice-102 beta yes "$VIS
+
+<!-- craft:demo -->
+- step 1 :: open a paid invoice :: data seed: a paid invoice with its receipt → db/DemoSeeder.php
+
+## Sub-Tasks
+
+- [ ] 1. Seed: a paid invoice with its receipt → db/DemoSeeder.php"
+plan slice-101 alpha yes "## Test Strategy
+
+no pages"
+out="$(run "$EPIC")"
+expect "a covered seed step and a slice without pages: DEMO_OPEN 0 / 0, count 0" \
+  "$(demo_of "$out" slice-102)/$(demo_of "$out" slice-101)/$(val "$out" DEMO_OPEN_COUNT)" "0/0/0"
+reset; epic "$APPROVE_BOTH"; plan slice-101 alpha yes "$VIS"; plan slice-102 beta no "$VIS"
+out="$(run "$EPIC")"
+expect "an approved and a hand plan are reported, not summed" \
+  "$(demo_of "$out" slice-101)/$(demo_of "$out" slice-102)/$(val "$out" DEMO_OPEN_COUNT)" "1/1/0"
+# the demo helper missing → doubt: DEMO_OPEN=1 on a plan that needs nothing
+NOD="$ROOT/nodemo"; mkdir -p "$NOD"
+cp "$HELPER" "$SCRIPT_DIR/epic-entry-link.sh" "$SCRIPT_DIR/example-regions.sh" "$NOD/"
+reset; epic '(no autopilot run yet)'; plan slice-101 alpha yes; plan slice-102 beta yes
+out="$(cd "$P" && CLAUDE_PROJECT_DIR="$P" bash "$NOD/plan-gate-state.sh" "$EPIC" 2>&1)"
+expect "demo-steps-state.sh missing → DEMO_OPEN=1 per plan (doubt holds the gate)" \
+  "$(demo_of "$out" slice-101)/$(val "$out" DEMO_OPEN_COUNT)" "1/2"
+grep -q '`NEEDS_HUMAN_COUNT=0` and `DEMO_OPEN_COUNT=0`' "$REPO_ROOT/references/execute.md" \
+  && ok "the plan gate offers [Y] only at DEMO_OPEN_COUNT=0 (references/execute.md ap-gate)" \
+  || bad "references/execute.md no longer withholds [Y] on DEMO_OPEN_COUNT"
+
 # 14. errors
 reset
 out="$(run)"; rc=$?

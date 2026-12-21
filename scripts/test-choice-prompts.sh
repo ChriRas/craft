@@ -95,7 +95,7 @@ commands/intent-update.md 2 0 0
 commands/onboard.md 0 0 0
 references/onboard.md 13 0 1
 commands/pause.md 2 0 0
-commands/plan.md 7 0 0
+commands/plan.md 8 0 0
 references/prime.md 6 0 0
 commands/recap.md 3 0 0
 commands/refactor.md 3 0 0
@@ -123,7 +123,7 @@ commands/continue.md 1
 references/execute.md 1
 commands/intent-update.md 1
 references/onboard.md 5
-commands/plan.md 1
+commands/plan.md 2
 references/prime.md 2
 commands/recap.md 1
 commands/release.md 1

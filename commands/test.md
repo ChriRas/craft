@@ -111,6 +111,11 @@ Derive the demo invocation from the slice's recorded trigger:
 | File / data drop | Print the path to drop the input file. Show expected output file location. |
 | System state change | Print how to advance the state manually (e.g., trigger the timer). |
 
+**A plan with a demo block** (`<!-- craft:demo -->`, slice-118): its steps are the Try-this steps, in order, each with
+the data it relies on — `bash "<plugin-root>/scripts/demo-steps-state.sh" <slice-plan>`'s `STEP=` lines (`<ACTION>` —
+data: `<DATA>`); the table above only says how to start. A `STATE=open` or `malformed` names its `REASON=` lines above
+the block: a step whose data is missing is one the human cannot try either.
+
 Emit a clear instruction block:
 
 ```

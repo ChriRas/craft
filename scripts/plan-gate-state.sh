@@ -30,6 +30,10 @@
 #   NEEDS_HUMAN  lines whose text begins with `NEEDS-HUMAN:` — after indent, `>`, a list bullet (`-`, `*`,
 #              `+`, `1.`), a checkbox and bold (`**NEEDS-HUMAN:**`, `**NEEDS-HUMAN**:`) — the question a planner
 #              could not answer (commands/plan.md → Subagent Mode). Mid-sentence mentions do not count.
+#   DEMO_OPEN  scripts/demo-steps-state.sh's OPEN= for the plan (slice-118): demo steps whose data is open — a slice with
+#              pages but no demo block, a step without data, `missing:`, `seed:` without its sub-task, a malformed
+#              block. The helper failing, or no STATE= line, counts 1: doubt holds the gate. Kept apart from
+#              NEEDS_HUMAN, so each keeps its meaning; the gate withholds [Y] for either.
 #
 # Orphans — the plans no entry links (slice-054 review R1-1):
 #   ORPHAN     an active plan `.claude/plans/slice-<NNN>-*.md` whose slice-ID no entry of ANY epic plan under
@@ -56,12 +60,13 @@
 #   autonomous revision rounds; `review-only` spends nothing. Open findings never withhold [Y].
 #
 # Output (free text last on its line):
-#   PLAN SLICE=<id> GATE=hand|approved|awaiting NEEDS_HUMAN=<n> PATH=<path>     one per plan
+#   PLAN SLICE=<id> GATE=hand|approved|awaiting NEEDS_HUMAN=<n> DEMO_OPEN=<n> PATH=<path>     one per plan
 #   ORPHAN SLICE=<id> PIPELINE=yes|no PATH=<path>                                 one per orphan
 #   ARCH FINDING=<id> OPEN=yes|no ROUTE=<route> KIND=<kind> SLICES=<id,id>         one per plan-review finding
 #   ARCH_MALFORMED LINE=<n> TEXT=<line>                                           one per unreadable line
 #   ARCH_ROUNDS=<n>  ARCH_NEXT_ROUND=<n+1>  ARCH_LAST_KIND=<kind|->  ARCH_AUTO_LEFT=<0..2>  ARCH_OPEN_COUNT=<n>
-#   PLAN_COUNT=<n>  AWAITING_COUNT=<n>  NEEDS_HUMAN_COUNT=<n, over awaiting plans only>  ORPHAN_COUNT=<n>
+#   PLAN_COUNT=<n>  AWAITING_COUNT=<n>  NEEDS_HUMAN_COUNT=<n, over awaiting plans only>
+#   DEMO_OPEN_COUNT=<n, over awaiting plans only>  ORPHAN_COUNT=<n>
 #   RESULT=gate|clear   (gate: at least one plan awaits)
 #   ERROR=<reason>      on failure (stderr), with a non-zero exit code
 #
@@ -120,7 +125,8 @@ RESOLVED="$(bash "$LINK" resolve "$EPIC_PLAN" 2>&1)" || die 4 "entry_helper_fail
 # indent / quote, then an optional bullet or number, checkbox and bold opener, then the marker and its colon
 NEEDS_RE='^[[:space:]>]*(([-*+]|[0-9]+[.)])[[:space:]]+)?(\[[ xX]\][[:space:]]+)?(\*\*|__)?NEEDS-HUMAN(\*\*|__)?:'
 
-plan_count=0 awaiting=0 nh_total=0
+DEMO="$SCRIPT_DIR/demo-steps-state.sh"
+plan_count=0 awaiting=0 nh_total=0 demo_total=0
 while IFS= read -r rline; do
   [[ "$rline" =~ ^SLICE=(slice-[0-9]+)\ STATE=plan\ PLAN=([^ ]+)\  ]] || continue
   sid="${BASH_REMATCH[1]}" path="${BASH_REMATCH[2]}"
@@ -133,12 +139,18 @@ while IFS= read -r rline; do
     [[ "$line" =~ $NEEDS_RE ]] && nh=$((nh + 1))
   done <<< "$text"
 
+  demo=1
+  if [[ -f "$DEMO" ]] && dout="$(bash "$DEMO" "$path" 2>/dev/null)" && [[ "$dout" == *$'\n'STATE=* || "$dout" == STATE=* ]]; then
+    demo="$(sed -n 's/^OPEN=\([0-9][0-9]*\)$/\1/p' <<< "$dout" | head -n 1)"
+    [[ -n "$demo" ]] || demo=1
+  fi
+
   if (( ! pipeline )); then gate=hand
   elif [[ -n "${APPROVED[$sid]:-}" ]]; then gate=approved
-  else gate=awaiting; awaiting=$((awaiting + 1)); nh_total=$((nh_total + nh))
+  else gate=awaiting; awaiting=$((awaiting + 1)); nh_total=$((nh_total + nh)); demo_total=$((demo_total + demo))
   fi
   plan_count=$((plan_count + 1))
-  echo "PLAN SLICE=$sid GATE=$gate NEEDS_HUMAN=$nh PATH=$path"
+  echo "PLAN SLICE=$sid GATE=$gate NEEDS_HUMAN=$nh DEMO_OPEN=$demo PATH=$path"
 done <<< "$RESOLVED"
 
 # Orphans: every slice-ID any epic plan's entries carry, then the active plans outside that set.
@@ -207,6 +219,7 @@ arch_left=$((2 - arch_auto)); (( arch_left < 0 )) && arch_left=0
 echo "PLAN_COUNT=$plan_count"
 echo "AWAITING_COUNT=$awaiting"
 echo "NEEDS_HUMAN_COUNT=$nh_total"
+echo "DEMO_OPEN_COUNT=$demo_total"
 echo "ORPHAN_COUNT=$orphans"
 echo "ARCH_ROUNDS=$arch_rounds"
 echo "ARCH_NEXT_ROUND=$((arch_rounds + 1))"
