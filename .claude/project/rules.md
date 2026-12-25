@@ -322,6 +322,42 @@
 
 (no connected projects declared)
 
+## Secret Files (optional)
+
+> No CRAFT agent reads a secret. A PreToolUse guard (`secrets-guard.sh`) denies a Read, Grep,
+> Bash or MCP tool call that would put a secret file's content into the context — its built-in
+> defaults cover e.g. `.env*`, private keys, `*.pem` / `*.key`, `auth.json`, `.netrc` and a
+> token-holding `.npmrc`, in every project, with or without this section (the full list:
+> `bash <plugin-root>/hooks/secrets-guard.sh --defaults`). Here a project adds its own secret
+> files as `- <pattern>` bullets and exempts a file that holds no secret as `- !<pattern>`. A
+> pattern without `/` matches a file name at any depth; with `/`, the path from the project root
+> (in every worktree of the repository too). An exception frees files inside this project only —
+> never one outside it, never a `~/` path. Exceptions are the human's decision — an agent never
+> adds one.
+
+(no project-specific secret files declared)
+
+## Dev Access (optional)
+
+> Credentials of a local, development, staging or test system the agent may read and use — never a
+> live one (F14). Each dev file is named here as a `- <path>` bullet, relative to the project root;
+> it must be gitignored and untracked, and its first line declares its environment and hosts:
+> `# craft:dev-access environment=staging hosts=staging.example.test,localhost:8000`, then
+> `KEY=value` lines whose URLs and host values (keys ending in HOST, SERVER, DOMAIN …) stay within
+> those hosts. A `- Production-Hosts: <host>, …` line is the tripwire and required (`*` wildcards;
+> `- Production-Hosts: none` when no live system exists): a dev file naming one is denied, and
+> without it — or with a production line that cannot be read — dev access is off. A commented-out
+> `KEY=value` is checked like a value; a URL in a prose comment only against Production-Hosts. Write
+> a declaration as a path in backticks; a prose line starting with Production or Live holds no
+> colon. A Read of a dev file that passes every check asks the human (a permission prompt) — no rule
+> or mode answers it for them; headless and in the autopilot it is a deny. With `remember=always` in
+> its header it asks once, until the content changes — that one approval then covers later sessions,
+> subagents and headless or autopilot runs too. Every other access stays denied. Declarations are
+> the human's — an agent never adds one; `/craft:onboard` and `/craft:prime` write one only from the
+> human's answers.
+
+(no dev access declared)
+
 ## Self-Verification Settings (optional)
 
 - **Max attempts:** 5
