@@ -27,7 +27,7 @@
   missing-tools abort — that abort is how prime reports an old bash; `scripts/test-prime-report.sh` runs both under a
   real `/bin/bash` 3.2 (slice-094).
 - **Test Framework:** none conventional — plugin integrity is checked with
-  `claude plugin validate .`. Thirty-eight standalone Bash harnesses cover what is
+  `claude plugin validate .`. Thirty-nine standalone Bash harnesses cover what is
   mechanically checkable; keep all green:
   `bash scripts/test-readonly-context.sh` (read-only guard + sync helper, incl.
   the guard↔helper normalizer agreement and the settings helpers' `GITIGNORED=` verdict for the
@@ -168,6 +168,9 @@
   `scripts/demo-steps-state.sh` reads a slice plan's `<!-- craft:demo -->` block (`none`, what exists, `missing:`,
   `seed: → <file>` covered only by its `Seed:` sub-task); open data counts as `DEMO_OPEN` in `plan-gate-state.sh` and
   holds the autopilot's plan gate; with the pins on `/craft:plan` 3b / P7 / Subagent Mode, 5a, a3 and the `ui-checker`.
+  Plus `bash scripts/test-acceptance-demo.sh` (slice-119, D44 → The hand-over) — the acceptance at a5: the brief and the
+  click list (`epic-digest.sh --brief` / `--scenarios`), `visual-browser.sh --demo`, `scripts/visual-demo.sh` against a
+  stub and in a real headless run with its recording, and the pins on a5 / a5-acceptance.
   A marker moves into `references/<command>.md` with the sentence it binds (`craft:writes` / `craft:reads`,
   `craft:choice`, `craft:pause-word`, `craft:flow`, the cache-guard arm blocks), and every harness that reads the
   command reads its reference as part of it (epic-008): a marker left in the router, apart from its procedure, binds
