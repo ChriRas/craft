@@ -1618,6 +1618,9 @@ Decision:
   (`agent-browser --headed --input-mode smooth`, one chat line per step — "now: …, expected: …" — and a recording kept as
   `.craft/visual/<epic>/demo.webm`) or a scenario list to click through; then the merge question. `agent-browser` is the
   one required browser tool; Claude in Chrome is used for the demo only when connected and wanted.
+  *Amended by slice-119 (`acceptance-demo`, user, 2026-12-25):* a third answer skips straight to the merge question and is
+  logged — CRAFT cannot check whether the human clicked, so a visible skip beats a claimed click. The same choice in
+  `/craft:test` 5a and the demo in Claude in Chrome are epic-009 entries of their own (`demo-in-test`, `demo-in-chrome`).
 - *Not decided here:* the agent's final name and its prompt, the helpers' names and formats, the stack-pack field's
   syntax and the plan field's — the building slices settle them within these lines. Also handed on:
   - whether a check with Light findings only counts as passed for landing, and whether visual findings are recorded

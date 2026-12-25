@@ -249,7 +249,10 @@ When you have an epic with multiple slices that can run in parallel, hand the bu
                                       # run out (usage tap, see Requirements); after the last slice one
                                       # browser check across the epic's pages, locked before the sign-off
                                       # (a finding stops the run); at the end a generated digest
-                                      # (scripts/epic-digest.sh) with the UX demo script as written and
+                                      # (scripts/epic-digest.sh) with the UX demo script as written — for an epic
+                                      # with pages a short brief and your choice instead: [D] watch the agent
+                                      # demo it in a visible browser (recorded with ffmpeg to
+                                      # .craft/visual/<epic>/demo.webm), [C] click a list yourself, [S] skip — and
                                       # "merge into main?" — main is untouched and the run locked until you answer
 /craft:commit                         # after the [Y] merge (direct): closes the epic — decisions walk, epic archive
                                       # (templates/epic-archive.md.template), epic plan closed, epic branch deleted (-d);

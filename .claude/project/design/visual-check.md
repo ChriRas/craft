@@ -189,7 +189,10 @@ D44 hands on to a building slice stands under its *Not decided here*.
   names the seed file until `stack-pack-ui-hooks` supplies a default (user, 2026-12-20).
 - **Demo** — `agent-browser --headed --input-mode smooth`, one chat line per step ("now: …, expected: …"), the recording
   kept as `.craft/visual/<epic>/demo.webm`; Claude in Chrome only when connected and wanted. *Builds it:*
-  `acceptance-demo`.
+  `acceptance-demo` — slice-119: `/craft:execute` → `a5-acceptance`, between the brief (`epic-digest.sh --brief`) and the
+  merge question; the master drives `scripts/visual-demo.sh` (`visual-browser.sh --demo`: the checker's allowlist plus
+  the recording). A third answer skips, and the log says so (user, 2026-12-25); a step that cannot be performed halts the
+  demo; without ffmpeg it runs unrecorded. `demo-in-test` (interactive 5a) and `demo-in-chrome` are entries of their own.
 - **Design reference** — when the plan or rules.md names one, the checking agent puts screenshot and reference side by
   side and states the deviation in words: "matches in principle", or a finding. No pixel diff, no configured tolerance. *Builds
   it:* `slice-visual-check`.

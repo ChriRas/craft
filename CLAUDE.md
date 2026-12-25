@@ -573,18 +573,28 @@ bash scripts/test-epic-visual-gate.sh
 # mutated copies go red. Keep green.
 bash scripts/test-demo-steps-state.sh
 
+# Acceptance demo — the hand-over at an autopilot run's end (slice-119, D44): for an epic with pages a5 prints a brief
+# (scripts/epic-digest.sh --brief), then `a5-acceptance` asks demo / click / skip, and only then comes the merge question.
+# scripts/visual-demo.sh runs the demo — start (server, visible window, recording .craft/visual/<epic>/demo.webm), step,
+# stop — through scripts/visual-browser.sh --demo (the checker's allowlist, a `demo` action policy, a session of its own).
+# Covers the brief and the click list byte-equal, every refusal, every cannot-run reason, an expired login, no ffmpeg, a
+# failed step, an interrupted demo, window and server closed after each; a real headless browser run whose film decodes
+# (agent-browser or ffmpeg not usable prints a SKIP line); the pins on a5 / a5-acceptance, mutated copies go red.
+# Not shown by it: the demo in a visible window. Keep green.
+bash scripts/test-acceptance-demo.sh
+
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
 # verified with Claude Code 2.1.270):
 claude --plugin-dir /path/to/this/repo
 ```
 
 This repo has no build tooling and no conventional test framework — it ships Markdown
-commands/skills, JSON manifests, and Bash hooks. The thirty-eight harnesses above are the
+commands/skills, JSON manifests, and Bash hooks. The thirty-nine harnesses above are the
 exception: they cover the `hooks/` + `scripts/` Bash surface, the phase-transition
 graph the command Markdown encodes, the published docs-site's sync with the
 plugin surface, the plugin runtime's drift from the working tree, the required toolchain,
 the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the secrets guard, its onboarding helper, the secrets mask, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the one reader of a reference section, the statusline tap's wiring, the single declaration of the allowed model values, the
-single definition of what counts as an example rather than content, delete-safe closing, the autopilot's verification by command, the visual check's measurement, its judgement, the epic check's gate before the merge question, and the demo steps' data.
+single definition of what counts as an example rather than content, delete-safe closing, the autopilot's verification by command, the visual check's measurement, its judgement, the epic check's gate before the merge question, the demo steps' data, and the acceptance before the merge question.
 
 ## Dogfooding Is Not Self-Verification
 
