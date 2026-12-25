@@ -11,7 +11,13 @@
 # read out verbatim is checked by command"). This helper prints the whole block; a5 only relays it.
 #
 # WHAT -----------------------------------------------------------------------
-#   epic-digest.sh <epic-plan>
+#   epic-digest.sh [--brief | --scenarios] <epic-plan>
+#     --brief      (slice-119, D44 → The hand-over) the acceptance brief of an epic with pages: the block below with the
+#                  UX demo script replaced by what to check — one line per `### ` block of it,
+#                    To check — <n> scenarios:
+#                       <slice-id> — <title>: <first sentence of the block's `- Expected:`>
+#     --scenarios  the click list alone: a heading line, then the UX demo script as below
+#     Same reads, same errors, in every form.
 #
 # Run from the project root (or set CLAUDE_PROJECT_DIR); <epic-plan> is relative to it. The epic's
 # slices are its decomposition entries in their order, read through `epic-entry-link.sh resolve`;
@@ -68,7 +74,9 @@ set -uo pipefail
 
 die() { echo "ERROR=$2" >&2; exit "$1"; }
 
-[[ $# -eq 1 && -n "$1" ]] || die 2 "usage"
+MODE=full
+case "${1:-}" in --brief) MODE=brief; shift ;; --scenarios) MODE=scenarios; shift ;; esac
+[[ $# -eq 1 && -n "$1" && "$1" != -* ]] || die 2 "usage"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LINK="$SCRIPT_DIR/epic-entry-link.sh"
@@ -109,7 +117,7 @@ while IFS= read -r line; do
 done <<<"$resolved"
 grep -q '^RESULT=ok$' <<<"$resolved" || die 5 "unresolved"
 
-python3 - "$EPIC" "$TMP/epic.blank" "$SCRIPT_DIR" "$PROJECT" "${args[@]}" <<'PY'
+python3 - "$MODE" "$EPIC" "$TMP/epic.blank" "$SCRIPT_DIR" "$PROJECT" "${args[@]}" <<'PY'
 import re, subprocess, sys
 
 def fail(code, reason):
@@ -156,8 +164,8 @@ def first_sentence(par):
             return par[: k + 1]
     return par
 
-epic, epic_blank_path, script_dir, project = sys.argv[1:5]
-rest = sys.argv[5:]
+mode, epic, epic_blank_path, script_dir, project = sys.argv[1:6]
+rest = sys.argv[6:]
 epic_lines, epic_blank = lines(epic), lines(epic_blank_path)
 
 epic_id = frontmatter(epic_blank, "Epic-ID")
@@ -251,7 +259,28 @@ if first is None:
 demo = epic_lines[first:ux[1]]
 while demo and demo[-1].strip() == "":
     demo.pop()
-out.append("   UX demo script — walk it before you answer (the epic plan's ## UX Demo Script):")
+if mode == "brief":
+    todo, title, expected = [], None, None
+    def close():
+        if title is not None:
+            todo.append("      " + title + (": " + first_sentence(" ".join(expected)) if expected else ""))
+    for l in epic_blank[first:ux[1]] + ["### "]:
+        if l.startswith("### "):
+            close()
+            title, expected, reading = l[4:].strip(), None, False
+        elif l.startswith("- Expected: ") and expected is None:
+            expected, reading = [l[len("- Expected: "):].strip()], True
+        elif reading and l.strip() and not l.startswith("- "):
+            expected.append(l.strip())
+        else:
+            reading = False
+    out.append("   To check — %d scenario%s:" % (len(todo), "" if len(todo) == 1 else "s"))
+    out += todo
+    demo = []
+elif mode == "scenarios":
+    out = ["Scenarios — where to click, what you should see (the epic plan's ## UX Demo Script):"]
+else:
+    out.append("   UX demo script — walk it before you answer (the epic plan's ## UX Demo Script):")
 for l in demo:
     out.append("      " + l if l != "" else "")
 

@@ -23,16 +23,24 @@
 #       directory's ./agent-browser.json — the human's own config (a profile, autoConnect, cdp, restore) never
 #       applies (slice-114 review R1-1). Written afresh before every call, so a file written over it does not last.
 #       THE one definition: scripts/visual-measure.sh calls it. Exit 3 when <root>/.craft/visual/ does not exist.
-#   visual-browser.sh --action-policy <root> measure|checker|login
+#   visual-browser.sh --action-policy <root> measure|checker|login|demo
 #       (re)writes <root>/.craft/visual/action-policy-<kind>.json — agent-browser's action policy, `default: deny`
 #       with an allowlist of exactly the actions that kind issues — and prints its path (slice-115). THE one
-#       definition of the three lists: scripts/visual-measure.sh passes the `measure` one on every call, this wrapper the
+#       definition of the four lists: scripts/visual-measure.sh passes the `measure` one on every call, this wrapper the
 #       `checker` one, scripts/visual-login.sh the `login` one. On 0.41.0 the policy matches agent-browser's internal action names (`navigate`, `gettext`,
 #       `evaluate`, `cookies_get` …), not the categories its newer docs name — a category list blocked nothing (probed,
 #       slice-115). An action a newer version renames is denied: the check fails closed into cannot-run, never open. A
 #       malformed or missing policy denies every action. Neither list holds cookies_get / storage_get / state_save /
 #       state_load or anything that sets them; only `measure` holds `evaluate` (its own fixed script). Written afresh
 #       before every call, like the neutral config. Exit 3 when <root>/.craft/visual/ does not exist.
+#   visual-browser.sh --demo --project <root> --slice <id> -- <command> [args…]
+#       the acceptance demo's calls (slice-119; scripts/visual-demo.sh is the caller): the same allowlist, rules, login
+#       and config, but in a session of its own (`craft-demo-<id>`), in a visible window (`--headed --input-mode smooth`)
+#       and under the `demo` policy — the checker's actions plus recording_start / recording_stop. Only here is `record`
+#       a command: `record start` records to <evidence directory>/demo.webm with the pointer shown, `record stop` ends
+#       it; neither takes a path or a flag from the caller. Every call of one demo carries the same launch flags: a call
+#       with another value relaunches the browser on a blank page (0.41.0). Test-only:
+#       CRAFT_TEST_VISUAL_DEMO_HEADLESS=1 drops --headed.
 #   visual-browser.sh --project <root> --slice <slice-id> -- <command> [args…]
 #       runs `agent-browser --config <neutral config> --action-policy <checker policy> --session
 #       craft-ui-checker-<slice-id> [<login flags>] <command> [args…]` with its working directory in
@@ -43,7 +51,8 @@
 #       is refused). With a login, the call's output is held back until agent-browser's `restore: <status>` line on
 #       stderr says `loaded`; any other status, or none, prints `SESSION=expired|missing|not-restored:<status>` and
 #       the `SAVE_CMD=` visual-measure.sh gives on stderr, and exits 5 — the page behind an expired session (a login
-#       form) never reaches the checker as if it were the slice's page.
+#       form) never reaches the checker as if it were the slice's page. `close` alone passes with its own exit status: it
+#       shows no page, and a window behind an expired session must still be known as closed (slice-119).
 #
 # Let through — everything else is refused:
 #   commands   open <http(s) URL | file:// URL inside the project that the secrets guard lets a Read through> —
@@ -80,7 +89,7 @@ neutral_config() { # neutral_config <root> — write the empty config, print its
   printf '%s\n' "$1/$NEUTRAL_CONFIG_REL"
 }
 
-# THE three allowlists (see --action-policy), agent-browser's internal action names as 0.41.0 reports them. `launch` is
+# THE four allowlists (see --action-policy), agent-browser's internal action names as 0.41.0 reports them. `launch` is
 # in each: a launch option (`--headed`, `--allow-file-access` …) makes agent-browser send an explicit `launch` the policy
 # judges, while a plain start is implicit and never judged (probed on 0.41.0, slice-115 Phase 5: visual-login.sh's
 # headed save was denied). It starts the browser and reads nothing.
@@ -90,17 +99,18 @@ CHECKER_ACTIONS=(launch navigate snapshot click dblclick type fill press keyboar
   scrollintoview wait waitforurl waitforloadstate back forward reload errors isvisible isenabled ischecked getbytext
   getbyrole getbylabel getbyplaceholder getbyalttext getbytitle getbytestid nth screenshot close gettext title url
   count boundingbox styles viewport emulatemedia)
-action_policy() { # action_policy <root> <measure|checker|login> — write the policy, print its path; 1 without .craft/visual/
+DEMO_ACTIONS=("${CHECKER_ACTIONS[@]}" recording_start recording_stop)
+action_policy() { # action_policy <root> <measure|checker|login|demo> — write the policy, print its path; 1 without .craft/visual/
   local root="$1" kind="$2" f list=() a sep=""
   [[ -d "$root/.craft/visual" ]] || return 1
-  case "$kind" in measure) list=("${MEASURE_ACTIONS[@]}") ;; checker) list=("${CHECKER_ACTIONS[@]}") ;; login) list=("${LOGIN_ACTIONS[@]}") ;; *) return 2 ;; esac
+  case "$kind" in measure) list=("${MEASURE_ACTIONS[@]}") ;; checker) list=("${CHECKER_ACTIONS[@]}") ;; login) list=("${LOGIN_ACTIONS[@]}") ;; demo) list=("${DEMO_ACTIONS[@]}") ;; *) return 2 ;; esac
   f="$root/.craft/visual/action-policy-$kind.json"
   { printf '{"default":"deny","allow":['; for a in "${list[@]}"; do printf '%s"%s"' "$sep" "$a"; sep=","; done; printf ']}\n'; } > "$f" || return 1
   printf '%s\n' "$f"
 }
 
 if [[ "${1:-}" == --action-policy ]]; then
-  [[ -n "${2:-}" && -d "$2" && "${3:-}" =~ ^(measure|checker|login)$ ]] || { echo "usage: visual-browser.sh --action-policy <root> measure|checker|login" >&2; exit 2; }
+  [[ -n "${2:-}" && -d "$2" && "${3:-}" =~ ^(measure|checker|login|demo)$ ]] || { echo "usage: visual-browser.sh --action-policy <root> measure|checker|login|demo" >&2; exit 2; }
   action_policy "$(cd "$2" && pwd -P)" "$3" || { echo "ERROR=no_visual_dir" >&2; exit 3; }
   exit 0
 fi
@@ -116,14 +126,15 @@ if [[ "${1:-}" == --neutral-config ]]; then
   exit 0
 fi
 
-usage() { echo "usage: visual-browser.sh --dropped-env | --neutral-config <root> | --action-policy <root> measure|checker|login | --project <root> --slice <slice-id> -- <command> [args…]" >&2; exit 2; }
+usage() { echo "usage: visual-browser.sh --dropped-env | --neutral-config <root> | --action-policy <root> measure|checker|login|demo | [--demo] --project <root> --slice <slice-id> -- <command> [args…]" >&2; exit 2; }
 refuse() { echo "REFUSED=$1" >&2; exit 4; }
 
-PROJECT="" SLICE=""
+PROJECT="" SLICE="" DEMO=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --project) PROJECT="${2:-}"; shift 2 ;;
     --slice) SLICE="${2:-}"; shift 2 ;;
+    --demo) DEMO=1; shift ;;
     --) shift; break ;;
     *) usage ;;
   esac
@@ -134,7 +145,11 @@ PROJECT="$(cd "$PROJECT" && pwd -P)"
 EVDIR="$PROJECT/.craft/visual/$SLICE"
 [[ -d "$EVDIR" && -f "$PROJECT/.craft/visual/.gitignore" ]] || refuse "no_evidence_dir:.craft/visual/$SLICE (run visual-measure.sh first)"
 EVDIR="$(cd "$EVDIR" && pwd -P)"
-SESSION="craft-ui-checker-$SLICE"
+SESSION="craft-ui-checker-$SLICE" KIND=checker window=()
+if [[ -n "$DEMO" ]]; then
+  SESSION="craft-demo-$SLICE" KIND=demo window=(--headed --input-mode smooth)
+  [[ -n "${CRAFT_TEST_VISUAL_DEMO_HEADLESS:-}" ]] && window=(--input-mode smooth)
+fi
 
 inside() { # inside <path> <dir> — the resolved path lies in dir (the path need not exist yet)
   python3 -c 'import os,sys; p=os.path.realpath(sys.argv[1]); d=os.path.realpath(sys.argv[2]); sys.exit(0 if os.path.commonpath([p,d])==d else 1)' "$1" "$2" 2>/dev/null
@@ -172,6 +187,9 @@ case "$cmd" in
     inside "$shot" "$EVDIR" || refuse "screenshot:path_outside_evidence_dir"
     ;;
   close) ;;
+  record)
+    [[ -n "$DEMO" ]] || refuse "command:record"
+    [[ $# -eq 1 && "$1" =~ ^(start|stop)$ ]] || refuse "record:start_or_stop_only" ;;
   get) case "${1:-}" in text|title|url|count|box|styles) ;; *) refuse "get:${1:-none}" ;; esac ;;
   set) case "${1:-}" in viewport|media) ;; *) refuse "set:${1:-none}" ;; esac ;;
   *) refuse "command:$cmd" ;;
@@ -195,10 +213,13 @@ if [[ "$cmd" == screenshot ]]; then
   set -- "${args[@]}"
 fi
 
+# The recording's place and its pointer are this wrapper's, never the caller's.
+[[ "$cmd" == record && "$1" == start ]] && set -- start "$EVDIR/demo.webm" --cursor
+
 # The user's deny / ask rules judge the call (D34), in both forms: as it runs, and as a rule names it —
 # `agent-browser open:*` must hold although the session flag stands before `open`. Doubt refuses.
 CONFIG="$(neutral_config "$PROJECT")" || refuse "no_neutral_config:$NEUTRAL_CONFIG_REL"
-POLICY="$(action_policy "$PROJECT" checker)" || refuse "no_action_policy:.craft/visual/action-policy-checker.json"
+POLICY="$(action_policy "$PROJECT" "$KIND")" || refuse "no_action_policy:.craft/visual/action-policy-$KIND.json"
 
 # The login is the slice plan's, read by visual-measure.sh (the one reading of the grammar) — never the caller's.
 plans=()
@@ -215,7 +236,7 @@ case "$(sed -n 's/^LOGIN=//p' <<< "$lg" | head -n 1)" in
     login=(--restore "$key" --restore-save never "--restore-check-$check" "$value") ;;
   *) refuse "login:$(sed -n 's/^REASON=//p' <<< "$lg" | head -n 1)" ;;
 esac
-full=(agent-browser --config "$CONFIG" --action-policy "$POLICY" --session "$SESSION" "${login[@]}" "$cmd" "$@")
+full=(agent-browser --config "$CONFIG" --action-policy "$POLICY" --session "$SESSION" "${window[@]}" "${login[@]}" "$cmd" "$@")
 bare=(agent-browser "$cmd" "$@")
 for form in full bare; do
   declare -n words="$form"
@@ -234,7 +255,7 @@ cd "$EVDIR" || refuse "no_evidence_dir"
 errf="$(mktemp)"; trap 'rm -f "$errf"' EXIT
 out="$(env "${unset_args[@]}" "${full[@]}" 2>"$errf")"; rc=$?
 status="$(sed -n 's/^\[agent-browser\].*restore: \([a-z_]*\).*/\1/p' "$errf" | tail -n 1)"
-if [[ "$status" != loaded ]]; then
+if [[ "$status" != loaded && "$cmd" != close ]]; then   # closing shows no page: its own exit status counts
   case "$status" in loaded_but_invalid) echo "SESSION=expired:$key" >&2 ;; missing) echo "SESSION=missing:$key" >&2 ;;
     *) echo "SESSION=not-restored:${status:-none}" >&2 ;; esac
   echo "SAVE_CMD=$save_cmd" >&2

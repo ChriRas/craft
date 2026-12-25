@@ -771,6 +771,7 @@ not the master's: it stops the run and asks.
 | How the slice passed Phase 5, for the landed line | master, at a3 | the plan's `## Verification Evidence` |
 | Whether the usage windows allow the next slice, or the next sub-task | master (a2, a3); `slice-builder`, in its spawn | `usage-state.sh` (`VERDICT=`) |
 | Scope, blockers, direction | **the human** | the `⛔` stop |
+| How an epic with pages is accepted — demo, click, skip | **the human**, at a5 | the brief; the log holds the choice |
 | Merge into the trunk | **the human**, at a5 | the digest |
 
 <!-- craft:anchor budget-guard -->
@@ -836,7 +837,7 @@ can drift, while the hook reads the marker under the project the session started
   text with its full legend, never as an `AskUserQuestion` click: the guard sees a prompt, not a click
   (`skills/workflow/SKILL.md` → *Choice prompts*) — and print its `LINE=` verbatim as the last
   line of that turn's message — `Cache warm until HH:MM — answer later → <the restart>`, or `Cache expiry unknown — …`
-  when the tap cannot say. The sites: the orphan question and the plan gate (ap), the a5 sign-off question, and every
+  when the tap cannot say. The sites: the orphan question and the plan gate (ap), the acceptance question and the sign-off question (a5), and every
   `⛔` stop after the lock is taken (a0 and the Pre-Assertions stop before anything ran, and their message is the restart
   already): <!-- craft:cache-guard arm --> write the log line first, as the log rule says; then make every other tool
   call the stop needs — the lock release where the stop releases it, a read of the plan's `## Blocker`, a check that a
@@ -1059,6 +1060,7 @@ helper `scripts/epic-digest.sh` from the project root,
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/epic-digest.sh" "<epic-plan>"
 ```
 
+with `--brief` before `"<epic-plan>"` when the gate's `REASON=` is not `no_visual_block` (the epic has pages) —
 and print its stdout **unchanged**: every line, in order, nothing added inside it, nothing left out, no summary in its
 place. That output is the *Autopilot — epic complete* block; what it holds is defined once, in the helper's header.
 slice-056's probes wrote this block from context: the candidates paraphrased, the demo script retold, a verification
@@ -1066,13 +1068,15 @@ dated `2021-…`. The human decides here whether a candidate becomes a later sli
 non-zero exit) stops the run instead: print and log `⛔ · <epic-id> · digest failed: <reason>` and release the lock —
 nothing was asked, nothing merged.
 
+**An epic with pages:** run the section `a5-acceptance` now, whole — the merge question comes only after it.
+
 Then — **the lock still held** — log `▶ · <epic-id> · sign-off asked`. The log helper checks that the line landed, so
 its exit 0 **is the check by command** before you ask. Any other exit — the write was refused or never landed (a human
-test's auto-mode classifier denied it, slice-057 BUG-1) — stops the run instead: print
+test's auto-mode classifier denied it, slice-057 BUG-1) — stops the run instead: in an epic with pages run `a5-acceptance`'s `<d> stop` first; print
 `⛔ · <epic-id> · sign-off not logged: <ERROR=>` — printed only, the log is what failed — and release the lock —
 nothing was asked, nothing merged. Otherwise arm the cache guard <!-- craft:cache-guard arm --> (*The cache guard*) and ask, Level 0 <!-- craft:choice typed --> — the question's last
-line is the helper's `LINE=`. The UX demo script is the product-feel check the verification did not replace: walk it
-before you answer.
+line is the helper's `LINE=`. Without pages the digest's UX demo script is the product-feel check the verification did
+not replace: walk it before you answer.
 
 ```
 Merge <epic-branch> into <trunk>?
@@ -1081,7 +1085,8 @@ Merge <epic-branch> into <trunk>?
   [N] no  — leave <epic-branch> as it is; nothing else changes
 ```
 
-Only the human's answer ends the run, and it disarms the cache guard first <!-- craft:cache-guard disarm -->. Each answer writes its `■` line, **checks it by command** — the
+Only the human's answer ends the run, and it disarms the cache guard first <!-- craft:cache-guard disarm -->, then, in an
+epic with pages, whatever the choice was, runs `a5-acceptance`'s `<d> stop`. Each answer writes its `■` line, **checks it by command** — the
 log helper's exit 0 — and **then** releases the lock (step 1). An answer whose action
 failed writes the `⛔` line its bullet names instead, checked the same way, and the run stops there. A `■` or `⛔` line
 that did not land stops the run with the lock **held** — the one exception to step 1's release on an abort: print
@@ -1090,6 +1095,46 @@ then the refused log call, then A4's `release --force` command, each as its own 
 answer it records has been acted on or attempted, and the log must say so before the lock is released. P4 then reports
 the held lock; that is expected, and the calls above are the remedy. Every `<reason>` in an a5 line is one line — the
 error's first line — since the log helper refuses a text with a line break (*The Autopilot Log*).
+
+<!-- craft:anchor a5-acceptance -->
+#### a5 (continued) — The acceptance (D44 → The hand-over, slice-119)
+
+Only for an epic with pages, after the brief and before the merge question. `<d>` is
+`bash "<plugin-root>/scripts/visual-demo.sh"`, each call with `--project "<project-root>" --plan <epic-plan>`; its
+header defines every output. You drive the demo yourself, never a subagent: only your lines reach the chat as it runs.
+
+0. **Close what a dead session left** — `<d> stop …`, always, before the question: a session that ended in a demo or
+   while `[C]`'s server ran left it running, and the re-run comes straight here. Here and at every later `<d> stop`,
+   `DEMO=incomplete` → print its `REASON=` (what may still run, its `pgid:`) for the human, and go on.
+1. **Ask.** Log `▶ · <epic-id> · acceptance asked` (not landed → a5's `sign-off not logged` stop), arm the cache guard
+   <!-- craft:cache-guard arm --> and ask, Level 0 <!-- craft:choice typed --> — the last line is the helper's `LINE=`:
+
+   ```
+   How do you want to accept <epic-id>?
+     [D] demo  — I walk the scenarios in a visible browser, one line per step, and record it
+     [C] click — you walk them yourself: I print the list and start the pages' server
+     [S] skip  — straight to the merge question; the log says so
+   ```
+
+   The answer disarms the guard first <!-- craft:cache-guard disarm -->. Anything else is no choice: ask again.
+2. **`[D]`** — `<d> start … --url <the first scenario's page>`. `DEMO=cannot-run` → print `REASON=` (and `SAVE_CMD=` as
+   its own code block), log `▶ · <epic-id> · acceptance: demo cannot run — <REASON>`, go to 1. `RECORDING=none` → say
+   that the demo runs unrecorded, with `RECORDING_REASON=`. Then every block of the epic plan's `## UX Demo Script` in
+   order, each `Try this` step in turn: print `now: <the step> — expected: <what must show>`, then do it with
+   `<d> step … -- <command> …` (a `snapshot` first, to find the element), then look at the page with another `snapshot`.
+   A block with `- Visual check: no pages` is not shown in the browser: name it and print its steps instead.
+   `STEP=failed`, or a page that does not show what was expected, **halts the demo**: say which step and what showed,
+   never go past it, never call it shown. Then always `<d> stop …`. A
+   halted demo: log `▶ · <epic-id> · acceptance: demo halted at <slice-id> step <n>` and go to 1. A complete one: print
+   the `RECORDING=` path, log `▶ · <epic-id> · acceptance: demo shown, recording <path | none>`, on to the merge question.
+3. **`[C]`** — `bash "<plugin-root>/scripts/visual-measure.sh" --serve start --project "<project-root>" <epic-plan>`;
+   `SERVER=cannot-run` → print `REASON=`: the human starts the server themselves. Print the stdout of
+   `epic-digest.sh --scenarios "<epic-plan>"` unchanged, log `▶ · <epic-id> · acceptance: click list`, on to the merge
+   question — the server runs until its answer.
+4. **`[S]`** — log `▶ · <epic-id> · acceptance: skipped`, on to the merge question.
+
+A defect the human saw is an `[N]` there and a correction slice (`/craft:plan`, an entry of this epic): its landing ages
+the epic check, so the gate asks for a fresh one.
 
 <!-- craft:anchor a5-answer -->
 #### a5 (continued) — The answers
@@ -1113,7 +1158,8 @@ error's first line — since the log helper refuses a text with a line break (*T
 
 **No answer is no answer.** When the session ends at the question — the human closes it, a `-p` run is over — nothing
 more is written: no `■` line, the lock stays `held`, and the Post-Assertions have not run (they follow an answer). A
-`▶ … sign-off asked` line with no `■` or `⛔` line after it is exactly that state. A re-run of `/craft:execute <epic-NNN>
+`▶ … sign-off asked` line — or, in an epic with pages, `▶ … acceptance asked` — with no `■` or `⛔` line after it is
+exactly that state. A re-run of `/craft:execute <epic-NNN>
 --autopilot` finds every slice `ACTION=skip`, comes straight back here and asks again; its lock step takes the ended
 session's lock over (`execute-lock.sh`'s takeover rule — the owner no longer runs). Never log `■` for a question
 nobody answered, and never release the lock before the answer: a later `[Y]` would merge unlocked (slice-056's probes 3
@@ -1371,7 +1417,8 @@ Autopilot — stopped after a landed slice (a4: budget, or re-run state):
 <!-- craft:choice none -->
 
 Autopilot — epic complete (a5): the stdout of `scripts/epic-digest.sh`, relayed unchanged — its header defines the
-block, so it is not restated here — followed by a5's merge question:
+block, so it is not restated here — followed by a5's merge question. An epic with pages: its `--brief` output, then
+`a5-acceptance`'s question as a stop of its own, and the merge question only after the answer was carried out:
 
 ```
 <epic-digest.sh's output, every line as printed>

@@ -89,7 +89,7 @@ references/commit.md 11 0 3
 commands/continue.md 3 0 0
 commands/epic.md 1 0 0
 commands/execute.md 0 0 0
-references/execute.md 2 3 6
+references/execute.md 2 4 6
 commands/handoff.md 2 0 0
 commands/intent-update.md 2 0 0
 commands/onboard.md 0 0 0

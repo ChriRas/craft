@@ -133,6 +133,7 @@ before `s1`, because they change `s1` … `s5` and must be in hand before any of
 - `a4` — no halt between slices (autopilot: changes s4, and s1's stop on a held slice)
 - `a4-epic-check` — the epic check before a5 (autopilot: when s1 sends the run to a5)
 - `a5` — epic end: the digest and the sign-off (autopilot: replaces s5)
+- `a5-acceptance` — demo, click list or skip, before the merge question (autopilot: an epic with pages)
 - `a5-answer` — the answers (autopilot)
 - `s1` — order and tie-break
 - `s2` — build one slice

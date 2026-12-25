@@ -473,7 +473,8 @@ PY
 count() { printf '%s\n' "$1" | grep -cF -- "$2"; }
 AP="$(section "$EXECUTE" '^### ap — ')"
 A2="$(section "$EXECUTE" '^### a2 — ')"
-A5="$(section "$EXECUTE" '^### a5 — ')"
+between() { awk -v a="<!-- craft:anchor $2 -->" '$0 == a {f = 1; next} /^<!-- craft:anchor / {f = 0} f' "$1"; }   # one anchored section
+A5="$(between "$EXECUTE" a5)"; ACC="$(between "$EXECUTE" a5-acceptance)"
 GUARD="$(section "$EXECUTE" '^### The cache guard')"
 [[ -n "$GUARD" ]] && ok "execute.md has the section 'The cache guard'" || bad "execute.md has no section 'The cache guard'"
 ARM='<!-- craft:cache-guard arm -->'; DISARM='<!-- craft:cache-guard disarm -->'
@@ -483,6 +484,8 @@ expect "a2 disarms it before the builder spawn" "$(count "$A2" "$DISARM")" "1"
 expect "a2 arms it at the stop the builder's outcome causes" "$(count "$A2" "$ARM")" "1"
 expect "a5 arms it at the sign-off question" "$(count "$A5" "$ARM")" "1"
 expect "a5 disarms it when the answer ends the run" "$(count "$A5" "$DISARM")" "1"
+expect "the acceptance arms it at its question" "$(count "$ACC" "$ARM")" "1"
+expect "the acceptance disarms it when the human answers" "$(count "$ACC" "$DISARM")" "1"
 expect "the guard section arms at every other ⛔ stop" "$(count "$GUARD" "$ARM")" "1"
 expect "the guard section disarms at the run's start" "$(count "$GUARD" "$DISARM")" "1"
 [[ "$A2" == *'--action'* ]] && ok "a2's stop arms with the action the human must take before the re-run (R1-2)" || bad "a2's stop does not pass --action"
@@ -493,9 +496,9 @@ for needle in 'scripts/cache-guard-marker.sh" arm <epic-NNN> [--action '"'"'<wha
   'never a stop' 'Cache warm until HH:MM' 'hooks/cache-guard.sh' '.claude/plans/.cache-guard'; do
   [[ "$GUARD" == *"$needle"* ]] && ok "the cache guard section carries: $needle" || bad "the cache guard section lacks: $needle"
 done
-other_arm="$(grep -c -- "$ARM" "$EXECUTE")"; sites=$(( $(count "$AP" "$ARM") + $(count "$A2" "$ARM") + $(count "$A5" "$ARM") + $(count "$GUARD" "$ARM") ))
+other_arm="$(grep -c -- "$ARM" "$EXECUTE")"; sites=$(( $(count "$AP" "$ARM") + $(count "$A2" "$ARM") + $(count "$A5" "$ARM") + $(count "$ACC" "$ARM") + $(count "$GUARD" "$ARM") ))
 expect "no arm marker outside the pinned sections" "$other_arm" "$sites"
-other_dis="$(grep -c -- "$DISARM" "$EXECUTE")"; sites=$(( $(count "$AP" "$DISARM") + $(count "$A2" "$DISARM") + $(count "$A5" "$DISARM") + $(count "$GUARD" "$DISARM") ))
+other_dis="$(grep -c -- "$DISARM" "$EXECUTE")"; sites=$(( $(count "$AP" "$DISARM") + $(count "$A2" "$DISARM") + $(count "$A5" "$DISARM") + $(count "$ACC" "$DISARM") + $(count "$GUARD" "$DISARM") ))
 expect "no disarm marker outside the pinned sections" "$other_dis" "$sites"
 # the one definition of the restart text is the hook's --restart: execute.md does not spell it out
 restart_hits="$(grep -n -- '/clear, then /craft:execute' "$EXECUTE")"
