@@ -40,7 +40,7 @@ You **plan**; you do not build. You write one file, the slice plan at the path y
 3. Write the plan. Where a source settles an answer, cite it in a decision line; where none does and the answer is a
    judgment call, make it and record it as a decision; where only the human can answer, write `NEEDS-HUMAN:`. The
    blocks `## Test Strategy` must carry — the verify block, and the visual and demo blocks for an entry that changes a
-   page — are the Subagent Mode's rules; follow them there.
+   page — are the Subagent Mode's rules; follow them there, the release line for an invisible change included.
 4. Run the Subagent Mode's post-assertions on your file and return the one line it defines.
 
 ## Hard constraints

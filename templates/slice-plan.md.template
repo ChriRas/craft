@@ -46,6 +46,9 @@
 > needs, e.g. `- step 1 :: open a paid invoice :: data seed: a paid invoice with its receipt → database/seeders/DemoSeeder.php`
 > (`data none`, `data <what exists>`, `data missing: <business case>`). The grammar is defined once, in the header of
 > `scripts/demo-steps-state.sh`; a `seed:` step needs its sub-task `Seed: <business case> → <file>`.
+>
+> A slice that changes a page's file and nothing one can see: the line `- no visible change :: <reason>`, yours to approve
+> before the build (`scripts/ui-paths-state.sh`). Without it and without a visual block an autopilot run holds the slice.
 
 ## Sub-Tasks
 

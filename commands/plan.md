@@ -128,6 +128,26 @@ Capture verbatim. The test strategy is **committed before any code is written**.
 
 If the user cannot articulate a test strategy, push back per Error Handling — do **not** write a plan with an empty test section.
 
+### 3a. Does the slice touch a page? (every slice)
+
+Run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/ui-paths-state.sh" pack --project "<project-root>"` (in CRAFT's own source repo:
+`scripts/ui-paths-state.sh`, which defines every line) — also when you believe the slice has no page: a forgotten page is
+what this step is for. A slice that will change a file under a `UI=` path (and no `NOT=` path) needs a visual block — a3
+holds one that lands without; compare once more when step 4 has named the files. With such a block:
+
+- `ASSETS=` other than `none` → the check `- check assets :: exit=0 :: <command>` goes first in the verify block, after the
+  pack's `references/ui.md` and the project's own scripts (the existing toolchain wins). **Never as the only check**: a
+  verify block passes Phase 5 of an autopilot run without the human (D35), so it also needs a check that asserts the
+  effect. Without one write no verify block — name the build command as a sentence in `## Test Strategy`.
+- `SEED=` → the default place for a `seed:` file (3b).
+- `LAYOUT_TEST=` → name the tool in one line as a recommendation, never installed and no sub-task unless the human asks.
+
+A change to such a file that nobody can see (a renamed variable) → ask
+<!-- craft:choice content --> with `AskUserQuestion` — the content in the question text: the files and the reason —
+(release it / check the page all the same; where the tool is not available, as text); only on a release write the line
+`- no visible change :: <reason>` into `## Test Strategy`. Another `DECL=` than `ok`: only the plan counts (`malformed`:
+say its `REASON=`).
+
 ### 3b. Demo steps and their data (a slice with pages)
 
 When the slice changes what a page shows — its `## Test Strategy` gets a `<!-- craft:visual -->` block — draft the steps
@@ -434,10 +454,13 @@ file** defines it, from the template, with its status and frontmatter — this s
 - **The visual block, for a page** (D44, slice-116). When the project has pages and the entry changes what one shows —
   a view, a template, a style, a component; in doubt it does — `## Test Strategy` also carries a `<!-- craft:visual -->`
   block (grammar: the header of `scripts/visual-measure.sh`) naming the pages the entry changes, with a `server` line
-  when they need a server the plan can start. Without it the autopilot's visual check never runs and the page lands
-  unseen. A page you cannot name — its URL, the command that serves it, the logged-in marker of a login — gets a
+  when they need a server the plan can start. Without it the autopilot's visual check never runs: a3 holds the slice
+  when the stack-pack declares the page's path, else the page lands unseen. A page you cannot name — its URL, the command that serves it, the logged-in marker of a login — gets a
   `NEEDS-HUMAN:` line saying so, never a guessed URL. A project without pages (a CLI, a library, a backend) gets no
   block: its checks by command stand alone.
+  Step 3a's `ui-paths-state.sh pack` answers what counts as a page's file, the asset build and the seed location. A planned
+  change under a `UI=` path that nobody can see gets the line `- no visible change :: <reason>` instead of the block: the
+  gate shows it, and only the human's `[Y]` releases it. The layout test is a decision line, never a sub-task.
 - **The demo block, with the visual block** (D44 → *Test data*, slice-118). Step 3b's `<!-- craft:demo -->` block, from
   the sources: data the project's seed or fixtures hold is named; data that does not exist is
   `missing: <business case> — generate? which variations?`, never invented — `plan-gate-state.sh` counts it as

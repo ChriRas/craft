@@ -16,7 +16,7 @@
 #   visual-findings-state.sh append --project <root> --plan <slice-plan> --run <r> --from <checker-file>
 #   visual-findings-state.sh state  --project <root> --plan <slice-plan>
 #   visual-findings-state.sh loop   --project <root> --plan <slice-plan>
-#   visual-findings-state.sh land   --project <root> --plan <slice-plan> --phase5 command|human
+#   visual-findings-state.sh land   --project <root> --plan <slice-plan> --phase5 command|human [--epic <epic-plan>]
 #   visual-findings-state.sh accept --project <root> --plan <slice-plan|epic-plan>
 #   visual-findings-state.sh gate   --project <root> --plan <epic-plan> --branch <epic-branch>
 #
@@ -81,7 +81,13 @@
 # `land` is /craft:execute a3's lock (D44 → Evidence: no slice with a UI lands without its passed check). It prints
 # LAND=yes|no and REASON=:
 #
-#   yes  no_visual_block    the plan's `## Test Strategy` carries no `<!-- craft:visual -->` marker
+#   yes  no_visual_block    the plan's `## Test Strategy` carries no `<!-- craft:visual -->` marker, and the slice's diff
+#        touches no page the stack-pack knows (scripts/ui-paths-state.sh match, slice-120; no pack: only the plan counts)
+#   yes  no_visible_change:<reason>   no marker, pages touched, and the human released it before the build
+#   no   ui_paths_touched:<n>:<file,…>   no marker, pages touched, no valid release — unless Phase 5 was the human's
+#        (phase5_by_human / accepted_by_human below apply here too); at most three files are named, then
+#        `:release_line_not_logged` when the plan carries a release line that was not logged before the build
+#   no   ui_paths_unknown:<why>   the match is in doubt (a malformed declaration, git unreadable, the helper failing)
 #   yes  phase5_by_human    --phase5 human: the human passed Phase 5 ([W]) after seeing the Visual check — their call
 #   yes  accepted_by_human:<UTC>   the human's `[W]` (`accept`, below) is the last round of `## Visual Evidence` and
 #        no full verification round is newer — a slice the human passed after a stop lands although its last check
@@ -105,7 +111,8 @@
 # (on an epic plan the note reads `- note · the epic check's findings accepted by the human; /craft:execute a5 asks
 # on it`)
 # at the end of `## Visual Evidence` (created like visual-measure.sh creates it) and prints ACCEPT=written, CHECK=,
-# AT=; without a block it writes nothing (ACCEPT=none, REASON=no_visual_block). A later `### Run` / `### Check` round
+# AT=; without a block it writes
+# nothing (ACCEPT=none, REASON=no_visual_block) — unless the slice is held for touched pages (slice-120). A later `### Run` / `### Check` round
 # or a newer full verification round supersedes it (`land`). `loop` reads it like a pass: the rounds before it are
 # the human's, never counted again.
 #
@@ -123,7 +130,7 @@
 #   closed  branch_unreadable:<branch>      git could not name the branch's last commit — doubt
 #   closed  slice_unchecked:<slice-id>      a `### <slice-id> —` block of `## UX Demo Script` without a `- Visual
 #                                           check:` line of a3's forms (passed (check <c>) · accepted by you ([W]) ·
-#                                           Phase 5 by you ([W]) · no pages)
+#                                           Phase 5 by you ([W]) · no visible change (released by you) · no pages)
 #
 # "The branch's last commit" is the newest commit on <epic-branch> touching anything but `.claude/plans/` (the
 # plans' own bookkeeping changes no page), its committer date in UTC; a check or acceptance at the same second counts
@@ -142,7 +149,7 @@ usage() { echo "usage: visual-findings-state.sh append --project <root> --plan <
 
 MODE="${1:-}"; shift || true
 case "$MODE" in append|state|loop|land|accept|gate) ;; *) usage ;; esac
-PROJECT="" PLAN="" RUN="" FROM="" PHASE5="" BRANCH=""
+PROJECT="" PLAN="" RUN="" FROM="" PHASE5="" BRANCH="" EPIC=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --project) PROJECT="${2:-}"; shift 2 ;;
@@ -151,6 +158,7 @@ while [[ $# -gt 0 ]]; do
     --from) FROM="${2:-}"; shift 2 ;;
     --phase5) PHASE5="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
+    --epic) EPIC="${2:-}"; shift 2 ;;
     *) echo "ERROR=unknown_argument:$1" >&2; exit 2 ;;
   esac
 done
@@ -178,10 +186,10 @@ trap 'rm -f "$BLANKED"' EXIT
 bash "$SCRIPT_DIR/example-regions.sh" blank markdown "$PLAN" > "$BLANKED" 2>/dev/null \
   || { echo "ERROR=example_regions_unavailable" >&2; exit 3; }
 
-python3 - "$MODE" "$PROJECT" "$PLAN" "$BLANKED" "$RUN" "$FROM" "$PHASE5" "$BRANCH" <<'PY'
+python3 - "$MODE" "$PROJECT" "$PLAN" "$BLANKED" "$RUN" "$FROM" "$PHASE5" "$BRANCH" "$EPIC" "$SCRIPT_DIR" <<'PY'
 import datetime, os, re, subprocess, sys, tempfile
 
-mode, project, plan, blanked, run, src, phase5, branch = sys.argv[1:9]
+mode, project, plan, blanked, run, src, phase5, branch, epic, scripts = sys.argv[1:11]
 SEP = " · "
 NAME = r"[a-z0-9][a-z0-9-]*"
 PLACE = r"\d+/(?:light|dark)"
@@ -339,6 +347,19 @@ def has_visual_block():
             found = True
     return found
 
+def ui_match():
+    # the slice's diff against the stack-pack's pages (scripts/ui-paths-state.sh): (state, files, release, reason)
+    cmd = ["bash", os.path.join(scripts, "ui-paths-state.sh"), "match", "--project", project, "--plan", plan]
+    try:
+        r = subprocess.run(cmd + (["--epic", epic] if epic else []), capture_output=True, text=True, timeout=120)
+    except Exception as e:
+        return "unknown", [], "", "match_failed:" + type(e).__name__
+    kv = [l.split("=", 1) for l in r.stdout.splitlines() if "=" in l]
+    one = lambda k: next((v for n, v in kv if n == k), "")
+    if r.returncode != 0 or not one("STATE"):
+        return "unknown", [], "", "match_failed:exit_%d" % r.returncode
+    return one("STATE"), [v for n, v in kv if n == "FILE"], one("RELEASE"), one("REASON")
+
 def check_head(c):
     # the `### Check <c> — <UTC> · run <r>` heading: (UTC datetime or None, run number or None)
     head = next(blank_lines[i] for i in range(ve_lo, ve_hi) if re.match(r"### Check %d — " % c, blank_lines[i]))
@@ -443,8 +464,15 @@ if mode == "land":
         print("LAND=" + land)
         print("REASON=" + reason)
         sys.exit(0)
+    held = ""
     if not has_visual_block():
-        say("yes", "no_visual_block")
+        state, files, release, why = ui_match()
+        if state == "released":
+            say("yes", "no_visible_change:" + release)
+        if state not in ("touched", "unknown"):
+            say("yes", "no_visual_block")
+        held = ("ui_paths_touched:%d:%s%s" % (len(files), ",".join(files[:3]), ",…" if len(files) > 3 else "")
+                + (":" + why if why else "") if state == "touched" else "ui_paths_unknown:" + (why or "-"))
     if phase5 == "human":
         say("yes", "phase5_by_human")
     verify_at = last_full_verify()
@@ -452,6 +480,8 @@ if mode == "land":
     if hs and hs[-1][1] == "Accepted" and hs[-1][3] >= verify_at:
         # the human's [W] after the last round, and no verification since: their call (review R1-1)
         say("yes", "accepted_by_human:%s" % hs[-1][3])
+    if held:
+        say("no", held)
     st, c, _, _, _ = last_state()
     if st["verdict"] != "pass":
         say("no", "verdict:%s%s" % (st["verdict"], ":" + st["reason"] if st["reason"] else ""))
@@ -482,7 +512,9 @@ def utc_now():
 
 # --- accept: the human's [W] in an interactive /craft:test (review R1-1) ----------------------------
 if mode == "accept":
-    if not has_visual_block():
+    # a slice held for touched pages has no block, and the human's [W] must still lift the lock (slice-120)
+    is_slice = re.search(r"^> Slice-ID: *slice-\d+", "\n".join(blank_lines), re.M)
+    if not has_visual_block() and not (is_slice and ui_match()[0] in ("touched", "unknown")):
         print("ACCEPT=none")
         print("REASON=no_visual_block")
         sys.exit(0)
@@ -512,7 +544,7 @@ if mode == "accept":
 
 # --- gate: the lock before /craft:execute a5 (slice-117, D44 → Evidence) ------------------------------
 if mode == "gate":
-    VISUAL_FORMS = re.compile(r"passed \(check \d+\)|accepted by you \(\[W\]\)|Phase 5 by you \(\[W\]\)|no pages")
+    VISUAL_FORMS = re.compile(r"passed \(check \d+\)|accepted by you \(\[W\]\)|Phase 5 by you \(\[W\]\)|no visible change \(released by you\)|no pages")
     out = {}
     def say(state, reason):
         print("GATE=" + state)

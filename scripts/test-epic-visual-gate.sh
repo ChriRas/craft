@@ -256,7 +256,7 @@ step = re.search(r"\n3\. \*\*The phrase.*", m.group(1), re.S).group(0) if m else
 print("\n".join(re.findall(r"→\s+`([^`]+)`", step)))
 PY
 )"
-[[ "$(grep -c . <<< "$PHRASES")" == 4 ]] && ok "(premise) a3-visual's step 3 names four phrases" || bad "premise: a3-visual phrases — got: $PHRASES"
+[[ "$(grep -c . <<< "$PHRASES")" == 5 ]] && ok "(premise) a3-visual's step 3 names five phrases" || bad "premise: a3-visual phrases — got: $PHRASES"
 while IFS= read -r ph; do
   [[ -n "$ph" ]] || continue
   F="$(git_epic P)"
@@ -295,7 +295,8 @@ need(a3, "2. **The visual lock** — run the section `a3-visual` now, whole", "a
 need(a3, "- Visual check: <the phrase from 2>", "the demo block carries the Visual line")
 order(a3v, ['visual-findings-state.sh" land --project', '`LAND=yes` → `bash "<plugin-root>/scripts/visual-measure.sh" --collect'],
       "a3-visual: the lock, then the collect")
-for s, why in (("`no_visual_block` → `no pages`", "phrase no pages"), ("`pass:check_<c>` → `passed (check <c>)`", "phrase passed"),
+for s, why in (("`no_visual_block` → `no pages`", "phrase no pages"),
+               ("`no_visible_change:…` → `no visible change (released by you)`", "phrase no visible change"), ("`pass:check_<c>` → `passed (check <c>)`", "phrase passed"),
                ("`accepted_by_human:…` → `accepted by you ([W])`", "phrase accepted"),
                ("`phase5_by_human` → `Phase 5 by you ([W])`", "phrase Phase 5 by you"),
                ("`malformed`, or no `COLLECT=` line → the slice does not land", "a failed collect does not land")):

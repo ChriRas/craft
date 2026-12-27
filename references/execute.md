@@ -716,7 +716,7 @@ it, nothing can say the gate was passed.
    the block is printed; the human's answer disarms it <!-- craft:cache-guard disarm -->, *The cache guard*), then emit
    *Autopilot — plan gate*
    (Output Format): per awaiting plan its title, the `## Goal` sentence, Trigger / Effect / Test in one line each, the
-   sub-task count, `Depends-On`, the verify-check count, every `NEEDS-HUMAN:` line as written, every open demo step (the block's `Demo step` line) and every failed check;
+   sub-task count, `Depends-On`, the verify-check count, every `NEEDS-HUMAN:` line as written, every open demo step (the block's `Demo step` line), its `No visible change` line and every failed check;
    every failed entry with its reserved ID; the plan review — its rounds, and every open finding (`ARCH FINDING=… OPEN=yes`
    and `ARCH_MALFORMED` lines) as written in `## Plan Review`, or that the review did not run; an `ARCH_MALFORMED` line
    with *"⚠ unreadable plan-review line <n> — correct it by hand in `## Plan Review`; autonomous revision stays off
@@ -878,7 +878,15 @@ the run stops for the human, how to stop and how to resume:
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/autopilot-briefing.sh" --trunk <trunk> "<epic-plan>"
 ```
 
-Then log `▶ · <epic-id> · run started`. It is the whole block every time, also right after ap showed the plan gate in
+Then log `▶ · <epic-id> · run started`, and right after it **the human's releases** (slice-120), before any builder runs:
+`bash "${CLAUDE_PLUGIN_ROOT}/scripts/ui-paths-state.sh" releases --project "<project-root>" --epic "<epic-plan>"` prints one
+`RELEASE` line per plan not yet built that says its page change is not visible. For each with `LOGGED=no` log
+`▶ · <epic-id> · no visible change released: <slice-id> — <REASON>` — the REASON word for word: a3's lock honours a release
+only through this line, so one a builder adds later never counts — nor one of a slice the human had already begun to build
+by hand before the run's start: it is held as `release_line_not_logged`, and the human's `[W]` lands it. The helper fails → print its `ERROR=` and go on: the
+lock then holds such a slice.
+
+The briefing is the whole block every time, also right after ap showed the plan gate in
 this invocation: the gate relays the same output, and a1 does not decide what the human has already read. On an
 `ERROR=` (a non-zero exit, nothing on stdout) the run has no briefing to show, and starting slices without one is the
 defect this step closes: print and log `⛔ · <epic-id> · briefing failed: <reason>` — the `ERROR=` text as the reason —
@@ -984,11 +992,16 @@ text's **last** field: the forecast of every later `before` gate is the mean of 
 ### a3 (continued) — The visual lock and the epic's pages (D44, slice-116 / slice-117)
 
 1. **The lock** — `bash "<plugin-root>/scripts/visual-findings-state.sh" land --project "<project-root>" --plan
-   <slice-plan> --phase5 <command | human>` (`human` when a3's step 1 read `[W]`). `LAND=no` → the slice does not land:
+   <slice-plan> --phase5 <command | human> --epic "<epic-plan>"` (`human` when a3's step 1 read `[W]`). `LAND=no` → the slice does not land:
    <!-- craft:writes status=blocked --> set `Status: blocked`, the rest as `agents/slice-builder.md` → **Write the
    blocked state** defines it (`Blocker-type: decision`, `Blocked-on: visual check — <REASON>`, `Blocked-status:
    testing`), then stop the run like a Handoff (a2), naming `/craft:unblock`, then this command again. It runs before
-   the demo block, so a slice that does not land writes nothing into the epic plan. `REASON=accepted_by_human:…` (the
+   the demo block, so a slice that does not land writes nothing into the epic plan. `REASON=ui_paths_touched:…` (or
+   `ui_paths_unknown:…`) — the slice changed pages its plan never names (slice-120): the `## Blocker` lists every `FILE=` of
+   `ui-paths-state.sh match --project "<project-root>" --plan <slice-plan> --epic "<epic-plan>"` and the two ways on after
+   `/craft:unblock`: add the pages as a `<!-- craft:visual -->` block, or `/craft:test`, where the human's `[W]` lands it.
+   A trailing `release_line_not_logged`: say so — the plan carries a release line, but not from before the build.
+   Never add the block or a release line yourself. `REASON=accepted_by_human:…` (the
    human passed Phase 5 after a stop, `/craft:test`) → the phrase from a3's step 1 is `Phase 5 by you ([W])`.
 2. **The epic's pages** — `LAND=yes` → `bash "<plugin-root>/scripts/visual-measure.sh" --collect "<epic-plan>"
    --project "<project-root>" <slice-plan>` carries the slice's block into the epic plan for the epic check
@@ -996,8 +1009,9 @@ text's **last** field: the forecast of every later `before` gate is the mean of 
    the epic check stops on it, with the human to settle it; `malformed`, or no `COLLECT=` line → the slice does not land,
    exactly as `LAND=no` in 1, with `Blocked-on: visual collect — <REASON>`.
 3. **The phrase for the demo block's `- Visual check:` line**, from 1's `REASON=`: `no_visual_block` → `no pages`;
+   `no_visible_change:…` → `no visible change (released by you)`;
    `pass:check_<c>` → `passed (check <c>)`; `accepted_by_human:…` → `accepted by you ([W])`; `phase5_by_human` →
-   `Phase 5 by you ([W])`. `visual-findings-state.sh gate` reads exactly these four before a5.
+   `Phase 5 by you ([W])`. `visual-findings-state.sh gate` reads exactly these five before a5.
 
 <!-- craft:anchor a4 -->
 ### a4 — No halt between slices: s4
@@ -1122,7 +1136,7 @@ header defines every output. You drive the demo yourself, never a subagent: only
    that the demo runs unrecorded, with `RECORDING_REASON=`. Then every block of the epic plan's `## UX Demo Script` in
    order, each `Try this` step in turn: print `now: <the step> — expected: <what must show>`, then do it with
    `<d> step … -- <command> …` (a `snapshot` first, to find the element), then look at the page with another `snapshot`.
-   A block with `- Visual check: no pages` is not shown in the browser: name it and print its steps instead.
+   A block with `- Visual check: no pages` or `no visible change …` is not shown in the browser: name it and print its steps instead.
    `STEP=failed`, or a page that does not show what was expected, **halts the demo**: say which step and what showed,
    never go past it, never call it shown. Then always `<d> stop …`. A
    halted demo: log `▶ · <epic-id> · acceptance: demo halted at <slice-id> step <n>` and go to 1. A complete one: print
@@ -1374,6 +1388,7 @@ Autopilot — plan gate (ap):
       NEEDS-HUMAN: <the question, as written>          (only when open)
       Demo step <n>: <ACTION> — data: <DATA>           (per `demo-steps-state.sh <plan>` STEP= line with COVERED=no;
          a REASON= without a step — no_demo_block, malformed:… — or the helper's ERROR= as written, when DEMO_OPEN > 0)
+      No visible change: <reason>                      (the plan's `- no visible change ::` line — [Y] releases it)
       ⚠ <failed check>                                 (only when one failed)
    …
    ⛔ slice-<NNN> (entry `<entry>`) could not be planned: <reason>   (only for a failed entry — its reserved ID)

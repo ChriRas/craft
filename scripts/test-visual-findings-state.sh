@@ -779,7 +779,7 @@ if step2 < 0 or land < 0 or step2 > land or lock < a3.find("<!-- craft:anchor a3
     broken.append("the land check runs before /craft:commit")
 if demo < 0 or step2 > demo:
     broken.append("the land check runs before the demo block (a slice that does not land writes nothing — review R1-2)")
-for s, why in (("--phase5 <command | human>` (`human` when a3's step 1 read `[W]`)", "--phase5 from step 1's phrase"),
+for s, why in (("--phase5 <command | human> --epic \"<epic-plan>\"` (`human` when a3's step 1 read `[W]`)", "--phase5 from step 1's phrase"),
                ("`LAND=no` → the slice does not land", "LAND=no does not land"),
                ("<!-- craft:writes status=blocked --> set `Status: blocked`", "the blocked state"),
                ("`Blocked-status: testing`", "back to testing on unblock"),

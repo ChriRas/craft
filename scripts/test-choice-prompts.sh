@@ -95,14 +95,14 @@ commands/intent-update.md 2 0 0
 commands/onboard.md 0 0 0
 references/onboard.md 13 0 1
 commands/pause.md 2 0 0
-commands/plan.md 8 0 0
+commands/plan.md 9 0 0
 references/prime.md 6 0 0
 commands/recap.md 3 0 0
 commands/refactor.md 3 0 0
 commands/release.md 2 0 1
 commands/review.md 1 0 0
 references/review.md 6 0 0
-commands/test.md 4 0 1
+commands/test.md 5 0 1
 commands/unblock.md 4 0 2
 commands/upgrade.md 2 0 0
 commands/worktree-clean.md 2 0 0
@@ -123,12 +123,12 @@ commands/continue.md 1
 references/execute.md 1
 commands/intent-update.md 1
 references/onboard.md 5
-commands/plan.md 2
+commands/plan.md 3
 references/prime.md 2
 commands/recap.md 1
 commands/release.md 1
 references/review.md 5
-commands/test.md 1
+commands/test.md 2
 commands/unblock.md 1
 commands/upgrade.md 1
 skills/debug/SKILL.md 3

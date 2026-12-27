@@ -57,9 +57,10 @@ sees them: measured by a helper, judged by the `ui-checker` agent — the builde
 In an autopilot run, Subagent Mode step 0b runs steps 1, 3 and 4 below with no human (slice-116).
 Paths below are `${CLAUDE_PLUGIN_ROOT}/scripts/…` (in CRAFT's own source repo: `scripts/…`).
 
-1. **Measure.** `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-measure.sh" --project "<project-root>" "<slice-plan>"`. Hold
-   `RESULT=`, `MEASURED=`, `FINDINGS=`, `ROUND=`, `DESIGN=`, `REASON=` and `SAVE_CMD=`. `RESULT=none` → the plan has no block: skip
-   this check silently and go on with the demo below. No `RESULT=` at all (a killed run) reads `cannot-run`.
+1. **Measure.** A verify check named `assets` in the plan is the pages' asset build: run its command first, so the measure
+   sees the new CSS and JS (not in Subagent Mode — 0a just ran it). Then `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-measure.sh" --project "<project-root>" "<slice-plan>"`. Hold
+   `RESULT=`, `MEASURED=`, `FINDINGS=`, `ROUND=`, `DESIGN=`, `REASON=` and `SAVE_CMD=`. `RESULT=none` → the plan has no block: go to
+   *No block* below, never to step 2.
 2. **The demo's server.** When the demo below starts a dev server, start it now, after the measure ended (the measure
    starts and stops the block's own `server`, and refuses a port already in use) — the checker walks the Try-this
    steps against it, and the human gets the same server for the demo. Derive the Try-this steps now too.
@@ -99,6 +100,14 @@ Paths below are `${CLAUDE_PLUGIN_ROOT}/scripts/…` (in CRAFT's own source repo:
    Heavy findings, or the reason the check could not run) — **Go on to the demo** (the findings stay recorded) /
    **Stop here** (the slice stays at `testing`; stop the demo server step 2 started; fix, then run `/craft:test`
    again); where the tool is not available, ask as text.
+
+**No block** (step 1 read `RESULT=none`) — did the slice change a page all the same (slice-120)? Ask
+`bash "${CLAUDE_PLUGIN_ROOT}/scripts/ui-paths-state.sh" match --project "<project-root>" --plan "<slice-plan>"`. `STATE=touched`
+or `unknown` → show `⚠ This slice changed pages its plan does not name — no visual check ran:` with every `FILE=` (or the
+`REASON=`, and a `RELEASE=` the plan carries), then <!-- craft:choice content --> ask with `AskUserQuestion` — the content in the question text —
+**Go on without the check** / **Name the pages first** (stop here at `testing`: add a `<!-- craft:visual -->` block, then
+`/craft:test` again); where the tool is not available, ask as text. Any other state, or a helper that fails (say so in
+one line): go on with the demo silently. In Subagent Mode nobody is asked: a3's lock answers it.
 
 Derive the demo invocation from the slice's recorded trigger:
 
@@ -157,8 +166,8 @@ How was it?
 - Update `Status: review` in the slice plan.
 - **Record the acceptance** (review R1-1) — only here, where a human chose `[W]`; Subagent Mode, whose 0a / 0b write
   this status too, never runs it: `bash "<plugin-root>/scripts/visual-findings-state.sh" accept --project
-  "<project-root>" --plan <slice-plan>`. A plan without a visual block gets nothing (`ACCEPT=none`); with one, the
-  helper records your `[W]`, so an autopilot run's a3 lands the slice on it although its last check did not pass. An
+  "<project-root>" --plan <slice-plan>`. A plan without a visual block gets nothing (`ACCEPT=none`), unless its
+  slice is held for touched pages (slice-120: `ACCEPT=written`, the way out of a3's lock); with a block, the helper records your `[W]`, so an autopilot run's a3 lands the slice on it although its last check did not pass. An
   exit other than 0, or no `ACCEPT=` line: say so in place of the `✓` line — the acceptance is not recorded, and an
   autopilot run's a3 would block the slice again.
 - Emit: `✓ Phase 5 passed. Recommended next: /craft:recap.`
