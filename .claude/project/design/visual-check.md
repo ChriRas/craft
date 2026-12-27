@@ -180,7 +180,8 @@ D44 hands on to a building slice stands under its *Not decided here*.
   dev file is not used for this login; an expired session is a stop. This settles the tension between F10, the handover
   and F14 (revised after review R1-1: a `--state` file in `.craft/` cannot be both a guarded secret and usable by the
   check). *Builds it:* `ui-checker-login` (slice-115: restore with a required logged-in marker, `scripts/visual-login.sh`,
-  the action policies, the guard rule) and `seed-login` (the seed account's form login, split off on 2026-12-19).
+  the action policies, the guard rule) and `seed-login` (slice-121: `- login :: form …`, `scripts/visual-form-login.sh` — the tracked seed's account typed anew
+  for every browser session; its origin checked mechanically).
 - **Test data** — the planner names per demo step the data it needs; missing data is asked at the plan gate (in an
   interactive run by `/craft:plan`): generate or not, which variations, business-coherent; it goes into the project's
   seed where the stack-pack says; a step the check cannot reach is a finding, never a pass. *Builds it:*

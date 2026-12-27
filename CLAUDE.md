@@ -515,7 +515,12 @@ bash scripts/test-secrets-mask.sh
 # server for the ui-checker of an autopilot run: against a real http.server, started and left running without holding
 # the caller's pipe, its state in .craft/visual/<slice-id>/server.json, start twice refused, stop ending the whole process
 # group, a deny / ask rule (also through `exec`), a port in use and a server never ready refused with nothing left running,
-# a recorded number another process now holds never signalled, and the plan never written. Keep green.
+# a recorded number another process now holds never signalled, and the plan never written. Since slice-121 also `- login :: form …`: scripts/visual-form-login.sh
+# types the tracked seed's account into the page's form at the start of every browser session, for the measure, the ui-checker
+# and the demo — its origin checked first (seed tracked, no secret file, the values word for word in it, the host local, after
+# a redirect too), one action policy per session (a changed one restarts the browser), the password in no output or
+# evidence, a failed login cannot-run login_*; pass again after every session expired on the server, for real; mutated
+# copies go red. Keep green.
 bash scripts/test-visual-measure.sh
 
 # Visual findings — scripts/visual-findings-state.sh (slice-114, D44, epic-009) is the record of the ui-checker agent's judgement:

@@ -1604,6 +1604,15 @@ Decision:
   `scripts/visual-login.sh save`, which launches with `--restore-save never` and saves once, at a close naming the key,
   after it saw the marker — `always` at launch autosaves a logged-out state over the session while the human logs in.
   Verified state directories: `~/.agent-browser/sessions/` and `~/.agent-browser/namespaces/<ns>/state/sessions/`.
+  *Amended by slice-121 (`seed-login`, user, 2026-12-27):* `- login :: form …` types the seed account into the page's
+  form at the start of every browser session (measure, `ui-checker`, demo) through one helper,
+  `scripts/visual-form-login.sh`; nothing is saved, nothing expires. "Public and local" is checked, not trusted: the
+  named seed file is tracked by git and no secret file, holds user and password word for word, and the login host is
+  local, after a redirect too — doubt types nothing. A failed login is `cannot-run`, never a pass and no finding. Known
+  limits: a password the seed holds only as a hash is refused; the seed is read in the working tree, so a local
+  uncommitted edit counts as public; where the form posts to is not judged. The pages must be on the login's host and a
+  marker text must show on the first page too (review R1-1). Probed on 0.41.0: a changed `--action-policy` restarts
+  the browser and loses the login, so a session keeps one policy (`measure-form` for the measure).
 - **Test data is asked for when the human is there.** The planner names per demo step the data it needs; missing data
   is asked at the plan gate (in an interactive run by `/craft:plan`): generate it or not, which variations — business
   cases that hang together, never meaningless mutations. Generated data goes into the project's seed, where the

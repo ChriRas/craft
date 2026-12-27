@@ -156,7 +156,8 @@
   Plus `bash scripts/test-visual-measure.sh` (slice-113, D44) — the browser check's measurement:
   `scripts/visual-measure.sh` reads a slice plan's `<!-- craft:visual -->` block, judges the server and browser
   commands against the user's deny / ask rules, and measures horizontal overflow per page × width × mode with
-  agent-browser into `## Visual Evidence`; a check that cannot run reads `cannot-run`, never a pass. Against a stub
+  agent-browser into `## Visual Evidence`; a check that cannot run reads `cannot-run`, never a pass. Since slice-121 the
+  seed account's form login too (`scripts/visual-form-login.sh`: origin checked before anything is typed). Against a stub
   and in a real browser run (SKIP when agent-browser is unusable).
   Plus `bash scripts/test-visual-findings-state.sh` (slice-114, D44) — the browser check's judgement: the
   `ui-checker`'s round written by `scripts/visual-findings-state.sh` (helper clock, `V<c>-<n>` IDs, the verdict derived —
