@@ -149,7 +149,10 @@ D44 hands on to a building slice stands under its *Not decided here*.
 - **UI detection** — the stack-pack declares its UI paths (views, CSS, components), matched against the slice's diff; a
   plan field names the pages to check and overrides the match; without a pack only the plan field counts; in doubt the
   slice has a UI. A slice without a UI keeps D35 alone; a backend-only project's API / end-to-end tests take the
-  browser check's place. *Builds it:* `stack-pack-ui-hooks` (the pack field), `slice-visual-check` (the plan field, the match).
+  browser check's place. *Builds it:* `slice-visual-check` (the plan field), `stack-pack-ui-hooks` (the pack field and the
+  match) — slice-120: `references/ui.md` in every pack, read and matched by `scripts/ui-paths-state.sh`;
+  `visual-findings-state.sh land` holds a slice that touched a page its plan never names, `/craft:test` 5a asks. The
+  human's release (`- no visible change :: <reason>`) counts only when a1 logged it before the build.
 - **Evidence** — a helper writes `## Visual Evidence` into the slice plan: pages × widths (768 / 1024 / 1280 / 1920) ×
   modes (light / dark where both exist), measured overflow, findings, screenshot paths; screenshots in `.craft/visual/<id>/`, gitignored, never
   committed; the a5 digest shows one line per slice and one for the epic check. A visible layout defect is at least
@@ -186,7 +189,7 @@ D44 hands on to a building slice stands under its *Not decided here*.
   `missing: <business case>`, `seed: <business case> → <file>` with its `Seed:` sub-task; the grammar in
   `scripts/demo-steps-state.sh`); open data counts as `DEMO_OPEN` in `plan-gate-state.sh` and holds the plan gate like a
   `NEEDS-HUMAN:` line; `/craft:plan` step 3b asks; a3, `/craft:test` 5a and the `ui-checker` walk those steps. The plan
-  names the seed file until `stack-pack-ui-hooks` supplies a default (user, 2026-12-20).
+  names the seed file until `stack-pack-ui-hooks` supplies a default (user, 2026-12-20) — slice-120: the pack's `SEED=`.
 - **Demo** — `agent-browser --headed --input-mode smooth`, one chat line per step ("now: …, expected: …"), the recording
   kept as `.craft/visual/<epic>/demo.webm`; Claude in Chrome only when connected and wanted. *Builds it:*
   `acceptance-demo` — slice-119: `/craft:execute` → `a5-acceptance`, between the brief (`epic-digest.sh --brief`) and the

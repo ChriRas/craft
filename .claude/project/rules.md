@@ -27,7 +27,7 @@
   missing-tools abort — that abort is how prime reports an old bash; `scripts/test-prime-report.sh` runs both under a
   real `/bin/bash` 3.2 (slice-094).
 - **Test Framework:** none conventional — plugin integrity is checked with
-  `claude plugin validate .`. Thirty-nine standalone Bash harnesses cover what is
+  `claude plugin validate .`. Forty standalone Bash harnesses cover what is
   mechanically checkable; keep all green:
   `bash scripts/test-readonly-context.sh` (read-only guard + sync helper, incl.
   the guard↔helper normalizer agreement and the settings helpers' `GITIGNORED=` verdict for the
@@ -114,7 +114,10 @@
   `/craft:execute` a1 and the plan gate.
   Plus `bash scripts/test-stack-packs.sh` (slice-083, D43) — the stack-pack contract, defined once in its header and
   checked on every `skills/stack-*/` and the template `templates/stack-pack/`, plus `/craft:onboard`'s detection table
-  (coverage, precedence pairs, `none` last).
+  (coverage, precedence pairs, `none` last). Since slice-120 also C8: every pack's `references/ui.md` declaration.
+  Plus `bash scripts/test-ui-paths.sh` (slice-120, D44 → Which slices) — the UI-path match and its lock:
+  `scripts/ui-paths-state.sh` matches the pack's pages against what the slice changed, `visual-findings-state.sh land` holds a
+  slice that names none of them; the human's release and its log line, the way out by `[W]`, doubt, and the call sites.
   Plus `bash scripts/test-prime-report.sh` (slice-094, epic-007) — `/craft:prime`'s deterministic checks in one call:
   `prime-report.sh` maps the helpers' output to prime's status lines and `ACTION=` lines; every line variant is forced
   through stub helpers, plus the block order, read-only, mutated copies and a real run against this repo; since

@@ -395,7 +395,8 @@ bash scripts/test-worktree-kinds.sh
 # table: every shipped pack has a row, the declared precedence pairs hold (a signal before the framework it builds on),
 # stack-bash sits directly above `none`, which is last. Example regions are example-regions.sh's answer. Mutated copies
 # (each in a directory of its own) go red, legitimate edits (an optional ## Provisioning, a second pack with its own row,
-# a Finder .DS_Store) stay green, plus a positive control. Keep green.
+# a Finder .DS_Store) stay green, plus a positive control. Since slice-120 also C8: `references/ui.md` with a
+# `<!-- craft:ui -->` declaration scripts/ui-paths-state.sh can read, dated and sourced. Keep green.
 bash scripts/test-stack-packs.sh
 
 # Prime report — scripts/prime-report.sh (slice-094, epic-007) runs /craft:prime's deterministic checks in one call
@@ -551,7 +552,7 @@ bash scripts/test-visual-findings-state.sh
 # (pages united, an equal line once; a page named by another URL or a differing login / server / design line is a
 # `- conflict ::` line, which the epic measure reads as cannot-run), and scripts/visual-findings-state.sh gate is the lock
 # before a5: open without a block, or on a passing check / the human's `accept` newer than the epic branch's last commit
-# outside .claude/plans/ — with every slice's demo block carrying a `- Visual check:` line of a3's four forms; closed
+# outside .claude/plans/ — with every slice's demo block carrying a `- Visual check:` line of a3's five forms; closed
 # otherwise, with REASON=. Covers collect (placement above ## UX Demo Script, idempotency, union — light never dropped —, every conflict kind, none /
 # malformed writing nothing, a section without a block, a fenced decoy, CRLF, an unwritable plan, usage), gate against real
 # git fixtures (pass, older, a plans-only commit that does not age the check, fail, cannot-run, no check, accepted then
@@ -583,18 +584,28 @@ bash scripts/test-demo-steps-state.sh
 # Not shown by it: the demo in a visible window. Keep green.
 bash scripts/test-acceptance-demo.sh
 
+# UI paths — scripts/ui-paths-state.sh (slice-120, D44 → Which slices) is the one reader of a stack-pack's UI declaration
+# (`references/ui.md`: UI paths, asset build, seed location, layout-test tool; the grammar in its header) and matches it
+# against what a slice changed (uncommitted, untracked, committed under its `Slice:` footer). A slice that touched a page
+# and names none in a visual block is held by visual-findings-state.sh `land` (a3) and shown in /craft:test 5a; only the
+# human releases it — `- no visible change :: <reason>`, logged by a1 before any builder runs — or lands it with `[W]`.
+# Covers every STATE= against real git projects and the real packs, the release (unlogged, reworded, another slice's or
+# epic's, in an example), malformed declarations, a user's pack, doubt, read-only, usage, the call sites; mutated copies
+# go red. Keep green.
+bash scripts/test-ui-paths.sh
+
 # Run THIS working tree as the plugin for one session (replaces the installed craft@craft;
 # verified with Claude Code 2.1.270):
 claude --plugin-dir /path/to/this/repo
 ```
 
 This repo has no build tooling and no conventional test framework — it ships Markdown
-commands/skills, JSON manifests, and Bash hooks. The thirty-nine harnesses above are the
+commands/skills, JSON manifests, and Bash hooks. The forty harnesses above are the
 exception: they cover the `hooks/` + `scripts/` Bash surface, the phase-transition
 graph the command Markdown encodes, the published docs-site's sync with the
 plugin surface, the plugin runtime's drift from the working tree, the required toolchain,
 the CRAFT local-state gitignore, the handoff-marker lifecycle, the review findings record, the execute re-run state, the plan round trip of parallel worktree mode, the secrets guard, its onboarding helper, the secrets mask, the tracked plan's landing under protected main, the epic entry ↔ slice-ID link, the autopilot's plan gate, the autopilot's log, the autopilot's run-start briefing, the autopilot's epic-end digest, the epic close and its archive template, the autopilot's budget guard, the autopilot's cache guard, the auto slice flow's verdict, the auto flow's pause request, the choice-prompt sites' binding, which worktrees are CRAFT's, the stack-pack contract, prime's status lines, the one reader of a reference section, the statusline tap's wiring, the single declaration of the allowed model values, the
-single definition of what counts as an example rather than content, delete-safe closing, the autopilot's verification by command, the visual check's measurement, its judgement, the epic check's gate before the merge question, the demo steps' data, and the acceptance before the merge question.
+single definition of what counts as an example rather than content, delete-safe closing, the autopilot's verification by command, the visual check's measurement, its judgement, the epic check's gate before the merge question, the demo steps' data, the match of a slice's diff against its stack's pages, and the acceptance before the merge question.
 
 ## Dogfooding Is Not Self-Verification
 

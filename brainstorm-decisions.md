@@ -1621,6 +1621,12 @@ Decision:
   *Amended by slice-119 (`acceptance-demo`, user, 2026-12-25):* a third answer skips straight to the merge question and is
   logged — CRAFT cannot check whether the human clicked, so a visible skip beats a claimed click. The same choice in
   `/craft:test` 5a and the demo in Claude in Chrome are epic-009 entries of their own (`demo-in-test`, `demo-in-chrome`).
+  *Amended by slice-120 (`stack-pack-ui-hooks`, user, 2026-12-27):* the match of *Which slices* is a lock. Each pack
+  declares its UI paths, asset build, seed location and layout-test tool in `references/ui.md`; a slice whose diff touches
+  a UI path without naming a page does not land in an autopilot run, and `/craft:test` 5a shows the files and asks. Only
+  the human releases a change nobody can see, before the build (the plan's `- no visible change ::` line, logged at run
+  start) — *why not* the builder: it would argue its own check away. Without a pack, or with a user's pack that declares
+  nothing, only the plan counts; doubt holds. Layout tests are recommended, never installed.
 - *Not decided here:* the agent's final name and its prompt, the helpers' names and formats, the stack-pack field's
   syntax and the plan field's — the building slices settle them within these lines. Also handed on:
   - whether a check with Light findings only counts as passed for landing, and whether visual findings are recorded
