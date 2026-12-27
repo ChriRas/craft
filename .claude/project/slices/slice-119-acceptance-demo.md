@@ -70,8 +70,8 @@ defect the human finds is an `[N]` and a correction slice.
 
 ## Follow-ups
 
-- (human test, open) a live autopilot run on a UI project with `claude --plugin-dir`: `[C]`, `[S]` and a halted demo at a5
-  — pinned and run against a stub only.
+- (human test, open) a live autopilot run on a UI project with `claude --plugin-dir`: `[S]` and a halted demo at a5
+  — pinned and run against a stub only; `[C]` ran in a headless probe (Verification), not yet walked by a human.
 - `scripts/test-reference-sections.sh` (over ten minutes) and `scripts/test-model-enum.sh` (about 22 minutes) are slow on a
   loaded machine: the first reads every section of `references/execute.md` anew, seconds per read.
 
@@ -81,6 +81,9 @@ defect the human finds is an `[N]` and a correction slice.
   `test-acceptance-demo.sh`: 78 checks, a real headless browser run with a film that decodes.
 - Headless probe of a5 (Sonnet, a scratch project): brief → `[D]/[C]/[S]` → stop; `D` → both steps shown, `demo.webm`,
   browser and server closed, then the merge question.
+- Headless probe of `[C]` (2026-12-27, Sonnet, a scratch project with one scenario): server started, the click list
+  byte-equal, `click list` logged, then the merge question with the server still up; `Y` → merged, server stopped, port
+  free. The execute lock stayed `held` (`not_owner`): each `claude -p --resume` answer is a process of its own.
 - Phase 5: `[W]` by the user. Phase 8, round 1: one Heavy (R1-1, a server left by a dead session) and two Light findings,
   all fixed in-phase.
 
