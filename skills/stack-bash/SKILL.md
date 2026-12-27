@@ -57,6 +57,7 @@ Consult these for depth — read the one relevant to the work at hand:
   (BSD versus GNU userland), portability: POSIX sh and macOS `/bin/bash` 3.2, version guards.
 - `references/test-patterns.md` — bats-core layout and anatomy, `run` and assertions, stubs, gotchas, running, mutation self-tests,
   ShellCheck and shfmt as gates.
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 

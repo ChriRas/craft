@@ -61,6 +61,7 @@ Consult these for depth — read the one relevant to the work at hand:
 - `references/project-patterns.md` — Composer and `composer.json`, PSR-4 layout, dependency injection without a framework,
   configuration, entry points.
 - `references/test-patterns.md` — PHPUnit 13 unit and integration test patterns, data providers, test doubles, `phpunit.xml.dist`.
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 

@@ -32,6 +32,11 @@
 #       projects       qualifies the Stack defaults) and holds at least one `- ` entry: how to recognise
 #                      the older or alternative tools of the stack and their equivalent commands (D43
 #                      amended, slice-092). Its content is a review matter — prose is not checkable.
+#   C8  UI hooks       `references/ui.md` exists and carries a `<!-- craft:ui -->` declaration that
+#                      scripts/ui-paths-state.sh reads as DECL=ok (its header defines the grammar; the
+#                      template may keep placeholders), and a `> As of: <date>` with at least one source
+#                      line below it (slice-120, D44 → Which slices). A stack without pages says
+#                      `- ui :: none` — a missing file would read as "nobody thought about it".
 #
 # The Senior-Developer baseline (skills/senior-developer/SKILL.md) — the rule C7 rests on:
 #
@@ -63,15 +68,19 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(dirname "$SCRIPT_DIR")"
 REGIONS="$SCRIPT_DIR/example-regions.sh"
+UIPATHS="$SCRIPT_DIR/ui-paths-state.sh"
 [[ -f "$REGIONS" ]] || { echo "FATAL: not found: $REGIONS" >&2; exit 2; }
+[[ -f "$UIPATHS" ]] || { echo "FATAL: not found: $UIPATHS" >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { echo "FATAL: python3 not found" >&2; exit 2; }
+
+PACK_CACHE="$(mktemp -d)"; export PACK_CACHE; trap 'rm -rf "$PACK_CACHE"' EXIT
 
 # check <root> — the contract on <root>; prints PASS / FAIL lines, exit 0 when all pass.
 check() {
-  python3 - "$1" "$REGIONS" <<'PY'
-import datetime, os, re, subprocess, sys
+  python3 - "$1" "$REGIONS" "$UIPATHS" <<'PY'
+import datetime, hashlib, os, re, shutil, subprocess, sys, tempfile
 
-root, regions = sys.argv[1], sys.argv[2]
+root, regions, uipaths = sys.argv[1], sys.argv[2], sys.argv[3]
 REQUIRED = ["Stack", "Existing Projects", "Reference Files", "Build Order", "Anti-Patterns", "Sources"]
 MARKER = "<!-- craft:existing-toolchain -->"
 SKILL_MAX, REF_MAX = 120, 300
@@ -93,12 +102,31 @@ def bad(m):
     fails += 1
     print(f"  FAIL  {m}")
 
+def cached(kind, tool, paths, run):
+    """run()'s text, kept per file content and per version of the tool for this harness run only: the self-test checks
+    some fifty copies that differ in one file, and each helper call costs a process. A changed byte is a new key."""
+    h = hashlib.sha256(kind.encode())
+    for p in [tool, regions] + paths:
+        with open(p, "rb") as f:
+            h.update(hashlib.sha256(f.read()).digest())
+    keep = os.path.join(os.environ["PACK_CACHE"], h.hexdigest())
+    if os.path.isfile(keep):
+        with open(keep, encoding="utf-8", newline="") as f:
+            return f.read()
+    out = run()
+    with open(keep, "w", encoding="utf-8", newline="") as f:
+        f.write(out)
+    return out
+
 def content(path):
     """The file with example lines blanked (line count kept) — example-regions.sh decides."""
+    return cached("blank", regions, [path], lambda: blank(path)).split("\n")
+
+def blank(path):
     r = subprocess.run(["bash", regions, "blank", "markdown", path], capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(f"example-regions.sh failed on {path}: {r.stderr.strip()}")
-    return r.stdout.split("\n")
+    return r.stdout
 
 def nlines(path):
     with open(path, encoding="utf-8") as f:
@@ -186,6 +214,34 @@ def check_pack(label, d, skill, template):
             (ok if first.startswith("# ") else bad)(f"{label}: C3 references/{f} " + ("opens with a heading" if first.startswith("# ") else "does not open with a '# ' heading"))
             n = nlines(p)
             (ok if n <= REF_MAX else bad)(f"{label}: C4 references/{f} {n} lines" + ("" if n <= REF_MAX else f" — over the budget of {REF_MAX}"))
+    # C8 — the UI hooks: read by the one parser; the template is a copy with its placeholders filled
+    ui = os.path.join(d, "references", "ui.md" + sfx)
+    if not os.path.isfile(ui):
+        bad(f"{label}: C8 references/ui.md is missing — a stack without pages says '- ui :: none'")
+    else:
+        probe = d
+        if template:
+            probe = tempfile.mkdtemp()
+            os.mkdir(os.path.join(probe, "references"))
+            with open(ui, encoding="utf-8") as f, open(os.path.join(probe, "references", "ui.md"), "w", encoding="utf-8") as g:
+                g.write(PH.sub("x", f.read()))
+        def declare():
+            r = subprocess.run(["bash", uipaths, "declare", probe], capture_output=True, text=True)
+            return r.stdout or "REASON=" + r.stderr.strip()
+        out = cached("declare", uipaths, [os.path.join(probe, "references", "ui.md")], declare)
+        if template:
+            shutil.rmtree(probe)
+        got = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+        (ok if got.get("DECL") == "ok" else bad)(f"{label}: C8 UI declaration" + ("" if got.get("DECL") == "ok" else f" unreadable: {got.get('REASON') or got.get('DECL')}"))
+        ul = content(ui)
+        at = [i for i, l in enumerate(ul) if l.startswith("> As of: ")]
+        date = ul[at[0]][9:].strip() if at else ""
+        try:
+            fine = (template and PH.fullmatch(date)) or datetime.date.fromisoformat(date) <= datetime.date.today()
+        except ValueError:
+            fine = False
+        sourced = bool(at) and any(l.startswith("- ") for l in ul[at[0]:])
+        (ok if fine and sourced else bad)(f"{label}: C8 references/ui.md " + (f"has no valid '> As of:' date ('{date}')" if not fine else "dated, with a source" if sourced else "names no source below its date"))
     # C4 — SKILL.md budget
     n = nlines(path)
     (ok if n <= SKILL_MAX else bad)(f"{label}: C4 {skill} {n} lines" + ("" if n <= SKILL_MAX else f" — over the budget of {SKILL_MAX}"))
@@ -295,7 +351,7 @@ echo "== the contract on this tree"
 if check "$REPO"; then pass "this tree satisfies the stack-pack contract"; else fail "this tree breaks the stack-pack contract (lines above)"; fi
 
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP" "$PACK_CACHE"' EXIT
 
 # fixture — a fresh copy of everything the contract reads, in a directory of its own. It runs in a
 # command substitution (a subshell), so a counter would never advance there: mktemp names it instead.
@@ -356,6 +412,14 @@ red_fs() {
 }
 
 echo "== mutations that must go red"
+red "ui declaration gone"   "C8 UI declaration unreadable: marker_missing" "$L/references/ui.md" 's.replace("<!-- craft:ui -->\n", "", 1)'
+red "ui declaration in a fence" "C8 UI declaration unreadable: marker_missing" "$L/references/ui.md" 's.replace("<!-- craft:ui -->", "```\n<!-- craft:ui -->", 1).replace("\n\n## Notes", "\n```\n\n## Notes", 1)'
+red "ui line misspelt"      "C8 UI declaration unreadable: line:"  "$L/references/ui.md" 's.replace("- assets :: ", "- asset :: ", 1)'
+red "ui without seed"       "C8 UI declaration unreadable: no_seed_line" "$L/references/ui.md" 's.replace("- seed :: database/seeders/\n", "", 1)'
+red "ui undated"            "C8 references/ui.md has no valid"     "$L/references/ui.md" 's.replace("> As of: ", "> As at: ", 1)'
+red "ui without a source"   "C8 references/ui.md names no source"  "$L/references/ui.md" 's[:s.index("> As of: ")] + s[s.index("> As of: "):].split("\n")[0] + "\n"'
+red_fs "ui file missing"    "C8 references/ui.md is missing"       "mv $L/references/ui.md $L/ui.gone"
+red "template ui misspelt"  "C8 UI declaration unreadable: line:"  "templates/stack-pack/references/ui.md.template" 's.replace("- layout-test :: ", "- layouttest :: ", 1)'
 red "dmi removed"          "disable-model-invocation"   "$L/SKILL.md" 's.replace("disable-model-invocation: true\n", "", 1)'
 red "dmi false"            "disable-model-invocation"   "$L/SKILL.md" 's.replace("disable-model-invocation: true", "disable-model-invocation: false", 1)'
 red "name mismatch"        "C1 name"                    "$L/SKILL.md" 's.replace("name: stack-php-laravel", "name: stack-php-laravel2", 1)'

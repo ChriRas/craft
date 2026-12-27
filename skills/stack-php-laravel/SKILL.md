@@ -44,6 +44,7 @@ Consult these for depth — read the one relevant to the work at hand:
   code-quality checklist.
 - `references/framework-patterns.md` — Laravel and Filament structural patterns.
 - `references/test-patterns.md` — Pest unit and feature test patterns.
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 

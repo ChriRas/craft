@@ -69,12 +69,12 @@ Consult these for depth — read the one relevant to the work at hand:
 
 - `references/code-quality-standards.md` — PHP 8.2 to 8.5 idioms, Symfony essentials (DI, config, Doctrine, security,
   Messenger), error handling, PHPStan, PHP-CS-Fixer and the linters.
-- `references/resource-patterns.md` — entity or DTO (the criterion), providers and processors, operations, validation,
-  security, serialization, errors.
+- `references/resource-patterns.md` — entity or DTO, providers, processors, operations, validation, security, serialization, errors.
 - `references/query-patterns.md` — parameters and filters, extensions, pagination, eager loading, the `QUERY` operation.
 - `references/format-patterns.md` — content negotiation, JSON-LD / Hydra, OpenAPI, JSON:API, HAL, JSON Merge Patch.
 - `references/graphql-mercure.md` — the GraphQL endpoint and its separate security, Mercure updates and their tests.
 - `references/test-patterns.md` — `ApiTestCase`, the client, API assertions, database isolation, what to test per resource.
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 

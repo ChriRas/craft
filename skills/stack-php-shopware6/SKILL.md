@@ -73,6 +73,7 @@ Consult these for depth — read the one relevant to the work at hand:
 - `references/storefront-patterns.md` — Twig overrides, components, JS plugins, SCSS, themes and inheritance.
 - `references/administration-patterns.md` — modules, components, data and state, ACL, Meteor Admin SDK, SFC status.
 - `references/test-patterns.md` — PHPUnit unit and integration, Jest for Admin and Storefront, Playwright, CI order.
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 

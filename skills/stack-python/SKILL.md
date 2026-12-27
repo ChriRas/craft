@@ -69,11 +69,11 @@ first and follow what they declare:
 
 Consult these for depth — read the one relevant to the work at hand:
 
-- `references/code-quality-standards.md` — language idioms, typing, error handling, async basics, the code-quality checklist,
-  Ruff and mypy configuration.
+- `references/code-quality-standards.md` — idioms, typing, error handling, async basics, the checklist, Ruff and mypy configuration.
 - `references/project-patterns.md` — uv commands, `pyproject.toml`, the src layout, packaging and entry points, CLIs,
   configuration, scripts with inline metadata.
 - `references/test-patterns.md` — pytest layout and configuration, fixtures, parametrisation, mocking, async tests, coverage.
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 

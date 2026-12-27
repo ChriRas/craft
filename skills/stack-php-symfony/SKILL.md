@@ -65,12 +65,12 @@ Consult these for depth — read the one relevant to the work at hand:
 
 - `references/code-quality-standards.md` — PHP 8.2 to 8.5 idioms for Symfony code, the quality checklist, error handling,
   PHPStan, PHP-CS-Fixer and the framework linters.
-- `references/framework-patterns.md` — project layout, dependency injection and configuration, controllers and routing,
-  Messenger, Security, assets.
+- `references/framework-patterns.md` — project layout, DI and configuration, controllers, routing, Messenger, Security, assets.
 - `references/doctrine-patterns.md` — entities, repositories, migrations, transactions, N+1, DoctrineBundle 3 and ORM 3.
 - `references/twig-forms-patterns.md` — templates, Twig extensions, form types, validation constraints, CSRF.
 - `references/test-patterns.md` — PHPUnit, `KernelTestCase`, `WebTestCase`, the test database, login, mailer and Messenger
   assertions, `phpunit.dist.xml`.
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 

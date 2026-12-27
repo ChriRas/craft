@@ -1,0 +1,20 @@
+# UI Hooks — {{stack_title}}
+
+Where this stack keeps what a page shows. Planning reads it for the visual and demo blocks, the visual lock matches the
+paths against a slice's diff. The grammar is defined once, in the header of `scripts/ui-paths-state.sh`.
+
+<!-- craft:ui -->
+- ui :: {{glob_or_none}}
+- assets :: {{asset_build_command_or_none}}
+- seed :: {{seed_directory_or_none}}
+- layout-test :: {{browser_test_tool}} :: {{how_a_test_checks_a_width}}
+
+## Notes
+
+- {{what_differs_with_other_tools_of_the_stack}}
+
+## Sources
+
+> As of: {{ISO_date}}
+
+- {{source_title}} — {{https_url}} ({{what_this_source_backs}})

@@ -59,6 +59,7 @@ Consult these for depth — read the one relevant to the work at hand:
 - `references/frontend-patterns.md` — Smarty inheritance and blocks, `Theme.php`, LESS, jQuery plugins and the StateManager.
 - `references/backend-api-patterns.md` — ExtJS modules and overrides, backend components, ACL, REST resources and controllers.
 - `references/test-patterns.md` — PHPUnit 9.6 unit and kernel tests, characterization tests, what the platform does not carry.
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 

@@ -31,6 +31,7 @@ Consult these for depth — read the one relevant to the work at hand:
 - `references/code-quality-standards.md` — {{what_it_covers}}
 - `references/framework-patterns.md` — {{what_it_covers}}
 - `references/test-patterns.md` — {{what_it_covers}}
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 

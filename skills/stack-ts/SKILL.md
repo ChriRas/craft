@@ -65,6 +65,7 @@ Consult these for depth — read the one relevant to the work at hand:
   `package.json` (`exports`, `engines`, scripts), building a library, CLIs, running `.ts` files, CommonJS interop.
 - `references/test-patterns.md` — Vitest layout and configuration, tests, parametrisation, mocks and fake timers, async tests,
   coverage, type tests.
+- `references/ui.md` — UI paths, asset build, seed location, layout tests; read when planning a page, and by the visual lock.
 
 ## Build Order
 
