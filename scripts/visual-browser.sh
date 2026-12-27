@@ -23,7 +23,7 @@
 #       directory's ./agent-browser.json — the human's own config (a profile, autoConnect, cdp, restore) never
 #       applies (slice-114 review R1-1). Written afresh before every call, so a file written over it does not last.
 #       THE one definition: scripts/visual-measure.sh calls it. Exit 3 when <root>/.craft/visual/ does not exist.
-#   visual-browser.sh --action-policy <root> measure|checker|login|demo
+#   visual-browser.sh --action-policy <root> measure|measure-form|checker|login|demo
 #       (re)writes <root>/.craft/visual/action-policy-<kind>.json — agent-browser's action policy, `default: deny`
 #       with an allowlist of exactly the actions that kind issues — and prints its path (slice-115). THE one
 #       definition of the four lists: scripts/visual-measure.sh passes the `measure` one on every call, this wrapper the
@@ -48,7 +48,8 @@
 #       and output passed through. The login comes from the slice's own plan — the one <root>/.claude/plans/<slice-id>-*.md
 #       (none or several: refused) — as `scripts/visual-measure.sh --login` reads it, never from the caller: a block
 #       with a login line adds `--restore <key> --restore-save never --restore-check-text|url <value>` (a malformed one
-#       is refused). With a login, the call's output is held back until agent-browser's `restore: <status>` line on
+#       is refused); a `login :: form` line (slice-121) is typed in by scripts/visual-form-login.sh before the session's
+#       first call. With a restored login, the call's output is held back until agent-browser's `restore: <status>` line on
 #       stderr says `loaded`; any other status, or none, prints `SESSION=expired|missing|not-restored:<status>` and
 #       the `SAVE_CMD=` visual-measure.sh gives on stderr, and exits 5 — the page behind an expired session (a login
 #       form) never reaches the checker as if it were the slice's page. `close` alone passes with its own exit status: it
@@ -69,7 +70,8 @@
 # clipboard, `get value` / `attr` / `html`, `set credentials` / `headers`. Doubt is refusal.
 #
 # Exit: agent-browser's own status; 4 refused (stderr `REFUSED=<why>`, nothing ran); 5 the login's session not
-# restored (stderr `SESSION=` and `SAVE_CMD=`, stdout held back); 2 usage.
+# restored (stderr `SESSION=` and `SAVE_CMD=`, stdout held back), or its form login not done (`SESSION=login-<refused|
+# failed|lost>:<reason>`, no SAVE_CMD=); 2 usage.
 # Reads nothing secret, writes nothing but what agent-browser writes (a screenshot into the evidence directory).
 
 set -uo pipefail
@@ -94,23 +96,24 @@ neutral_config() { # neutral_config <root> — write the empty config, print its
 # judges, while a plain start is implicit and never judged (probed on 0.41.0, slice-115 Phase 5: visual-login.sh's
 # headed save was denied). It starts the browser and reads nothing.
 MEASURE_ACTIONS=(launch navigate waitforloadstate emulatemedia viewport evaluate screenshot close)
+MEASURE_FORM_ACTIONS=("${MEASURE_ACTIONS[@]}" wait waitforurl url fill press click)   # one policy per session: a changed one restarts the browser
 LOGIN_ACTIONS=(launch navigate wait waitforurl close)
 CHECKER_ACTIONS=(launch navigate snapshot click dblclick type fill press keyboard hover focus check uncheck select scroll
   scrollintoview wait waitforurl waitforloadstate back forward reload errors isvisible isenabled ischecked getbytext
   getbyrole getbylabel getbyplaceholder getbyalttext getbytitle getbytestid nth screenshot close gettext title url
   count boundingbox styles viewport emulatemedia)
 DEMO_ACTIONS=("${CHECKER_ACTIONS[@]}" recording_start recording_stop)
-action_policy() { # action_policy <root> <measure|checker|login|demo> — write the policy, print its path; 1 without .craft/visual/
+action_policy() { # action_policy <root> <measure|measure-form|checker|login|demo> — write the policy, print its path; 1 without .craft/visual/
   local root="$1" kind="$2" f list=() a sep=""
   [[ -d "$root/.craft/visual" ]] || return 1
-  case "$kind" in measure) list=("${MEASURE_ACTIONS[@]}") ;; checker) list=("${CHECKER_ACTIONS[@]}") ;; login) list=("${LOGIN_ACTIONS[@]}") ;; demo) list=("${DEMO_ACTIONS[@]}") ;; *) return 2 ;; esac
+  case "$kind" in measure) list=("${MEASURE_ACTIONS[@]}") ;; measure-form) list=("${MEASURE_FORM_ACTIONS[@]}") ;; checker) list=("${CHECKER_ACTIONS[@]}") ;; login) list=("${LOGIN_ACTIONS[@]}") ;; demo) list=("${DEMO_ACTIONS[@]}") ;; *) return 2 ;; esac
   f="$root/.craft/visual/action-policy-$kind.json"
   { printf '{"default":"deny","allow":['; for a in "${list[@]}"; do printf '%s"%s"' "$sep" "$a"; sep=","; done; printf ']}\n'; } > "$f" || return 1
   printf '%s\n' "$f"
 }
 
 if [[ "${1:-}" == --action-policy ]]; then
-  [[ -n "${2:-}" && -d "$2" && "${3:-}" =~ ^(measure|checker|login|demo)$ ]] || { echo "usage: visual-browser.sh --action-policy <root> measure|checker|login|demo" >&2; exit 2; }
+  [[ -n "${2:-}" && -d "$2" && "${3:-}" =~ ^(measure|measure-form|checker|login|demo)$ ]] || { echo "usage: visual-browser.sh --action-policy <root> measure|measure-form|checker|login|demo" >&2; exit 2; }
   action_policy "$(cd "$2" && pwd -P)" "$3" || { echo "ERROR=no_visual_dir" >&2; exit 3; }
   exit 0
 fi
@@ -126,7 +129,7 @@ if [[ "${1:-}" == --neutral-config ]]; then
   exit 0
 fi
 
-usage() { echo "usage: visual-browser.sh --dropped-env | --neutral-config <root> | --action-policy <root> measure|checker|login|demo | [--demo] --project <root> --slice <slice-id> -- <command> [args…]" >&2; exit 2; }
+usage() { echo "usage: visual-browser.sh --dropped-env | --neutral-config <root> | --action-policy <root> measure|measure-form|checker|login|demo | [--demo] --project <root> --slice <slice-id> -- <command> [args…]" >&2; exit 2; }
 refuse() { echo "REFUSED=$1" >&2; exit 4; }
 
 PROJECT="" SLICE="" DEMO=""
@@ -226,9 +229,10 @@ plans=()
 for p in "$PROJECT/.claude/plans/$SLICE"-*.md; do [[ -f "$p" ]] && plans+=("$p"); done
 [[ ${#plans[@]} -eq 1 ]] || refuse "slice_plan:${#plans[@]}_plans_for_$SLICE"
 lg="$(bash "$SCRIPT_DIR/visual-measure.sh" --login --project "$PROJECT" "${plans[0]}" 2>/dev/null)"
-login=() save_cmd=""
+login=() save_cmd="" form_login=""
 case "$(sed -n 's/^LOGIN=//p' <<< "$lg" | head -n 1)" in
   none) ;;
+  form) form_login=1 ;;
   restore)
     key="$(sed -n 's/^LOGIN_KEY=//p' <<< "$lg" | head -n 1)"; check="$(sed -n 's/^LOGIN_CHECK=//p' <<< "$lg" | head -n 1)"
     value="$(sed -n 's/^LOGIN_VALUE=//p' <<< "$lg" | head -n 1)"; save_cmd="$(sed -n 's/^SAVE_CMD=//p' <<< "$lg" | head -n 1)"
@@ -249,11 +253,36 @@ done
 unset_args=()
 for v in "${DROPPED_ENV[@]}"; do unset_args+=(-u "$v"); done
 cd "$EVDIR" || refuse "no_evidence_dir"
-[[ ${#login[@]} -eq 0 ]] && exec env "${unset_args[@]}" "${full[@]}"
+
+# A form login (slice-121): scripts/visual-form-login.sh logs the session in before its first call, and answers at once
+# when it is logged in already. A login that is not ok holds the call back, like a session that was not restored.
+if [[ -n "$form_login" && "$cmd" != close ]]; then
+  fl="$(env "${unset_args[@]}" bash "$SCRIPT_DIR/visual-form-login.sh" --project "$PROJECT" "${plans[0]}" -- \
+    --config "$CONFIG" --action-policy "$POLICY" --session "$SESSION" "${window[@]}" </dev/null 2>/dev/null)"
+  if ! grep -qx 'LOGIN=ok' <<< "$fl"; then
+    state="$(sed -n 's/^LOGIN=//p' <<< "$fl" | head -n 1)"
+    echo "SESSION=login-${state:-failed}:$(sed -n 's/^REASON=//p' <<< "$fl" | head -n 1)" >&2
+    exit 5
+  fi
+else
+  form_login=""
+fi
+[[ ${#login[@]} -eq 0 && -z "$form_login" ]] && exec env "${unset_args[@]}" "${full[@]}"
 
 # With a login: the output reaches the caller only when agent-browser restored the session with its marker.
 errf="$(mktemp)"; trap 'rm -f "$errf"' EXIT
 out="$(env "${unset_args[@]}" "${full[@]}" 2>"$errf")"; rc=$?
+if [[ -n "$form_login" ]]; then
+  # a browser that restarted under a running session is logged out: its page is held back too (review R1-2)
+  if grep -q '^\[agent-browser\].*launched browser' "$errf"; then
+    env "${unset_args[@]}" agent-browser --config "$CONFIG" --action-policy "$POLICY" --session "$SESSION" "${window[@]}" close >/dev/null 2>&1
+    echo "SESSION=login-lost:browser_restarted" >&2
+    exit 5
+  fi
+  [[ -n "$out" ]] && printf '%s\n' "$out"
+  cat "$errf" >&2
+  exit "$rc"
+fi
 status="$(sed -n 's/^\[agent-browser\].*restore: \([a-z_]*\).*/\1/p' "$errf" | tail -n 1)"
 if [[ "$status" != loaded && "$cmd" != close ]]; then   # closing shows no page: its own exit status counts
   case "$status" in loaded_but_invalid) echo "SESSION=expired:$key" >&2 ;; missing) echo "SESSION=missing:$key" >&2 ;;

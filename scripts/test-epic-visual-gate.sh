@@ -111,6 +111,16 @@ collect "$G" 904 >/dev/null; out="$(collect "$G" 905)"; out2="$(collect "$G" 906
 grep -qx -- '- login :: restore k1 check-text "Hi"' "$G/$EPIC_REL" && grep -q -- '- conflict :: slice-905: another login line' "$G/$EPIC_REL" \
   && grep -qx -- '- design :: https://d/1' "$G/$EPIC_REL" && grep -q -- '- conflict :: slice-906: another design reference' "$G/$EPIC_REL" \
   && ok "a second login / design line → a conflict each; the first is kept, a new design line taken while none stood" || bad "collect login/design (got: $out / $out2)"
+FORM='- login :: form http://localhost/login :: "#e" = "a@b.test" :: "#p" = "s3ed-pw" :: seed seed/u.php :: submit "#go" :: check-text "Hi"'
+FORM2='- login :: form http://localhost/signin :: "#e" = "a@b.test" :: "#p" = "s3ed-pw" :: seed seed/u.php :: check-url **/home'
+FF="$(epic_fixture)"
+slice_plan "$FF" 907 '- page a :: http://localhost/' "$FORM"; slice_plan "$FF" 908 '- page b :: http://localhost/b' "$FORM"; slice_plan "$FF" 909 '- page c :: http://localhost/c' "$FORM2"
+collect "$FF" 907 >/dev/null; out="$(collect "$FF" 908)"; out2="$(collect "$FF" 909)"
+[[ "$(grep -cxF -- "$FORM" "$FF/$EPIC_REL")" == 1 && "$(field "$out" COLLECT)" != conflict && "$(field "$out2" COLLECT)" == conflict ]] \
+  && grep -qxF -- '- conflict :: slice-909: another login line (form http://localhost/signin)' "$FF/$EPIC_REL" \
+  && ok "a form login (slice-121) → carried word for word, an equal one once, another one a conflict without its password" || bad "collect form (got: $out / $out2)"
+FF="$(epic_fixture)"; slice_plan "$FF" 909 '- page c :: http://localhost/c' "$FORM2"; collect "$FF" 909 >/dev/null
+grep -qxF -- "$FORM2" "$FF/$EPIC_REL" && ok "… its check-url form too" || bad "collect form check-url"
 M2="$(epic_fixture)"
 slice_plan "$M2" 911 '- page a :: http://x/a'; slice_plan "$M2" 912 '- page b :: http://x/b' '- modes :: dark'
 collect "$M2" 911 >/dev/null; collect "$M2" 912 >/dev/null

@@ -474,6 +474,17 @@ printf '%s\t%s\n' "$PWD" "$*" >> "${STUB_LOG:?}"
 st="${STUB_RESTORE_STATUS:-loaded}"
 [[ " $* " == *" --restore "* && "$st" != none ]] && echo "[agent-browser] restore: $st" >&2
 [[ " $* " == *" get text "* ]] && echo "PAGE-TEXT"
+[[ -n "${STUB_LAUNCHED:-}" && " $* " != *" --json "* ]] && echo "[agent-browser] launched browser" >&2
+[[ -n "${STUB_SLOW_LOGIN:-}" && " $* " == *" fill "* ]] && sleep 1
+# a form login (slice-121): the session runs from the first call that opens a page until close
+case " $* " in
+  *" session list "*) printf '{"success":true,"data":{"sessions":[%s]}}\n' "$(cat "$STUB_LOG.sess" 2>/dev/null)" ;;
+  *" get url "*) echo '{"success":true,"data":{"url":"http://127.0.0.1:9/login"}}' ;;
+  *" --json wait "*" --timeout 3000 "*) echo '{"success":false,"error":"Wait timed out"}'; exit 1 ;;
+  *" --json wait "*) [[ -n "${STUB_NO_MARKER:-}" ]] && { echo '{"success":false,"error":"Wait timed out"}'; exit 1; }; echo '{"success":true}' ;;
+  *" close "*) rm -f "$STUB_LOG.sess"; echo '{"success":true}' ;;
+  *" --json "*) echo '"craft-ui-checker-slice-900"' > "$STUB_LOG.sess"; echo '{"success":true}' ;;
+esac
 exit 0
 STUB
 chmod +x "$SB/agent-browser"
@@ -567,7 +578,7 @@ out="$(vb "$G" snapshot)"; rc=$?
 [[ $rc -eq 4 ]] && has "$out" "no_evidence_dir" && ok "no measured evidence directory → refused" || bad "no evdir (rc=$rc out=$out)"
 
 echo "== visual-browser.sh: the action policies (slice-115)"
-for k in measure checker login; do
+for k in measure measure-form checker login demo; do
   out="$(bash "$VB" --action-policy "$F" "$k")"; rc=$?
   pj="$(cat "$out" 2>/dev/null)"
   [[ $rc -eq 0 && "$out" == "$(cd "$F" && pwd -P)/.craft/visual/action-policy-$k.json" ]] \
@@ -575,6 +586,8 @@ for k in measure checker login; do
     && ! has "$pj" '"cookies' && ! has "$pj" '"storage' && ! has "$pj" '"state' \
     && ok "--action-policy $k → default deny, an allowlist with close, no cookies / storage / state action" || bad "policy $k (rc=$rc: $pj)"
 done
+! has "$(cat "$F/.craft/visual/action-policy-measure.json")" '"fill"' && has "$(cat "$F/.craft/visual/action-policy-measure-form.json")" '"fill"' \
+  && ok "only a measure with a form login may type (measure-form)" || bad "fill placement"
 has "$(cat "$F/.craft/visual/action-policy-measure.json")" '"evaluate"' && ! has "$(cat "$F/.craft/visual/action-policy-checker.json")" '"evaluate"' \
   && ! has "$(cat "$F/.craft/visual/action-policy-login.json")" '"evaluate"' \
   && ok "only the measure's policy holds evaluate (its own fixed script); the checker and the login never run script" || bad "evaluate placement"
@@ -616,6 +629,28 @@ done
 login_plan "$L" '- login :: restore myapp-dev'
 : > "$L/log"; out="$(vb "$L" snapshot)"; rc=$?
 [[ $rc -eq 4 && ! -s "$L/log" ]] && has "$out" "REFUSED=login:malformed" && ok "a login line without a marker → refused, nothing ran" || bad "malformed login (rc=$rc out=$out)"
+mkdir -p "$L/seed"; echo "demo@example.test / s3ed-pw" > "$L/seed/users.txt"; git -C "$L" init -q; git -C "$L" add seed/users.txt
+login_plan "$L" '- login :: form http://127.0.0.1:9/login :: "#email" = "demo@example.test" :: "#password" = "s3ed-pw" :: seed seed/users.txt :: check-text "Sign out"'
+: > "$L/log"; out="$(STUB_NO_MARKER=1 vb "$L" get text @e1)"; rc=$?
+[[ $rc -eq 5 && ! -f "$L/log.sess" ]] && has "$out" "SESSION=login-failed:marker_not_shown" && ! has "$out" "PAGE-TEXT" && ! has "$out" "SAVE_CMD" && ! has "$out" "s3ed-pw" \
+  && ok "form login failed → exit 5, SESSION=login-failed:…, no page, no save command, the session closed" || bad "form failed (rc=$rc out=$out)"
+: > "$L/log"; out="$(vb "$L" get text @e1)"; rc=$?; n1="$(grep -c ' fill ' "$L/log")"; out2="$(vb "$L" get text @e2)"
+[[ $rc -eq 0 && "$n1" == 2 && "$(grep -c ' fill ' "$L/log")" == 2 ]] && has "$out" "PAGE-TEXT" && has "$out2" "PAGE-TEXT" && ! has "$(cat "$L/log")" "--restore" \
+  && ok "form login → typed before the session's first call, never again while it runs" || bad "form once (rc=$rc n1=$n1 out=$out)"
+[[ "$(grep -v 'session list' "$L/log" | grep -oE -- '--action-policy [^ ]+ --session [^ ]+' | sort -u | grep -c .)" == 1 ]] \
+  && ok "… one policy and session on the login's calls and the checker's" || bad "form flags differ: $(cat "$L/log")"
+: > "$L/log"; out="$(STUB_LAUNCHED=1 vb "$L" get text @e1)"; rc=$?
+[[ $rc -eq 5 && ! -f "$L/log.sess" ]] && has "$out" "SESSION=login-lost:browser_restarted" && ! has "$out" "PAGE-TEXT" \
+  && ok "a browser that restarted under the session → exit 5, SESSION=login-lost, no page, the session closed (R1-2)" || bad "login lost (rc=$rc out=$out)"
+: > "$L/log"; STUB_SLOW_LOGIN=1 vb "$L" get text @e1 >"$L/o1" & p1=$!; sleep 1.5; out2="$(vb "$L" get text @e2)"; wait "$p1"
+[[ "$(grep -c ' fill ' "$L/log")" == 2 && "$(grep -n ' get text ' "$L/log" | head -n 1 | cut -d: -f1)" -gt "$(grep -n ' fill ' "$L/log" | tail -n 1 | cut -d: -f1)" ]] \
+  && has "$out2" "PAGE-TEXT" && ok "a second first call waits for the running login (R1-2)" || bad "parallel first calls: $(cut -f2 "$L/log" | sed 's/.*slice-900 //')"
+printf '' > "$L/.craft/visual/slice-900/craft-ui-checker-slice-900.login"; : > "$L/log"; vb "$L" get text @e1 >/dev/null
+[[ "$(grep -c ' fill ' "$L/log")" == 2 ]] && grep -q ' close$' "$L/log" && ok "a session whose login was cut off → closed and logged in anew (R1-2)" || bad "cut-off login"
+vb "$L" close >/dev/null; : > "$L/log"; vb "$L" close >/dev/null
+! has "$(cat "$L/log")" " fill " && ok "close never logs in" || bad "close logged in"
+vb "$L" snapshot >/dev/null; [[ "$(grep -c ' fill ' "$L/log")" == 2 ]] && ok "a session closed since → logged in anew" || bad "form after close"
+vb "$L" close >/dev/null
 login_plan "$L" -
 : > "$L/log"; out="$(vb "$L" snapshot)"; rc=$?
 [[ $rc -eq 0 ]] && ! has "$(cat "$L/log")" "--restore" && ok "a block without a login → no restore flag" || bad "no login (rc=$rc log=$(cat "$L/log"))"

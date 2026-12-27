@@ -45,12 +45,14 @@ disagree (a label, a value, a navigation that no longer leads where a step expec
 
 ### 1. An expired session stops you
 
-A block with a `- login ::` line names a session the human saved once (`scripts/visual-login.sh`); the wrapper
-restores it on every call by itself — from the slice plan, never from you — and checks its logged-in marker. You pass
+A block with a `- login :: restore` line names a session the human saved once (`scripts/visual-login.sh`), one with
+`- login :: form` the project's seed account, which the wrapper types into the login page itself; the wrapper
+restores the session, or logs in before your first call, by itself — from the slice plan, never from you — and checks its logged-in marker (a form login's once, at the login). You pass
 no login flag, never log in, never type a password. When a wrapper call exits 5 with `SESSION=` on stderr, the
 session is gone (expired, logged out or never saved): write the single line
 `- cannot-run · the login's session is not restored (<the SESSION= value>) — the human saves it again` to your checker
-file and return; the call's output was held back, so judge nothing from it.
+file and return; the call's output was held back, so judge nothing from it. For a `SESSION=login-…` value the line is
+`- cannot-run · the seed account's form login did not work (<the SESSION= value>)` instead: there is no session to save.
 
 ### 2. Answer every measured finding
 

@@ -37,7 +37,10 @@
 > For a slice that changes a page (D44): a marker line `<!-- craft:visual -->`, then the pages to measure, e.g.
 > `- page list :: http://localhost:8000/invoices` — optional `- modes :: light, dark`,
 > `- login :: restore <key> check-text "<text only the logged-in first page shows>"` (or `check-url <glob>`; the session
-> saved once with `scripts/visual-login.sh save`), `- server :: <command> :: <ready-url>` and `- design :: <path or URL>`
+> saved once with `scripts/visual-login.sh save`) — or, for the project's public, local seed account, `- login :: form
+> <login url> :: "<user field>" = "<user>" :: "<password field>" = "<password>" :: seed <tracked seed file> :: check-text "…"`,
+> typed anew for every check, so nothing expires (pages on the login's host; the text shows after the login and on the first
+> page) —, `- server :: <command> :: <ready-url>` and `- design :: <path or URL>`
 > (a design reference). The grammar is defined once, in the header of `scripts/visual-measure.sh`, which measures each
 > page's horizontal overflow at 768 / 1024 / 1280 / 1920 px and writes `## Visual Evidence`; `/craft:test` 5a then has
 > the `ui-checker` agent judge the pages.

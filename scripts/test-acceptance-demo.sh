@@ -70,6 +70,15 @@ st="${STUB_RESTORE_STATUS:-loaded}"
 [[ -n "${STUB_SLOW:-}" && " $* " == *"$STUB_SLOW"* ]] && sleep 2
 if [[ -n "${STUB_FAIL:-}" && " $* " == *" $STUB_FAIL"* ]]; then echo "✗ ${STUB_WHY:-stub failure}" >&2; exit 1; fi
 if [[ " $* " == *" record start "* ]]; then a="$*"; a="${a##* record start }"; echo film > "${a% --cursor}"; fi
+# a form login (slice-121): the session is listed from its first call until close
+case " $* " in
+  *" session list "*) printf '{"success":true,"data":{"sessions":[%s]}}\n' "$(cat "$STUB_LOG.sess" 2>/dev/null)" ;;
+  *" get url "*) echo '{"success":true,"data":{"url":"http://127.0.0.1:9/login"}}' ;;
+  *" --json wait "*" --timeout 3000 "*) echo '{"success":false}'; exit 1 ;;
+  *" --json wait "*) [[ -n "${STUB_NO_MARKER:-}" ]] && { echo '{"success":false}'; exit 1; }; echo '{"success":true}' ;;
+  *" close "*) rm -f "$STUB_LOG.sess" ;;
+  *" --json "*) echo '"craft-demo-epic-900"' > "$STUB_LOG.sess"; echo '{"success":true}' ;;
+esac
 [[ " $* " == *" snapshot "* ]] && echo "- button \"Mark paid\" [ref=e1]"
 exit 0
 STUB
@@ -194,6 +203,15 @@ has "$(field "$out" SAVE_CMD)" "visual-login.sh" && ok "… with the command tha
 closed_all "after an expired login"
 expect "a live login → started" "$(field "$(start)" DEMO)" started
 has "$(cat "$F/log")" "--restore demo-key --restore-save never" && ok "… the session restored, never saved over" || bad "restore flags"
+demo stop >/dev/null
+new_project yes '- login :: form http://127.0.0.1:9/login :: "#email" = "demo@example.test" :: "#password" = "s3ed-pw" :: seed seed/users.txt :: check-text "Sign out"'
+mkdir -p "$F/seed"; echo "demo@example.test / s3ed-pw" > "$F/seed/users.txt"; git -C "$F" init -q; git -C "$F" add seed/users.txt
+out="$(STUB_NO_MARKER=1 start)"
+expect "a failed form login → cannot-run, no save command" "$out" "DEMO=cannot-run
+REASON=session:login-failed:marker_not_shown"
+closed_all "after a failed form login"
+: > "$F/log"; expect "a form login → started" "$(field "$(start)" DEMO)" started
+expect "… typed once, before the recording starts" "$(grep -oE ' (fill #[a-z]+|record start) ' "$F/log" | tr -d ' \n')" "fill#emailfill#passwordrecordstart"
 demo stop >/dev/null
 for a in "start" "step" "stop extra" "play"; do read -r -a argv <<< "$a"
   bash "$D" "${argv[0]}" --project "$F" --plan "$EPIC" "${argv[@]:1}" >/dev/null 2>&1; expect "usage: $a" "$?" 2; done

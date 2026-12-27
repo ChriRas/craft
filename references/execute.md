@@ -1058,7 +1058,7 @@ only from its step 0 or 5. Commands below: `<v>` is `bash "<plugin-root>/scripts
    blocks: for findings, the acceptance — `<f> accept --project "<project-root>" --plan <epic-plan>`, which they run
    as `! <command>` when they take them as they are — or a correction slice they plan (`/craft:plan`, an entry of this
    epic); for a `- conflict ::` line, the epic block to edit (keep the right line, drop the conflict line); for an
-   expired login, the `SAVE_CMD=`; for a `PGID=`, that process group; for `slice_unchecked` / `branch_unreadable`,
+   expired login, the `SAVE_CMD=`; for a `login_…` reason, the plan's login line, the seed or the app to fix; for a `PGID=`, that process group; for `slice_unchecked` / `branch_unreadable`,
    the demo block's `- Visual check:` line or the branch to fix — no acceptance opens those. Then the re-run,
    `/craft:execute <epic-NNN> --autopilot`. Release the lock (step 1) — nothing asked, nothing merged.
 

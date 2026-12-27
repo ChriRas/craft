@@ -41,6 +41,19 @@
 #                                              0.41.0): `missing` → cannot-run session_missing:<key>,
 #                                              `loaded_but_invalid` → session_expired:<key>, anything else or none →
 #                                              session_not_restored:<key>:<status>, each with SAVE_CMD=
+#   - login :: form <url> :: "<user field>" = "<user>" :: "<password field>" = "<password>" :: seed <file> [:: submit "<button>"] :: check-text "<text>"
+#                                              or … :: check-url <glob> — one line, in place of `restore` (slice-121):
+#                                              the project's public, local seed account, typed into the form at <url>
+#                                              at the start of every browser session, so nothing is saved and nothing
+#                                              expires. The fields and the button are CSS selectors; every quoted part
+#                                              is in double quotes with no `"` inside (`input[name='email']`); <file>
+#                                              is the tracked seed file that holds user and password word for word.
+#                                              Every http(s) page is on the login's host (localhost is not 127.0.0.1);
+#                                              the marker text shows after the login and on the first page.
+#                                              scripts/visual-form-login.sh checks that origin and logs in — its
+#                                              header lists each reason; one that is not `ok` → cannot-run
+#                                              login_refused:<reason> or login_failed:<reason>; a browser that
+#                                              restarted during the run → cannot-run login_lost:<page>
 #   - server :: <command> :: <ready-url>       optional, once; judged against the user's deny / ask rules first
 #                                              (scripts/permission-rule-match.sh), run by `bash -c` from the
 #                                              project root in its own process group, ready when <ready-url>
@@ -99,7 +112,9 @@
 #       parses the block only — nothing runs, nothing is written — and prints the login, THE one reading of the
 #       grammar for scripts/visual-browser.sh: `LOGIN=none` (no block or no login line), `LOGIN=malformed` with
 #       REASON=, or `LOGIN=restore`, `LOGIN_KEY=<key>`, `LOGIN_CHECK=text|url`, `LOGIN_VALUE=<text or glob>`,
-#       `LOGIN_URL=<the first page's URL>`, `SAVE_CMD=<command>`. Exit 0.
+#       `LOGIN_URL=<the first page's URL>`, `SAVE_CMD=<command>`; or `LOGIN=form` with LOGIN_URL=, LOGIN_CHECK=, LOGIN_VALUE=,
+#       LOGIN_FORM_URL=, LOGIN_USER_FIELD=, LOGIN_USER=, LOGIN_PASSWORD_FIELD=, LOGIN_SEED= and LOGIN_SUBMIT= (empty:
+#       Enter). `--with-password` (scripts/visual-form-login.sh) adds LOGIN_PASSWORD=. Exit 0.
 #
 #   visual-measure.sh --collect <epic-plan> --project <root> <slice-plan>
 #       (slice-117, D44 → Evidence) a3 carries a landed slice's block into its epic plan, so the epic check before a5
@@ -160,7 +175,8 @@ COLLECT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --project) PROJECT="${2:-}"; shift 2 ;;
-    --login) LOGIN_ONLY=yes; shift ;;
+    --login) [[ "$LOGIN_ONLY" != no ]] || LOGIN_ONLY=yes; shift ;;
+    --with-password) LOGIN_ONLY=password; shift ;;
     --collect) COLLECT="${2:-}"; [[ -n "$COLLECT" ]] || { echo "ERROR=missing_epic_plan" >&2; exit 2; }; shift 2 ;;
     --serve) SERVE="${2:-}"; [[ "$SERVE" == start || "$SERVE" == stop ]] || { echo "ERROR=serve_not_start_or_stop" >&2; exit 2; }; shift 2 ;;
     --*) echo "ERROR=unknown_argument:$1" >&2; exit 2 ;;
@@ -206,7 +222,8 @@ python3 - "$PLAN" "$BLANKED" "$PROJECT" "$SCRIPT_DIR" "$LOGIN_ONLY" "$SERVE" "$C
 import datetime, json, os, re, shlex, shutil, signal, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 plan, blanked, project, script_dir, login_only, SERVE, COLLECT, epic_blanked = sys.argv[1:9]
-login_only = login_only == "yes"
+with_password = login_only == "password"
+login_only = login_only != "no"
 
 # An internal error is doubt: it reads cannot-run (with a round once the plan is parsed) and exits 0 like every run
 # that prints RESULT= — never a missing RESULT= a caller could misread. Installed first, so a plan that cannot be
@@ -256,6 +273,9 @@ CALL_TIMEOUT = 90
 PAGE_RE = re.compile(r"- page ([a-z0-9][a-z0-9-]*) :: (\S+)")
 MODES_RE = re.compile(r"- modes :: (.+)")
 LOGIN_RE = re.compile(r'- login :: restore ([A-Za-z0-9][A-Za-z0-9._-]{0,31}) (?:check-text "([^"\x00-\x1f]+)"|check-url (\S+))')
+Q = r'"([^"\x00-\x1f]+)"'
+LOGIN_FORM_RE = re.compile(r"- login :: form (https?://\S+) :: %s = %s :: %s = %s :: seed (\S+)(?: :: submit %s)? :: (?:check-text %s|check-url (\S+))"
+                           % (Q, Q, Q, Q, Q, Q))
 LOGIN_ANY_RE = re.compile(r"- login :: .*")
 SERVER_RE = re.compile(r"- server :: (.+?) :: (\S+)")
 DESIGN_RE = re.compile(r"- design :: (\S+)")
@@ -295,6 +315,12 @@ m = re.search(r"(?m)^> (?:Slice|Epic)-ID:\s*(\S+)", original)
 SLICE_ID = re.sub(r"[^a-z0-9-]", "-", (m.group(1) if m else os.path.splitext(os.path.basename(plan))[0]).lower())
 
 # --- parse: the marker inside ## Test Strategy, then the run of `- ` lines ------------------------
+def host_of(url):
+    try:
+        return (urllib.parse.urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
 def parse_block(lines):
     # the one reading of the grammar: (pages, modes or None, login, server, design, conflicts, reasons, markers,
     # (first, end) line indexes of the block — the marker through its last `- ` line — or None)
@@ -317,7 +343,7 @@ def parse_block(lines):
         while j < len(lines) and lines[j].rstrip("\r").startswith("- "):
             text = lines[j].rstrip("\r")
             mp, mm, ml, ms = PAGE_RE.fullmatch(text), MODES_RE.fullmatch(text), LOGIN_RE.fullmatch(text), SERVER_RE.fullmatch(text)
-            md = DESIGN_RE.fullmatch(text)
+            md, mf = DESIGN_RE.fullmatch(text), LOGIN_FORM_RE.fullmatch(text)
             if mp:
                 name, url = mp.group(1), mp.group(2)
                 if any(p[0] == name for p in pages):
@@ -335,6 +361,15 @@ def parse_block(lines):
                     reasons.append("malformed:second_login_line_%d" % (j + 1))
                 login = {"key": ml.group(1), "check": "text" if ml.group(2) is not None else "url",
                          "value": ml.group(2) if ml.group(2) is not None else ml.group(3)}
+            elif mf:
+                if login is not None:
+                    reasons.append("malformed:second_login_line_%d" % (j + 1))
+                g = mf.groups()
+                login = {"form": g[0], "user_field": g[1], "user": g[2], "password_field": g[3], "password": g[4],
+                         "seed": g[5], "submit": g[6] or "", "check": "text" if g[7] is not None else "url",
+                         "value": g[7] if g[7] is not None else g[8]}
+            elif text.startswith("- login :: form "):
+                reasons.append("malformed:login_form_line_%d" % (j + 1))
             elif LOGIN_ANY_RE.fullmatch(text):
                 # the old `restore <key>` without a logged-in marker, check-fn, or another shape (slice-115)
                 reasons.append("malformed:login_line_%d_needs_check-text_or_check-url" % (j + 1))
@@ -357,6 +392,11 @@ def parse_block(lines):
             j += 1
         if not pages and not any(r.startswith("malformed:line") for r in reasons):
             reasons.append("malformed:no_pages")
+        if login and login.get("form"):
+            # A cookie belongs to its host: a page on another one is logged out, whatever the login said (review R1-1).
+            for name, url in pages:
+                if not url.startswith("file://") and host_of(url) != host_of(login["form"]):
+                    reasons.append("malformed:login_host_differs_from_page_%s" % name)
         block = set(range(markers[0], j))
         for k in ts_lines:
             if k not in block and SHAPED_RE.match(lines[k]):
@@ -371,7 +411,8 @@ modes = modes or ["light"]
 
 # What the human runs to save the session again: THE one definition, printed as SAVE_CMD= with every session_*
 # reason here and by --login for scripts/visual-browser.sh.
-if login and pages and not reasons:
+FORM = bool(login and login.get("form"))
+if login and not FORM and pages and not reasons:
     SAVE_CMD = " ".join(shlex.quote(a) for a in ["bash", os.path.join(script_dir, "visual-login.sh"), "save", "--project",
                                                   project, login["key"], pages[0][1], "--check-" + login["check"],
                                                   login["value"]])
@@ -450,6 +491,12 @@ if login_only:
         print("LOGIN=malformed\nREASON=" + (reasons[0] if len(reasons) == 1 else ",".join(reasons)))
     elif not markers or login is None:
         print("LOGIN=none")
+    elif FORM:
+        for k in ("check", "value", "form", "user_field", "user", "password_field", "seed", "submit") + (("password",) if with_password else ()):
+            if k == "check":
+                print("LOGIN=form")
+            print("LOGIN_%s=%s" % ("FORM_URL" if k == "form" else k.upper(), login[k]))
+        print("LOGIN_URL=" + pages[0][1])
     else:
         print("LOGIN=restore\nLOGIN_KEY=%s\nLOGIN_CHECK=%s\nLOGIN_VALUE=%s\nLOGIN_URL=%s\nSAVE_CMD=%s"
               % (login["key"], login["check"], login["value"], pages[0][1], SAVE_CMD))
@@ -498,7 +545,7 @@ if COLLECT:
         if login_out is None:
             login_out = login
         elif login_out != login:
-            new.append("%s: another login line (restore %s)" % (sid, login["key"]))
+            new.append("%s: another login line (%s)" % (sid, "form " + login["form"] if FORM else "restore " + login["key"]))
     if server is not None:
         if server_out is None:
             server_out = server
@@ -512,6 +559,11 @@ if COLLECT:
     new = [neutral(c) for c in new if neutral(c) not in conflicts_out]
     conflicts_out += new
     def fmt_login(l):
+        if l.get("form"):
+            return ('- login :: form %s :: "%s" = "%s" :: "%s" = "%s" :: seed %s' % (l["form"], l["user_field"], l["user"],
+                                                                                      l["password_field"], l["password"], l["seed"])
+                    + (' :: submit "%s"' % l["submit"] if l["submit"] else "")
+                    + (' :: check-text "%s"' if l["check"] == "text" else " :: check-url %s") % l["value"])
         return ('- login :: restore %s check-text "%s"' % (l["key"], l["value"]) if l["check"] == "text"
                 else "- login :: restore %s check-url %s" % (l["key"], l["value"]))
     block = [MARKER] + ["- page %s :: %s" % pu for pu in pages_out]
@@ -816,7 +868,7 @@ if not NEUTRAL_CONFIG or not os.path.isfile(NEUTRAL_CONFIG):
 # Every call carries CRAFT's deny-default action policy for the measure: only the actions it issues (its own fixed
 # MEASURE_JS through eval among them) — never cookies / storage / state. One definition, visual-browser.sh's.
 try:
-    POLICY = subprocess.run(["bash", os.path.join(script_dir, "visual-browser.sh"), "--action-policy", project, "measure"],
+    POLICY = subprocess.run(["bash", os.path.join(script_dir, "visual-browser.sh"), "--action-policy", project, "measure-form" if FORM else "measure"],
                             capture_output=True, text=True, timeout=20).stdout.strip()
 except Exception:
     POLICY = ""
@@ -858,7 +910,7 @@ SESSION = "craft-visual-%s-%d" % (SLICE_ID, os.getpid())
 # The login is restored, never written (--restore-save never also stops the periodic autosave — probed on 0.41.0),
 # and agent-browser checks the block's marker when it restores.
 LOGIN_FLAGS = (["--restore", login["key"], "--restore-save", "never", "--restore-check-" + login["check"], login["value"]]
-               if login else [])
+               if login and not FORM else [])
 FLAGS = ["--config", NEUTRAL_CONFIG, "--action-policy", POLICY, "--session", SESSION] + LOGIN_FLAGS + ["--json"]
 
 def session_stop(status, body_lines):
@@ -954,8 +1006,36 @@ def measure_settled(name, w, mode):
     stop("not_settled:%s@%d/%s" % (name, w, mode), body + ["- %s · %d · %s · the page did not hold still within %d measurements" % (name, w, mode, SETTLE_TRIES)],
          measured, findings, failed, EVDIR)
 
+def form_login():
+    # A checker or demo session an earlier run left open is logged in to a server that may be gone: close it first, so
+    # its next call logs in anew (visual-browser.sh takes a running session as logged in).
+    for c in ("agent-browser session list", "agent-browser close"):
+        why = refused_by_rule(c)
+        if why:
+            stop("login_refused:rule", body + ["- login · `%s` · refused — %s · nothing typed" % (c, neutral(why))], 0, 0, [], EVDIR)
+    ok, data, _ = ab_call("session", "list")
+    for s in (data or {}).get("sessions", []) if ok else []:
+        if s in ("craft-ui-checker-" + SLICE_ID, "craft-demo-" + SLICE_ID):
+            subprocess.run(["agent-browser", "--config", NEUTRAL_CONFIG, "--session", s, "close"], cwd=base,
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=CALL_TIMEOUT, env=AB_ENV)
+    # The seed account, typed into the page's form by the one helper all browser entries share (slice-121).
+    try:
+        out = subprocess.run(["bash", os.path.join(script_dir, "visual-form-login.sh"), "--project", project, os.path.abspath(plan), "--"] + FLAGS,
+                             cwd=base, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300, env=AB_ENV).stdout
+    except Exception:
+        out = ""
+    r = dict(l.partition("=")[::2] for l in out.splitlines())
+    if r.get("LOGIN") != "ok":
+        state = r.get("LOGIN") if r.get("LOGIN") in ("refused", "failed") else "failed"
+        why = r.get("REASON") or "no_answer"
+        stop("login_%s:%s" % (state, neutral(why)),
+             body + ["- login · %s · the form login %s (%s)" % (code(no_query(login["form"])), "failed" if state == "failed" else "was refused", neutral(why))],
+             0, 0, [], EVDIR)
+
 measured, findings, failed = 0, 0, []
 try:
+    if FORM:
+        form_login()
     for name, url in pages:
         if not url.startswith("file://"):
             # an error page measured is no pass; behind a login, 401 / 403 without the session is expected
@@ -971,7 +1051,11 @@ try:
         if not ok:
             stop("page_unreachable:%s" % name, body + ["- %s · %s · the browser could not open it (%s)" % (name, code(url), neutral(err))],
                  measured, findings, failed, EVDIR)
-        if login:
+        if FORM and ((data or {}).get("lifecycle") or {}).get("launched"):
+            # a browser that restarted holds no login: its page would be measured logged out
+            stop("login_lost:%s" % name, body + ["- %s · %s · the browser restarted and lost the login" % (name, code(url))],
+                 measured, findings, failed, EVDIR)
+        if login and not FORM:
             # The first open launches the browser, restores and checks the marker; a later open that reports a
             # lifecycle reports the same status. No status on the first open is doubt.
             lc = (data or {}).get("lifecycle")

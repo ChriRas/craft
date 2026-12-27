@@ -456,7 +456,8 @@ file** defines it, from the template, with its status and frontmatter — this s
   block (grammar: the header of `scripts/visual-measure.sh`) naming the pages the entry changes, with a `server` line
   when they need a server the plan can start. Without it the autopilot's visual check never runs: a3 holds the slice
   when the stack-pack declares the page's path, else the page lands unseen. A page you cannot name — its URL, the command that serves it, the logged-in marker of a login — gets a
-  `NEEDS-HUMAN:` line saying so, never a guessed URL. A project without pages (a CLI, a library, a backend) gets no
+  `NEEDS-HUMAN:` line saying so, never a guessed URL. When the project's seed holds a local test account word for word, the login
+  is `- login :: form …` with it — it needs no human and never expires; login and pages name the same host. A project without pages (a CLI, a library, a backend) gets no
   block: its checks by command stand alone.
   Step 3a's `ui-paths-state.sh pack` answers what counts as a page's file, the asset build and the seed location. A planned
   change under a `UI=` path that nobody can see gets the line `- no visible change :: <reason>` instead of the block: the

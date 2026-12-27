@@ -94,7 +94,9 @@ Paths below are `${CLAUDE_PLUGIN_ROOT}/scripts/…` (in CRAFT's own source repo:
    under a `### ⚠ Your action` heading as a top-level `bash` code block, for the human to run as `! <command>` (a
    visible browser opens, they log in, the helper saves only once it sees the logged-in marker). The command is the
    measure's `SAVE_CMD=`, else the one `visual-measure.sh --login --project "<project-root>" "<slice-plan>"` prints —
-   never one you compose. Then step 6 asks; after the save, `/craft:test` again.
+   never one you compose. Then step 6 asks; after the save, `/craft:test` again. A `login_…` reason (a checker's
+   `SESSION=login-…`) is the seed account's form login (`login :: form`): nothing to save — name the reason, which the
+   header of `scripts/visual-form-login.sh` explains, and what fixes it: the plan's login line, the seed or the app.
 6. **Decide.** `VERDICT=pass` → go on with the demo. A `fail` or a `cannot-run` (the measure's or the checker's) — the
    human decides, never a silent skip: <!-- craft:choice content --> ask it with `AskUserQuestion` — the content in the question text (the
    Heavy findings, or the reason the check could not run) — **Go on to the demo** (the findings stay recorded) /
@@ -315,7 +317,7 @@ When invoked by the `slice-builder` subagent during an autonomous `/craft:execut
      <!-- craft:writes status=blocked --> Set `Status: blocked` and write the rest of the blocked state exactly as
      `agents/slice-builder.md` → **Write the blocked state** defines it, with `Blocked-status: testing`,
      `Blocked-on: visual check — <the trip: cap | returning <RETURNING> — or fail: <REASON> — or cannot-run: <REASON>>`
-     and `Blocker-type: decision` for a trip or a fail, `access` for a `session_…` or `refused:…` reason, `external` for
+     and `Blocker-type: decision` for a trip or a fail, `access` for a `session_…`, `login_…` or `refused:…` reason, `external` for
      any other. Its `## Blocker` is
      the **escalation package — at most 15 lines**: *what's missing* — the last round's Heavy findings (`FINDING=`
      lines) and the returning places, or the fail's or cannot-run's `REASON=`; *what was tried* — every counted round

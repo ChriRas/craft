@@ -26,6 +26,14 @@
 #   visual-login.sh       save launches with --restore-save never and saves once, at the close naming the key, only
 #                         after the marker; a timeout or an unconfirmed save writes nothing; check maps every status;
 #                         rules, the key limit, isolation, nothing written into the project
+#   form login            `login :: form …` (slice-121): scripts/visual-form-login.sh logs in with the tracked seed's account
+#                         before the first page — the order of the calls, one policy (measure-form) and session on all
+#                         of them; every refusal (untracked / missing / outside / secret seed, a value not in it word for
+#                         word, a host not local, before or after a redirect, a marker the login page shows, a rule) with
+#                         nothing typed; every failure closes the session; the password in no output, no evidence, no
+#                         --login; a restarted browser → login_lost; a leftover checker session closed; malformed
+#                         lines; mutated helper copies go red. For real: pass with nothing saved, pass again after every
+#                         session expired, a wrong password → cannot-run
 #   design                `design :: <ref>` (slice-114): a path inside the project or an http(s) URL, printed as
 #                         DESIGN=, never measured or opened; outside / missing / secret / another scheme / twice /
 #                         outside the block → cannot-run, nothing ran
@@ -130,10 +138,17 @@ case "${args[0]:-}" in
     fi
     [[ "$rsave" == always ]] && echo "${args[1]}" >> "$D/launch-always"   # a save policy that writes while waiting
     printf '%s' "${args[1]}" > "$D/cur"
+    if [[ -n "${STUB_RELAUNCH:-}" && "${args[1]}" == "$STUB_RELAUNCH" ]]; then echo '{"success":true,"data":{"lifecycle":{"launched":true}},"error":null}'; exit 0; fi
     if [[ -n "$restore" && "$st" != none ]]; then
       printf '{"success":true,"data":{"lifecycle":{"restoreStatus":"%s","saveStatus":"not_attempted"}},"error":null}\n' "$st"
     else okj; fi ;;
   wait)
+    if [[ "${args[1]:-}" == --text || "${args[1]:-}" == --url ]] && [[ "$sess" == craft-visual-* ]]; then   # the form login
+      if [[ -n "${STUB_FIRST_LOGGED_OUT:-}" && "$(cat "$D/cur")" != */login ]]; then :
+      elif [[ -f "$D/submitted" ]]; then [[ -z "${STUB_NO_MARKER:-}" ]] && { okj; exit 0; }
+      else [[ -n "${STUB_MARKER_LOGGED_OUT:-}" ]] && { okj; exit 0; }; fi
+      echo '{"success":false,"data":null,"error":"Wait timed out"}'; exit 1
+    fi
     if [[ "${args[1]:-}" == --text || "${args[1]:-}" == --url ]]; then   # visual-login.sh waiting for the marker
       if [[ "$sess" == craft-lp-* ]]; then   # its logged-out probe: a session with no saved state
         [[ -n "${STUB_MARKER_LOGGED_OUT:-}" ]] && { okj; exit 0; }
@@ -173,6 +188,15 @@ PY
   close)
     if [[ -n "$restore" && "$rsave" == always ]]; then echo "$restore" >> "$D/saved"; echo "[agent-browser] save: saved" >&2; fi
     okj ;;
+  fill|press|click)
+    if [[ -n "${STUB_FAIL_AT:-}" && "${args[*]}" == *"$STUB_FAIL_AT"* ]]; then
+      printf '{"success":false,"data":null,"error":"Element not found, tried %s"}\n' "${args[2]:-}"; exit 1
+    fi
+    [[ "${args[0]}" == fill ]] || : > "$D/submitted"
+    okj ;;
+  get) [[ -n "${STUB_LANDED_LATE:-}" ]] && grep -q -- ' fill ' "$D/calls.log" && STUB_LANDED="$STUB_LANDED_LATE"
+    printf '{"success":true,"data":{"url":"%s"},"error":null}\n' "${STUB_LANDED:-$(cat "$D/cur")}" ;;
+  session) printf '{"success":true,"data":{"sessions":[%s]},"error":null}\n' "${STUB_SESSIONS:-}" ;;
   *) echo '{"success":false,"data":null,"error":"stub: unknown command"}'; exit 1 ;;
 esac
 STUB
@@ -593,6 +617,123 @@ out="$(env HOME="$F/home" CRAFT_TEST_MANAGED_DIR="$F/managed" STUB_DIR="$F/stub"
 [[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == action_policy_unavailable && -z "$(browser_calls "$F")" ]] \
   && ok "no policy from visual-browser.sh → cannot-run, nothing ran" || bad "no policy (got: $out)"
 
+echo "== form login (slice-121): the tracked seed's account, typed into the page's form"
+FPW="Pa55-w0rd"
+form_fixture() { # → a fixture whose tracked seed holds the account
+  local d; d="$(new_fixture)"
+  mkdir -p "$d/proj/seed"; printf "user('demo@example.test', password: '%s');\n// demonstration\n" "$FPW" > "$d/proj/seed/users.php"
+  git -C "$d/proj" add seed/users.php
+  printf '%s' "$d"
+}
+form_line() { # form_line [url] [user] [password] [seed] [tail]
+  printf -- '- login :: form %s :: "#email" = "%s" :: "#password" = "%s" :: seed %s :: %s' "${1:-http://127.0.0.1:9/login}" \
+    "${2:-demo@example.test}" "${3:-$FPW}" "${4:-seed/users.php}" "${5:-check-text \"Sign out\"}"
+}
+form_plan() { write_plan "$1" "$(printf '<!-- craft:visual -->\n- page list :: %s\n%s' "$2" "$3")"; }
+F="$(form_fixture)"; P="$(mkpage "$F" list)"; form_plan "$F" "$P" "$(form_line)"
+out="$(run "$F")"
+[[ "$(field "$out" RESULT)" == pass ]] && ok "login :: form → logged in and measured, nothing saved before" || bad "form pass (got: $out)"
+order="$(browser_calls "$F" | grep -oE -- '--json (open|wait|get|fill|press|click) ?(http://[^ ]*|file://[^ ]*|--text|--load|url|#[a-z]*|Enter)?' | sed 's/^--json //' | head -11 | tr '\n' '|')"
+[[ "$order" == "open http://127.0.0.1:9/login|wait --text|get url|fill #email|get url|fill #password|press Enter|wait --text|open $P|wait --text|open $P|" ]] \
+  && ok "  … open, marker absent, the page's URL, both fields, Enter, marker, the marker on the first page — then the measure" || bad "form order: $order"
+sess="$(browser_calls "$F" | grep -oE -- '--session [^ ]+' | sort -u)"; pol="$(browser_calls "$F" | grep -oE -- '--action-policy [^ ]+' | sort -u)"
+[[ "$(grep -c . <<< "$sess")" == 1 && "$(grep -c . <<< "$pol")" == 1 && "$pol" == *action-policy-measure-form.json ]] && ! has "$(calls "$F")" "--restore" \
+  && ok "  … one session and one policy (measure-form) on every call, no --restore" || bad "form flags: $sess / $pol"
+! has "$out$(plan_text "$F" | sed -n '/^## Visual Evidence/,$p')" "$FPW" && ok "  … the password in no output and no evidence" || bad "form password leaked"
+form_plan "$F" "$P" "$(form_line '' '' '' '' "submit \"button[type='submit']\" :: check-url **/home")"; : > "$F/stub/calls.log"; rm -f "$F/stub/submitted"
+out="$(run "$F")"
+[[ "$(field "$out" RESULT)" == pass ]] && has "$(calls "$F")" "click button[type='submit']" && has "$(calls "$F")" "wait --url **/home" && ! has "$(calls "$F")" "press Enter" \
+  && ok "submit \"<button>\" → a click in place of Enter; check-url → wait --url" || bad "form submit (got: $out)"
+
+# form_case <name> <helper dir|-> <wanted REASON> <typed: no|yes> <login line> [env…] — prints ok / bad; FORM_SETUP runs in the fixture's proj/
+form_case() {
+  local name="$1" want="$2" typed="$3" line="$4" f p o; shift 4
+  f="$(form_fixture)"; p="$(mkpage "$f" list)"; form_plan "$f" "$p" "$line"
+  [[ -n "${FORM_SETUP:-}" ]] && (cd "$f/proj" && eval "$FORM_SETUP")
+  [[ -n "${FORM_RULE:-}" ]] && deny_rule "$f" "$FORM_RULE"
+  o="$(run "$f" "$@")"
+  FORM_SEEN="$(field "$o" RESULT)/$(field "$o" REASON)/$(has "$(calls "$f")" " fill " && echo yes || echo no)"
+  [[ "$FORM_SEEN" == "cannot-run/$want/$typed" ]] && ! has "$o$(plan_text "$f" | sed -n '/^## Visual Evidence/,$p')" "$FPW" \
+    && { [[ "$(browser_calls "$f" | grep -c -- ' open ')" == 0 ]] || [[ "$(browser_calls "$f" | tail -n 1)" == *" close" ]]; }
+}
+FCD="$(mktemp -d "$ROOT/fc.XXXXXX")"; FCN=0   # each case has a fixture of its own: they run side by side, four at a time
+fc() {
+  FCN=$((FCN + 1)); local out="$FCD/$(printf '%02d' "$FCN")"
+  { if form_case "$@"; then echo "ok|$1 → cannot-run $2, typed: $3"; else echo "bad|$1 (got: $FORM_SEEN)"; fi > "$out"; } &
+  [[ $((FCN % 4)) -ne 0 ]] || wait_fc
+}
+FCP=0
+wait_fc() { # every case started so far has answered; a case without an answer is a failure
+  local i r
+  while [[ $FCP -lt $FCN ]]; do
+    FCP=$((FCP + 1)); i="$FCD/$(printf '%02d' "$FCP")"
+    for _ in $(seq 1 300); do [[ -s "$i" ]] && break; sleep 0.2; done
+    r="$(cat "$i" 2>/dev/null)"
+    case "$r" in ok\|*) ok "${r#*|}" ;; bad\|*) bad "${r#*|}" ;; *) bad "form case $FCP gave no answer" ;; esac
+  done
+}
+FORM_SETUP='git rm -q --cached seed/users.php' fc "an untracked seed file" login_refused:seed_untracked no "$(form_line)"
+fc "a missing seed file" login_refused:seed_missing no "$(form_line '' '' '' seed/none.php)"
+FORM_SETUP='cp seed/users.php ../users.php' fc "a seed file outside the project" login_refused:seed_outside_project no "$(form_line '' '' '' ../users.php)"
+FORM_SETUP='cp seed/users.php .env; git add -f .env' fc "a secret file as the seed, tracked or not" login_refused:seed_secret_file no "$(form_line '' '' '' .env)"
+fc "a user the seed does not hold" login_refused:seed_lacks_user no "$(form_line '' other@example.test)"
+fc "a password that is only part of a word in the seed" login_refused:seed_lacks_password no "$(form_line '' '' demonstr)"
+fc "a login host that is not local" login_refused:host_not_local:app.example.com no "$(form_line https://app.example.com/login)"
+fc "a host that only starts like a local one" login_refused:host_not_local:localhost.example.com no "$(form_line http://localhost.example.com/login)"
+fc "a login page that redirects to a host that is not local" login_refused:host_not_local:sso.example.com no "$(form_line)" STUB_LANDED=https://sso.example.com/auth
+fc "a marker the login page already shows" login_refused:marker_shown_logged_out no "$(form_line)" STUB_MARKER_LOGGED_OUT=1
+fc "a user field that is not there" login_failed:user_field yes "$(form_line)" STUB_FAIL_AT="#email"
+fc "a password field that is not there" login_failed:password_field yes "$(form_line)" STUB_FAIL_AT="#password"
+fc "a marker that never appears (a wrong password)" login_failed:marker_not_shown yes "$(form_line)" STUB_NO_MARKER=1
+fc "a first page that is logged out after a good login (R1-1)" login_failed:marker_not_on_first_page yes "$(form_line)" STUB_FIRST_LOGGED_OUT=1
+fc "a redirect off the machine between user and password (R1-4)" login_refused:host_not_local:late.example.com yes "$(form_line)" STUB_LANDED_LATE=https://late.example.com/x
+FORM_RULE='Bash(agent-browser fill:*)' fc "a deny rule on fill (D34)" "login_refused:rule:Bash(agent-browser fill:*)" no "$(form_line)"
+wait_fc
+for bad_line in "$(form_line '' '' '' '' 'submit "#go"')" "$(form_line ftp://localhost/login)" "$(form_line '' '' '' '' 'check-fn "x"')" \
+                '- login :: form http://localhost/login :: "#e" = "a" :: "#p" = "b" :: check-text "x"'; do
+  F="$(form_fixture)"; P="$(mkpage "$F" list)"; form_plan "$F" "$P" "$bad_line"; out="$(run "$F")"
+  [[ "$(field "$out" REASON)" == malformed:login_form_line_* && -z "$(browser_calls "$F")" ]] && ok "a malformed form line → cannot-run, nothing ran: ${bad_line:0:60}…" || bad "malformed form '$bad_line' (got: $out)"
+done
+F="$(form_fixture)"; form_plan "$F" "http://localhost:9/app" "$(form_line)"; out="$(run "$F")"; out2="$(bash "$HELPER" --login --project "$F/proj" "$PLAN_REL")"
+[[ "$(field "$out" REASON)" == malformed:login_host_differs_from_page_list && -z "$(browser_calls "$F")" && "$(field "$out2" LOGIN)" == malformed ]] \
+  && ok "a page on another host than the login (localhost / 127.0.0.1) → cannot-run, and --login refuses the checker and the demo too (R1-1)" || bad "login host (got: $out / $out2)"
+F="$(form_fixture)"; P="$(mkpage "$F" list)"; form_plan "$F" "$P" "$(form_line)"
+out="$(run "$F" STUB_RELAUNCH="$P")"
+[[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == login_lost:list && "$(field "$out" MEASURED)" == 0 ]] && ok "a browser that restarted after the login → cannot-run login_lost" || bad "login_lost (got: $out)"
+: > "$F/stub/calls.log"; rm -f "$F/stub/submitted"; out="$(run "$F" STUB_SESSIONS='"craft-ui-checker-slice-900","human"')"
+has "$(calls "$F")" "--session craft-ui-checker-slice-900 close" && ! has "$(calls "$F")" "--session human" && ok "a checker session left open is closed before the login, no other one" || bad "leftover session"
+out="$(bash "$HELPER" --login --project "$F/proj" "$PLAN_REL")"; out2="$(bash "$HELPER" --login --with-password --project "$F/proj" "$PLAN_REL")"
+[[ "$(field "$out" LOGIN)" == form && "$(field "$out" LOGIN_SEED)" == seed/users.php ]] && ! has "$out" "$FPW" && [[ "$(field "$out2" LOGIN_PASSWORD)" == "$FPW" ]] \
+  && ok "--login → LOGIN=form without the password; --with-password adds it" || bad "--login form (got: $out)"
+FL="$SCRIPT_DIR/visual-form-login.sh"
+for a in "" "--session human" "--session craft-x --restore k" "--session craft-x --profile /x" "--session craft-x --cdp 9222"; do
+  read -r -a argv <<< "$a"; bash "$FL" --project "$F/proj" "$F/proj/$PLAN_REL" -- "${argv[@]}" >/dev/null 2>&1; rc=$?
+  [[ $rc -eq 2 ]] && ok "visual-form-login.sh takes no such flags: '${a:-none}' → usage" || bad "form flags '$a' (rc=$rc)"
+done
+# mutated helper copies: each guard taken out, its case must go red
+MUT="$ROOT/mut"; mkdir -p "$MUT"; cp -R "$SCRIPT_DIR" "$MUT/scripts"; cp -R "$(dirname "$SCRIPT_DIR")/hooks" "$MUT/hooks"
+KEEP_HELPER="$HELPER"
+mutant() { # mutant <name> <python replace: old> <new> <form_case args…>
+  local name="$1" old="$2" new="$3"; shift 3
+  python3 - "$SCRIPT_DIR/visual-form-login.sh" "$MUT/scripts/visual-form-login.sh" "$old" "$new" <<'PY' || { bad "mutation '$name' did not apply"; return; }
+import sys
+s = open(sys.argv[1]).read()
+if s.count(sys.argv[3]) != 1: sys.exit(1)
+open(sys.argv[2], "w").write(s.replace(sys.argv[3], sys.argv[4]))
+PY
+  HELPER="$MUT/scripts/visual-measure.sh"
+  if form_case "$@"; then bad "mutation '$name' stayed green"; else ok "mutation: $name → correctly RED"; fi
+  HELPER="$KEEP_HELPER"
+}
+FORM_SETUP='git rm -q --cached seed/users.php' mutant "the tracked check removed" 'end("refused", "seed_untracked")' 'pass' "untracked" login_refused:seed_untracked no "$(form_line)"
+FORM_SETUP='cp seed/users.php .env; git add -f .env' mutant "the secrets guard not asked" 'if not allowed:' 'if False:' "secret" login_refused:seed_secret_file no "$(form_line '' '' '' .env)"
+mutant "a value found inside a longer word" '(?!\w)' '' "part" login_refused:seed_lacks_password no "$(form_line '' '' demonstr)"
+mutant "the marker not asked on the first page" 'if check == "text":
+    if not ab' 'if False:
+    if not ab' "first page" login_failed:marker_not_on_first_page yes "$(form_line)" STUB_FIRST_LOGGED_OUT=1
+mutant "the landed host not judged" 'if not local(host_of(data["url"])):' 'if False:' "redirect" login_refused:host_not_local:sso.example.com no "$(form_line)" STUB_LANDED=https://sso.example.com/auth
+mutant "the logged-out marker not judged" 'if ab(wait_for(LOGGED_OUT_MS))[0]:' 'if False:' "marker" login_refused:marker_shown_logged_out no "$(form_line)" STUB_MARKER_LOGGED_OUT=1
+
 echo "== --login: the one reading of the login for visual-browser.sh (nothing runs, nothing is written)"
 F="$(new_fixture)"; P="$(mkpage "$F" list)"
 write_plan "$F" "$(printf '<!-- craft:visual -->\n- page list :: %s\n- login :: restore myapp-dev check-text "Welcome back"' "$P")"
@@ -955,6 +1096,11 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/login"):
             t = secrets.token_hex(8); VALID.add(t)
             self.send_response(302); self.send_header("Set-Cookie", "sid=%s; Path=/" % t); self.send_header("Location", "/app"); self.end_headers(); return
+        if self.path.startswith("/other"):   # a page the login does not reach
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(b"<h1>Please log in</h1>"); return
+        if self.path.startswith("/signin"):
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers()
+            self.wfile.write(b'<form method=post action=/signin><input id=email name=email><input id=pw type=password name=password><button>Sign in</button></form>'); return
         if self.path.startswith("/expire"):
             VALID.clear(); self.send_response(204); self.end_headers(); return
         if self.path.startswith("/grant"):   # the human logs in: the next page load without a session gets one
@@ -968,6 +1114,13 @@ class H(http.server.BaseHTTPRequestHandler):
         else:   # the login page reloads itself, as a form the human submits would load the next page
             body = '<meta http-equiv="refresh" content="1"><h1>Please log in</h1>'
         self.end_headers(); self.wfile.write(body.encode())
+    def do_POST(self):
+        import urllib.parse
+        q = urllib.parse.parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        self.send_response(302)
+        if q.get("email") == ["demo@example.test"] and q.get("password") == ["demo-pw"]:
+            t = secrets.token_hex(8); VALID.add(t); self.send_header("Set-Cookie", "sid=%s; Path=/" % t)
+        self.send_header("Location", "/app"); self.end_headers()
 http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 PY
     LP="$(free_port)"; python3 "$LF/site/login_server.py" "$LP" & echo $! > "$ROOT/login-srv.pid"
@@ -1030,6 +1183,30 @@ PY
     m1="$(stat -f '%m %z' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null || stat -c '%Y %s' "$LH/.agent-browser/sessions/$KEY-"* 2>/dev/null)"
     [[ "$(field "$out" RESULT)" == not-saved && -n "$m0" && "$m0" == "$m1" ]] \
       && ok "real login: a save that never sees the marker leaves the saved session as it was (300 ms autosave on)" || bad "real overwrite (m0=$m0 m1=$m1, got: $out)"
+    # The form login for real (slice-121): the seed's account typed into /signin, nothing saved anywhere.
+    mkdir -p "$LF/proj/seed"; echo "user('demo@example.test', password: 'demo-pw'); // wrong-pw" > "$LF/proj/seed/users.php"; git -C "$LF/proj" add seed/users.php
+    real_form() { write_plan "$LF" "$(printf '<!-- craft:visual -->\n- page app :: http://127.0.0.1:%s/app\n- login :: form http://127.0.0.1:%s/signin :: "#email" = "demo@example.test" :: "input[name='"'password'"']" = "%s" :: seed seed/users.php :: check-text "Welcome back"' "$LP" "$LP" "$1")"; }
+    wrap() { lreal bash "$SCRIPT_DIR/visual-browser.sh" --project "$LF/proj" --slice slice-900 -- "$@"; }
+    expire() { PATH="$REAL_PATH" python3 -c 'import sys,urllib.request;urllib.request.urlopen(sys.argv[1],timeout=5)' "http://127.0.0.1:$LP/expire" 2>/dev/null; }
+    real_form demo-pw
+    for round in "nothing saved" "every session expired on the server"; do
+      out="$(lreal bash "$HELPER" --project "$LF/proj" "$PLAN_REL")"
+      [[ "$(field "$out" RESULT)" == pass && "$(field "$out" MEASURED)" == 4 ]] && ok "real form login: $round → logged in, measured (pass)" || bad "real form $round (got: $out)"
+      wrap open "http://127.0.0.1:$LP/app" >/dev/null; vb_out="$(wrap get text h1)"
+      has "$vb_out" "Welcome back" && ok "real form login: $round → the checker's wrapper sees the logged-in page" || bad "real form wrapper $round (got: $vb_out)"
+      expire   # the checker's session stays open: the next measure must close it
+    done
+    write_plan "$LF" "$(printf '<!-- craft:visual -->\n- page app :: http://127.0.0.1:%s/other\n- login :: form http://127.0.0.1:%s/signin :: "#email" = "demo@example.test" :: "#pw" = "demo-pw" :: seed seed/users.php :: check-text "Welcome back"' "$LP" "$LP")"
+    wrap close >/dev/null
+    out="$(CRAFT_TEST_VISUAL_FORM_LOGIN_MARKER_MS=4000 lreal bash "$HELPER" --project "$LF/proj" "$PLAN_REL")"
+    [[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == login_failed:marker_not_on_first_page ]] \
+      && ok "real form login: a first page that is logged out at its own URL, HTTP 200 → cannot-run, never measured (R1-1)" || bad "real logged-out first page (got: $out)"
+    real_form wrong-pw; export CRAFT_TEST_VISUAL_FORM_LOGIN_MARKER_MS=4000   # the page answers at once; no need to wait 15 s
+    out="$(lreal bash "$HELPER" --project "$LF/proj" "$PLAN_REL")"; vb_out="$(wrap open "http://127.0.0.1:$LP/app")"; rc=$?
+    [[ "$(field "$out" RESULT)" == cannot-run && "$(field "$out" REASON)" == login_failed:marker_not_shown ]] && ! has "$out$(sed -n '/^## Visual Evidence/,$p' "$LF/proj/$PLAN_REL")" "wrong-pw" \
+      && ok "real form login: a wrong password → cannot-run login_failed, the password nowhere" || bad "real form wrong password (got: $out)"
+    [[ $rc -eq 5 ]] && has "$vb_out" "SESSION=login-failed:marker_not_shown" && ! has "$vb_out" "Please log in" && ! has "$(lreal agent-browser session list)" "craft-" \
+      && ok "real form login: … the wrapper exits 5, holds the page back and leaves no session open" || bad "real form wrapper wrong (rc=$rc got: $vb_out)"
     kill "$(cat "$ROOT/login-srv.pid")" 2>/dev/null
   fi
 fi
