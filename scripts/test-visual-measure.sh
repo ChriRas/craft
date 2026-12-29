@@ -1121,7 +1121,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if q.get("email") == ["demo@example.test"] and q.get("password") == ["demo-pw"]:
             t = secrets.token_hex(8); VALID.add(t); self.send_header("Set-Cookie", "sid=%s; Path=/" % t)
         self.send_header("Location", "/app"); self.end_headers()
-http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+# threading: a browser keeps a spare connection open, and a one-connection server would then answer nobody (slice-122)
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 PY
     LP="$(free_port)"; python3 "$LF/site/login_server.py" "$LP" & echo $! > "$ROOT/login-srv.pid"
     for _ in 1 2 3 4 5 6 7 8 9 10; do answers_http "http://127.0.0.1:$LP/app" && break; sleep 0.3; done
