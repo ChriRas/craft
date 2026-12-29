@@ -149,6 +149,11 @@ Where no one can click, render each question as text with its full legend, the s
 
 ### Step 6 — Close (or, by explicit user request, move)
 
+First stop what a `/craft:test` of this slice may have left running — a demo's window, the pages' server; once the plan is
+closed the helper no longer finds them (slice-122): `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-demo.sh" stop --project
+"<project-root>" --plan <slice-plan>`. `DEMO=stopped` → go on (also when nothing ran). `DEMO=incomplete` → print its
+`REASON=` for the human, and go on; a missing or failing helper does not stop the abort.
+
 Default action — close the plan, never with an `rm` of your own (a user may deny or ask on removing files, and CRAFT
 never goes around that rule — D34): <!-- craft:close-file -->
 

@@ -8,7 +8,9 @@
 # only with the wrapper's own path), scripts/visual-demo.sh against an agent-browser stub (start / step / stop, every
 # cannot-run reason, a login, no ffmpeg, a failed step, an interrupted demo — browser and server closed after each),
 # a real browser run (headless, through CRAFT_TEST_VISUAL_DEMO_HEADLESS; agent-browser or ffmpeg not usable → a SKIP
-# line) and the pins on references/execute.md (gate → brief → acceptance → merge question), with mutated copies that go red.
+# line), the same with a slice plan for /craft:test 5a (slice-122: the server 5a started taken over, running again after
+# the demo) and the pins on references/execute.md (gate → brief → acceptance → merge question; `demo-drive`, the one
+# description of the drive) and commands/test.md (check → choice → demo or click → 5c), with mutated copies that go red.
 # What it does not show: the demo in a visible window, watched by a human.
 
 set -uo pipefail
@@ -26,7 +28,7 @@ cleanup() { [[ -n "$F" && -d "$F" ]] && demo stop >/dev/null 2>&1; rm -rf "$ROOT
 trap cleanup EXIT
 
 # --- fixtures ---------------------------------------------------------------------------------------------
-EPIC=.claude/plans/epic-900-demo.md
+EPIC=.claude/plans/epic-900-demo.md; ID=epic-900   # the plan the demo helpers run with, and its evidence directory
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 new_project() { # new_project <server line: yes|no> [<login line>] → sets F, PORT
   F="$(mktemp -d "$ROOT/p.XXXXXX")"; F="$(cd "$F" && pwd -P)"; PORT="$(free_port)"
@@ -88,7 +90,7 @@ demo() { local a="$1"; shift # demo <start|step|stop> [args…] — against the 
 start() { demo start --url "http://127.0.0.1:$PORT/list.html"; }
 server_up() { python3 -c 'import socket,sys; s=socket.socket(); s.settimeout(1); sys.exit(s.connect_ex(("127.0.0.1",int(sys.argv[1]))))' "$PORT"; }
 closed_all() { # closed_all <name> — no window recorded open, no server answering
-  local last; last="$(head -n 1 "$F/.craft/visual/epic-900/demo-state" 2>/dev/null || echo closed)"
+  local last; last="$(head -n 1 "$F/.craft/visual/$ID/demo-state" 2>/dev/null || echo closed)"
   if [[ "$last" == closed ]] && ! server_up; then ok "$1: window closed, server gone"; else bad "$1: state=$last, server $(server_up && echo up || echo gone)"; fi
 }
 
@@ -216,31 +218,59 @@ demo stop >/dev/null
 for a in "start" "step" "stop extra" "play"; do read -r -a argv <<< "$a"
   bash "$D" "${argv[0]}" --project "$F" --plan "$EPIC" "${argv[@]:1}" >/dev/null 2>&1; expect "usage: $a" "$?" 2; done
 
+echo "== visual-demo.sh with a slice plan (/craft:test 5a, slice-122)"
+as_slice() { # a slice plan with the epic fixture's block; the helpers run with it from here on
+  EPIC=.claude/plans/slice-903-gamma.md ID=slice-903; mkdir -p "$F/.craft/visual/slice-903"
+  { printf '# Slice 903 — Gamma\n\n> Status: testing\n> Slice-ID: slice-903\n\n'
+    sed -n '/^## Test Strategy/,/^## UX Demo Script/p' "$F/.claude/plans/epic-900-demo.md" | sed '$d'; } > "$F/$EPIC"
+  grep -q 'craft:visual' "$F/$EPIC" || bad "the slice fixture has no visual block — checks nothing"; }
+new_project yes; as_slice
+expect "stop before the first measure is harmless" "$(demo stop)" "DEMO=stopped
+RECORDING=none"
+expect "5a's server starts for the checker" "$(field "$(serve start)" SERVER)" started
+expect "a demo takes over the server 5a started" "$(start)" "DEMO=started
+RECORDING=.craft/visual/slice-903/demo.webm"
+has "$(cat "$F/log")" "--session craft-demo-slice-903 " && ok "the slice's demo has a session of its own" || bad "session ($(cat "$F/log"))"
+expect "a step in the slice's demo" "$(tail -n 1 <<< "$(demo step -- snapshot -i)")" STEP=ok
+expect "stop keeps the slice's film" "$(demo stop)" "DEMO=stopped
+RECORDING=.craft/visual/slice-903/demo.webm"
+[[ ! -e "$F/.craft/visual/epic-900/demo.webm" ]] && ok "the epic's evidence is untouched" || bad "the slice's demo wrote into the epic's evidence"
+closed_all "after the slice's demo"
+expect "the server runs again after the demo" "$(field "$(serve start)" SERVER)" started
+server_up && ok "… and answers, for the human's own clicks" || bad "the restarted server does not answer"
+demo stop >/dev/null; closed_all "after 5c's answer"
+EPIC=.claude/plans/epic-900-demo.md ID=epic-900; new_project no; as_slice   # the fixture writes the epic plan first
+expect "a block without a server line → the demo still starts" "$(field "$(start)" DEMO)" started
+demo stop >/dev/null
+
 echo "== real browser (headless)"
+EPIC=.claude/plans/epic-900-demo.md ID=epic-900
 TC="$(bash "$SCRIPT_DIR/check-toolchain.sh" 2>/dev/null)"
 if [[ "$(field "$TC" AGENT_BROWSER)" != ok ]] || ! command -v ffmpeg >/dev/null 2>&1; then
   echo "  SKIP  real browser run — agent-browser or ffmpeg not usable (not shown, not passed)"
 else
   new_project yes
   real() { local a="$1"; shift; CRAFT_TEST_VISUAL_DEMO_HEADLESS=1 bash "$D" "$a" --project "$F" --plan "$EPIC" "$@" 2>&1; }
-  for round in 1 2; do   # the second demo writes over the first film
+  for round in 1 2 slice; do   # the second demo writes over the first film; the third runs with a slice plan
+    [[ $round == slice ]] && as_slice
     out="$(real start --url "http://127.0.0.1:$PORT/list.html")"
     expect "real demo $round: started and recording" "$out" "DEMO=started
-RECORDING=.craft/visual/epic-900/demo.webm"
+RECORDING=.craft/visual/$ID/demo.webm"
     out="$(real step -- click '#go')"; expect "real demo $round: the click" "$(tail -n 1 <<< "$out")" "STEP=ok"
     has "$(real step -- get title)" "Paid" && ok "real demo $round: the page shows the effect" || bad "real demo $round: no effect"
-    [[ $round -eq 1 ]] && expect "real demo: a missing element fails the step" "$(field "$(real step -- click '#nope')" STEP)" failed
+    [[ $round == 1 ]] && expect "real demo: a missing element fails the step" "$(field "$(real step -- click '#nope')" STEP)" failed
     out="$(real stop)"; expect "real demo $round: stopped, the film kept" "$out" "DEMO=stopped
-RECORDING=.craft/visual/epic-900/demo.webm"
+RECORDING=.craft/visual/$ID/demo.webm"
   done
   closed_all "after the real demo"
-  film="$F/.craft/visual/epic-900/demo.webm"
-  ffmpeg -v error -i "$film" -f null - 2> "$ROOT/ff" && [[ ! -s "$ROOT/ff" ]] && ok "demo.webm decodes to its end" || bad "demo.webm does not play ($(head -c 200 "$ROOT/ff"))"
+  for film in epic-900 slice-903; do
+    ffmpeg -v error -i "$F/.craft/visual/$film/demo.webm" -f null - 2> "$ROOT/ff" && [[ ! -s "$ROOT/ff" ]] && ok "$film/demo.webm decodes to its end" || bad "$film/demo.webm does not play ($(head -c 200 "$ROOT/ff"))"
+  done
 fi
 F=""
 
-echo "== pins: references/execute.md"
-pins() { python3 - "$1" <<'PY'
+echo "== pins: references/execute.md, commands/test.md"
+pins() { python3 - "$1" "${2:-$REPO/commands/test.md}" <<'PY'
 import re, sys
 t = re.sub(r"\s+", " ", open(sys.argv[1], encoding="utf-8").read())
 def sec(a):
@@ -252,18 +282,29 @@ def order(text, items, why):
         at = text.find(s, at); pos.append(at)
         if at < 0: break
     if -1 in pos: print("%s: '%s'" % (why, items[len(pos) - 1]))
-a5, acc = sec("a5"), sec("a5-acceptance")
+a5, acc, drive = sec("a5"), sec("a5-acceptance"), sec("demo-drive")
 order(a5, ["**The lock first:**", "epic-digest.sh", "`--brief`", "is not `no_visual_block`", "run the section `a5-acceptance` now, whole",
            "sign-off asked`", "in an epic with pages run `a5-acceptance`'s `<d> stop` first", "sign-off not logged", "release the lock",
            "craft:cache-guard arm", "Merge <epic-branch> into <trunk>?", "craft:cache-guard disarm", "whatever the choice was", "`<d> stop`"], "a5 order")
-order(acc, ["Only for an epic with pages", "never a subagent", "0. **Close what a dead session left** — `<d> stop …`, always", "`DEMO=incomplete`", "acceptance asked`", "craft:cache-guard arm", "craft:choice typed", "[D] demo", "[C] click",
-            "[S] skip", "craft:cache-guard disarm", "`<d> start", "SAVE_CMD=", "RECORDING_REASON=", "now: <the step> — expected:", "**halts the demo**",
-            "always `<d> stop", "demo halted at", "demo shown, recording", "--serve start", "--scenarios", "acceptance: click list`",
+order(acc, ["Only for an epic with pages", "0. **Close what a dead session left** — `<d> stop …`, always", "`DEMO=incomplete`", "acceptance asked`", "craft:cache-guard arm", "craft:choice typed", "[D] demo", "[C] click",
+            "[S] skip", "craft:cache-guard disarm", "the section `demo-drive`", "demo cannot run", "demo halted at", "demo shown, recording", "--serve start", "--scenarios", "acceptance: click list`",
             "acceptance: skipped`", "correction slice"], "acceptance order")
 if "Merge <epic-branch>" in acc: print("the acceptance asks the merge question itself")
+order(drive, ["never a subagent", "`<d> start", "SAVE_CMD=", "RECORDING_REASON=", "now: <the step> — expected:", "**halts the demo**", "A step that is no browser action",
+              "always `<d> stop", "`DEMO=incomplete`"], "demo-drive order")
+if "now: <the step>" in acc or "never a subagent" in acc: print("the acceptance describes the drive a second time")
+# /craft:test 5a → 5c (slice-122)
+m = re.sub(r"\s+", " ", open(sys.argv[2], encoding="utf-8").read())
+order(m, ["0. **Close what an earlier run left** — `<d> stop`, before the measure", "1. **Measure.**", "--serve start", "3. **Judge**",
+          "**Stop here** (the slice stays at `testing`; `<d> stop`", "in the question below", "#### Demo or click yourself", "Only with a visual block",
+          "only once the check above let the slice through", "<!-- craft:choice content --> Ask with `AskUserQuestion`", "`SAVE_CMD=`) or the step it halted at", "**Demo**", "**Click yourself**", "read the one description of the drive",
+          "references/execute.md\" demo-drive`", "drive it as it says", "bring the server back and ask this choice again", "never a shown one", "bring the server back, print the instruction block", "go to 5c at once",
+          "start no second one", "`server_port_in_use`",           "Emit a clear instruction block", "after a complete demo with the content in the question text", "[W] Works as expected", "stop the server first**, whichever option was chosen: `<d> stop`",
+          "#### If `[W]` Works", "the running step ends with `<d> stop`", "## Subagent Mode", "it never offers *Demo or click yourself*"], "/craft:test order")
+if "now: <the step>" in m: print("/craft:test describes the drive a second time")
 PY
 }
-out="$(pins "$REPO/references/execute.md")"; [[ -z "$out" ]] && ok "gate → brief → acceptance → merge question" || bad "pins: $out"
+out="$(pins "$REPO/references/execute.md")"; [[ -z "$out" ]] && ok "gate → brief → acceptance → merge question; /craft:test: check → choice → demo or click → 5c → server stopped" || bad "pins: $out"
 mutate() { # mutate <name> <old, one line> <new>
   python3 - "$REPO/references/execute.md" "$ROOT/mut" "$2" "$3" <<'PY' || { bad "mutated ($1): text not found — checks nothing"; return; }
 import sys
@@ -276,11 +317,47 @@ PY
 mutate "acceptance dropped from a5" 'run the section `a5-acceptance` now, whole' 'go on'
 mutate "no skip answer" '[S] skip' '[S] stop'
 mutate "a failed step passed over" '**halts the demo**' 'is noted'
-mutate "no stop after the demo" 'Then always `<d> stop' 'Then maybe `<d> stop'
+mutate "no stop after the demo" 'then always `<d> stop' 'then maybe `<d> stop'
 mutate "a skip that logs nothing" 'acceptance: skipped`' 'sign-off`'
 mutate "a subagent drives" 'never a subagent' 'or a subagent'
+mutate "the drive described twice" 'the scenarios being every block' 'print `now: <the step>`, every block'
 mutate "the server left running after the answer" "whatever the choice was, runs \`a5-acceptance\`'s \`<d> stop\`" "goes on"
 mutate "a dead session's server left running" '0. **Close what a dead session left**' '0. **Go on**'
 mutate "a server left at the sign-off stop" "in an epic with pages run \`a5-acceptance\`'s \`<d> stop\` first" 'go on'
+
+tmutate() { # tmutate <name> <old, one line> <new> — a copy of commands/test.md
+  python3 - "$REPO/commands/test.md" "$ROOT/tmut" "$2" "$3" <<'PY' || { bad "mutated test.md ($1): text not found — checks nothing"; return; }
+import sys
+t = open(sys.argv[1], encoding="utf-8").read()
+if sys.argv[3] not in t: sys.exit(1)
+open(sys.argv[2], "w", encoding="utf-8").write(t.replace(sys.argv[3], sys.argv[4], 1))
+PY
+  [[ -n "$(pins "$REPO/references/execute.md" "$ROOT/tmut")" ]] && ok "mutated test.md ($1) → red" || bad "mutated test.md ($1) stayed green"
+}
+tmutate "a leftover server before the measure" '0. **Close what an earlier run left**' '0. **Go on**'
+tmutate "no choice" '#### Demo or click yourself' '#### The demo'
+tmutate "the drive described here" 'drive it as it says' 'drive it as it says: print `now: <the step>`'
+tmutate "a halted demo passes" 'never a shown one' 'a shown one'
+tmutate "no server after the demo" "(or that there is none), bring the server back" '(or that there is none)'
+tmutate "a halted demo goes to 5c" 'and ask this choice again' 'and go to 5c'
+tmutate "a demo before the check passed" 'only once the check above let the slice through' 'always'
+tmutate "the dialog hides the halt" 'or the step it halted at' ''
+tmutate "the dialog hides the list" 'after a complete demo with the content in the question text' 'at once'
+tmutate "a second dev server" 'start no second one' 'start another'
+tmutate "a pause leaves the server running" 'the running step ends with `<d> stop`' 'go on'
+tmutate "the server outlives the answer" 'stop the server first**' 'go on**'
+tmutate "Subagent Mode offers it" 'it never offers *Demo or click yourself*' 'it asks too'
+
+# an abort stops the slice's demo and server while the plan can still be found
+abort_order() { python3 - "$1" <<'PY'
+import re, sys
+t = re.sub(r"\s+", " ", open(sys.argv[1], encoding="utf-8").read())
+a, b = t.find('visual-demo.sh" stop'), t.find('scripts/close-file.sh" --project')
+sys.exit(0 if 0 <= a < b else 1)
+PY
+}
+abort_order "$REPO/commands/abort.md" && ok "/craft:abort stops the demo before it closes the plan" || bad "/craft:abort: no visual-demo.sh stop before close-file.sh"
+sed 's/visual-demo.sh" stop/visual-demo.sh" start/' "$REPO/commands/abort.md" > "$ROOT/amut"
+abort_order "$ROOT/amut" && bad "mutated abort.md stayed green" || ok "mutated abort.md → red"
 
 echo; echo "RESULT: $PASS passed, $FAIL failed"; [[ $FAIL -eq 0 ]]

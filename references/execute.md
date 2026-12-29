@@ -1115,7 +1115,7 @@ error's first line — since the log helper refuses a text with a line break (*T
 
 Only for an epic with pages, after the brief and before the merge question. `<d>` is
 `bash "<plugin-root>/scripts/visual-demo.sh"`, each call with `--project "<project-root>" --plan <epic-plan>`; its
-header defines every output. You drive the demo yourself, never a subagent: only your lines reach the chat as it runs.
+header defines every output.
 
 0. **Close what a dead session left** — `<d> stop …`, always, before the question: a session that ended in a demo or
    while `[C]`'s server ran left it running, and the re-run comes straight here. Here and at every later `<d> stop`,
@@ -1131,15 +1131,11 @@ header defines every output. You drive the demo yourself, never a subagent: only
    ```
 
    The answer disarms the guard first <!-- craft:cache-guard disarm -->. Anything else is no choice: ask again.
-2. **`[D]`** — `<d> start … --url <the first scenario's page>`. `DEMO=cannot-run` → print `REASON=` (and `SAVE_CMD=` as
-   its own code block), log `▶ · <epic-id> · acceptance: demo cannot run — <REASON>`, go to 1. `RECORDING=none` → say
-   that the demo runs unrecorded, with `RECORDING_REASON=`. Then every block of the epic plan's `## UX Demo Script` in
-   order, each `Try this` step in turn: print `now: <the step> — expected: <what must show>`, then do it with
-   `<d> step … -- <command> …` (a `snapshot` first, to find the element), then look at the page with another `snapshot`.
-   A block with `- Visual check: no pages` or `no visible change …` is not shown in the browser: name it and print its steps instead.
-   `STEP=failed`, or a page that does not show what was expected, **halts the demo**: say which step and what showed,
-   never go past it, never call it shown. Then always `<d> stop …`. A
-   halted demo: log `▶ · <epic-id> · acceptance: demo halted at <slice-id> step <n>` and go to 1. A complete one: print
+2. **`[D]`** — read the section `demo-drive` and drive the demo as it says, the scenarios being every block of the epic
+   plan's `## UX Demo Script` in order, each `Try this` step in turn. A block with `- Visual check: no pages` or
+   `no visible change …` is not shown in the browser: name it and print its steps instead. What the outcome means here:
+   cannot run → log `▶ · <epic-id> · acceptance: demo cannot run — <REASON>`, go to 1. Halted →
+   log `▶ · <epic-id> · acceptance: demo halted at <slice-id> step <n>` and go to 1. Complete → print
    the `RECORDING=` path, log `▶ · <epic-id> · acceptance: demo shown, recording <path | none>`, on to the merge question.
 3. **`[C]`** — `bash "<plugin-root>/scripts/visual-measure.sh" --serve start --project "<project-root>" <epic-plan>`;
    `SERVER=cannot-run` → print `REASON=`: the human starts the server themselves. Print the stdout of
@@ -1149,6 +1145,24 @@ header defines every output. You drive the demo yourself, never a subagent: only
 
 A defect the human saw is an `[N]` there and a correction slice (`/craft:plan`, an entry of this epic): its landing ages
 the epic check, so the gate asks for a fresh one.
+
+<!-- craft:anchor demo-drive -->
+#### How a demo is driven (the epic acceptance and `/craft:test` 5a)
+
+The one description of it (slice-122); the caller names the plan, the steps and what each outcome means for it. `<d>` is
+`bash "<plugin-root>/scripts/visual-demo.sh"`, each call with `--project "<project-root>" --plan <plan>`; its header
+defines every output. The main session drives, never a subagent: only its lines reach the chat as the demo runs.
+
+1. **Start** — `<d> start … --url <the page the first step is on>`. `DEMO=cannot-run` → print `REASON=` (and `SAVE_CMD=`
+   as its own code block): the demo cannot run, nothing is left open. `RECORDING=none` → say that the demo runs
+   unrecorded, with `RECORDING_REASON=`.
+2. **Each step in turn** — print `now: <the step> — expected: <what must show>`, then do it with
+   `<d> step … -- <command> …` (a `snapshot` first, to find the element), then look at the page with another `snapshot`.
+   `STEP=failed`, or a page that does not show what was expected, **halts the demo**: say which step and what showed,
+   never go past it, never call it shown. A step that is no browser action (run a command, drop a file): print its line,
+   do it as the plan states it, or ask the human to, then look at the page; say that the recording does not show it.
+3. **Stop** — then always `<d> stop …`, after a halt too; it prints the `RECORDING=` path. `DEMO=incomplete` → print its
+   `REASON=` (what may still run, its `pgid:`) for the human, and go on.
 
 <!-- craft:anchor a5-answer -->
 #### a5 (continued) — The answers

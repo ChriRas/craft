@@ -57,13 +57,19 @@ sees them: measured by a helper, judged by the `ui-checker` agent — the builde
 In an autopilot run, Subagent Mode step 0b runs steps 1, 3 and 4 below with no human (slice-116).
 Paths below are `${CLAUDE_PLUGIN_ROOT}/scripts/…` (in CRAFT's own source repo: `scripts/…`).
 
+0. **Close what an earlier run left** — `<d> stop`, before the measure, which refuses a port in use: `<d>` is
+   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-demo.sh"`, each call with `--project "<project-root>" --plan "<slice-plan>"`
+   (`<d> stop --project …`). It stops only what a `/craft:test` that ended early started and recorded — a demo, the block's
+   server. Here and at every later `<d> stop`, `DEMO=incomplete` → print its `REASON=` for the human, and go on.
 1. **Measure.** A verify check named `assets` in the plan is the pages' asset build: run its command first, so the measure
    sees the new CSS and JS (not in Subagent Mode — 0a just ran it). Then `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-measure.sh" --project "<project-root>" "<slice-plan>"`. Hold
    `RESULT=`, `MEASURED=`, `FINDINGS=`, `ROUND=`, `DESIGN=`, `REASON=` and `SAVE_CMD=`. `RESULT=none` → the plan has no block: go to
    *No block* below, never to step 2.
-2. **The demo's server.** When the demo below starts a dev server, start it now, after the measure ended (the measure
-   starts and stops the block's own `server`, and refuses a port already in use) — the checker walks the Try-this
-   steps against it, and the human gets the same server for the demo. Derive the Try-this steps now too.
+2. **The demo's server.** Start it now, after the measure ended (the measure starts and stops the block's own `server`,
+   and refuses a port already in use): `bash "${CLAUDE_PLUGIN_ROOT}/scripts/visual-measure.sh" --serve start --project
+   "<project-root>" "<slice-plan>"`. `SERVER=none` → the block names no server: start the project's dev server yourself
+   when the pages need one. `cannot-run` → print its `REASON=`; the human starts the server. The checker walks the
+   Try-this steps against it, and the human gets the same server for the demo. Derive the Try-this steps now too.
 3. **Judge** — when `RESULT=` is `pass` or `fail`. Settle the checker's model first: follow `model-defaults.md` →
    **Spawn-Reachable Values** → *What a spawn site must do*, for the agent `ui-checker`. That procedure decides whether
    this project's override travels with the spawn or is dropped, leaving the agent's own `model: opus` in force; it is
@@ -100,7 +106,7 @@ Paths below are `${CLAUDE_PLUGIN_ROOT}/scripts/…` (in CRAFT's own source repo:
 6. **Decide.** `VERDICT=pass` → go on with the demo. A `fail` or a `cannot-run` (the measure's or the checker's) — the
    human decides, never a silent skip: <!-- craft:choice content --> ask it with `AskUserQuestion` — the content in the question text (the
    Heavy findings, or the reason the check could not run) — **Go on to the demo** (the findings stay recorded) /
-   **Stop here** (the slice stays at `testing`; stop the demo server step 2 started; fix, then run `/craft:test`
+   **Stop here** (the slice stays at `testing`; `<d> stop`, and stop a dev server you started yourself in step 2; fix, then run `/craft:test`
    again); where the tool is not available, ask as text.
 
 **No block** (step 1 read `RESULT=none`) — did the slice change a page all the same (slice-120)? Ask
@@ -115,7 +121,7 @@ Derive the demo invocation from the slice's recorded trigger:
 
 | Trigger type | Demo-setup |
 |---|---|
-| User interaction (UI click, etc.) | Start the dev server. Print the URL. List the click sequence. |
+| User interaction (UI click, etc.) | Start the dev server (with a visual block, step 2's already runs). Print the URL. List the click sequence. |
 | CLI invocation | Print the exact command (with arguments). Show expected stdout snippet. |
 | API call | Print the curl / HTTP request. Show expected response status and shape. |
 | Event (queue, webhook, cron) | Print how to trigger the event manually (e.g., `redis-cli LPUSH ...`). |
@@ -125,7 +131,36 @@ Derive the demo invocation from the slice's recorded trigger:
 **A plan with a demo block** (`<!-- craft:demo -->`, slice-118): its steps are the Try-this steps, in order, each with
 the data it relies on — `bash "<plugin-root>/scripts/demo-steps-state.sh" <slice-plan>`'s `STEP=` lines (`<ACTION>` —
 data: `<DATA>`); the table above only says how to start. A `STATE=open` or `malformed` names its `REASON=` lines above
-the block: a step whose data is missing is one the human cannot try either.
+the block, and in the question below: a step whose data is missing is one neither the human nor a demo can walk.
+
+#### Demo or click yourself (slice-122)
+
+Only with a visual block, and only once the check above let the slice through; without one, go straight to the
+instruction block below. <!-- craft:choice content --> Ask with `AskUserQuestion` — the content in the question text —
+(where the tool is not available, that content and both options as text, then wait for the answer). An open dialog hides
+what was printed before it, so the question itself carries: the check's Light findings, an open demo block's `REASON=`
+lines, and, when it is asked again, why the demo could not run (`REASON=`, `SAVE_CMD=`) or the step it halted at and what
+showed.
+
+- **Demo** — the agent walks the Try-this steps in a visible browser, one chat line per step, and records them.
+- **Click yourself** — the instruction block below, the server running.
+
+**Demo** → read the one description of the drive,
+`bash "${CLAUDE_PLUGIN_ROOT}/scripts/reference-section.sh" "${CLAUDE_PLUGIN_ROOT}/references/execute.md" demo-drive` and
+drive it as it says, with the slice plan, the Try-this steps in order and `## Effect` as what must show. Then:
+
+- **Cannot run**, or **halted** → say so, bring the server back and ask this choice again.
+  A halted demo is never a shown one.
+- **Complete** → print the recording's path (or that there is none), bring the server back, print the instruction block, so
+  the human can still click, and go to 5c at once.
+
+**Bring the server back** — `<d> stop` ended only a server the helper started: run step 2's `--serve start` again.
+`SERVER=none` → the dev server you started in step 2, if any, still runs: start no second one. `cannot-run` with
+`server_port_in_use` → the human's own server answers there: go on. Any other `cannot-run` → print its `REASON=`; the human
+starts the server. A demo starts the block's server itself: one refused with `server:server_port_in_use` can run only after
+the human stopped theirs, one refused with `refused:server` not at all — say so in the question.
+
+**Click yourself** → print the instruction block and wait.
 
 Emit a clear instruction block:
 
@@ -143,7 +178,7 @@ Expected observable effect:
   <slice's recorded effect, verbatim>
 ```
 
-Then **wait** for the user to do it.
+Then **wait** for the user to do it (after a complete demo: go to 5c at once).
 
 ### Sub-step 5b — User Exercise
 
@@ -153,7 +188,7 @@ Do nothing. The user exercises the artifact. The agent may answer specific quest
 
 When the user comes back, ask the structured prompt below.
 
-<!-- craft:choice --> Ask it with `AskUserQuestion` (one question, three options: label = the letter and its meaning, description = the next step); where the tool is not available (Subagent Mode, headless `claude -p`), render it as text with its full legend — each letter, its meaning, its next step — every time it appears. Capture the chosen option.
+<!-- craft:choice content --> Ask it with `AskUserQuestion` (one question, three options: label = the letter and its meaning, description = the next step) — after a complete demo with the content in the question text: the page's URL, the Try-this steps, the expected effect and the recording's path, because the dialog hides the block printed just before; where the tool is not available (Subagent Mode, headless `claude -p`), render it as text with its full legend — each letter, its meaning, its next step — every time it appears. Capture the chosen option.
 
 ```
 How was it?
@@ -161,6 +196,9 @@ How was it?
   [B] Found a bug      → enter /craft:debug
   [U] UX issue         → describe what should differ, then iterate
 ```
+
+**With a visual block, stop the server first**, whichever option was chosen: `<d> stop` (5a step 0), and a dev server you
+started yourself in 5a step 2. Then act on the answer.
 
 #### If `[W]` Works
 
@@ -210,6 +248,7 @@ If close-and-revisit: capture the UX issue in `## Decisions Made During This Sli
 
 ```
 Phase 5a — Demo Setup ready. Awaiting your exercise.
+[after a demo: Demo shown — recording .craft/visual/<slice-id>/demo.webm. The server runs until you answer.]
 ```
 
 #### After 5c W
@@ -258,9 +297,12 @@ At the end of an interactive run, after the closing output above, run the **Auto
 
 <!-- craft:pause-word --> **A message that is only a pause word** (*The pause request*, `skills/workflow/SKILL.md`) that reaches you while this command runs — in auto and manual flow alike, whether or not the hook fired — makes you do four things in this order: run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/pause-request.sh" request --project "<project-root>"` first (in CRAFT's own source repo: `scripts/pause-request.sh`), finish the running step, run `/craft:handoff`, then `/craft:pause`.
 
+With a visual block, the running step ends with `<d> stop` (5a step 0) and the end of a dev server you started yourself:
+a paused slice leaves no window and no server behind.
+
 ## Subagent Mode (when called by `/craft:execute`)
 
-When invoked by the `slice-builder` subagent during an autonomous `/craft:execute` run, the human cannot perform sub-step 5b in real time. The subagent therefore takes this path instead:
+When invoked by the `slice-builder` subagent during an autonomous `/craft:execute` run, the human cannot perform sub-step 5b in real time. The subagent therefore takes this path instead — it never offers *Demo or click yourself*; an autopilot run's demo comes at the epic's end (`/craft:execute` → `a5-acceptance`):
 
 <!-- craft:choice none -->
 
