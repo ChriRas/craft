@@ -946,6 +946,20 @@ out="$(serve "$F" stop)"
 [[ "$(field "$out" SERVER)" == none && "$(field "$out" REASON)" == not_started ]] && ok "stop again → none, not_started" || bad "serve stop twice (got: $out)"
 [[ "$(cksum < "$F/proj/$PLAN_REL")" == "$before" ]] && ok "--serve never writes the plan" || bad "--serve wrote the plan"
 
+# stop goes by the record: the plan's block may have changed since the start (slice-122, review R1-4)
+for edited in "no server line|<!-- craft:visual -->\n- page home :: $U1" "no block|x" "a malformed block|<!-- craft:visual -->\n- page Bad! :: $U1"; do
+  F="$(new_fixture)"; PORT="$(free_port)"; srv_plan "$F" "$PORT"; READY_TIMEOUT=10 serve "$F" start >/dev/null
+  answers_http "http://127.0.0.1:$PORT/" || bad "serve stop, ${edited%%|*}: the server never ran — checks nothing"
+  write_plan "$F" "$(printf "${edited#*|}")"
+  out="$(serve "$F" stop)"
+  [[ "$(field "$out" SERVER)" == stopped ]] && ! answers_http "http://127.0.0.1:$PORT/" \
+    && ok "stop after the plan was edited (${edited%%|*}) → the recorded server is stopped" || bad "serve stop, ${edited%%|*} (got: $out)"
+done
+F="$(new_fixture)"; write_plan "$F" "no block"
+out="$(serve "$F" stop)"
+[[ "$(field "$out" SERVER)" == none && "$(field "$out" REASON)" == no_block && ! -e "$F/proj/.craft" ]] \
+  && ok "stop with no block and no record → none, no_block, nothing created" || bad "serve stop no block (got: $out)"
+
 F="$(new_fixture)"; PORT="$(free_port)"; srv_plan "$F" "$PORT"; deny_rule "$F" "Bash(python3:*)"
 out="$(READY_TIMEOUT=3 serve "$F" start)"
 [[ "$(field "$out" SERVER)" == cannot-run ]] && has "$(field "$out" REASON)" "refused:server" && ! answers_http "http://127.0.0.1:$PORT/" \

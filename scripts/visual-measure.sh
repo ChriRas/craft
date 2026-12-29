@@ -138,7 +138,7 @@
 #       (its start time) — never a later process that reuses the number. The plan is never written. Prints (exit 0):
 #         SERVER=started|stopped|none|cannot-run
 #           none        no block (REASON=no_block), no `server` line (no_server_line) or, for stop, nothing started
-#                       (not_started)
+#                       (not_started); stop ends a recorded server even when the block or its line is gone
 #           cannot-run  REASON= malformed:…, refused:server — <why>, server_port_in_use, server_not_ready:…,
 #                       server_already_started:<pgid>, server_not_stopped:<pgid>, server_state_unreadable,
 #                       server_state_unverifiable:<pgid>, server_start_unverifiable, internal_error:… — doubt,
@@ -637,12 +637,18 @@ if SERVE:
         except OSError:
             return True   # it exists, but is not ours to signal: doubt, never "gone"
 
-    if reasons:
-        say("cannot-run", reasons[0] if len(reasons) == 1 else ",".join(reasons))
-    if not markers:
-        say("none", "no_block")
-    if not server:
-        say("none", "no_server_line")
+    def block_verdict():
+        if reasons:
+            say("cannot-run", reasons[0] if len(reasons) == 1 else ",".join(reasons))
+        if not markers:
+            say("none", "no_block")
+        if not server:
+            say("none", "no_server_line")
+
+    # stop goes by the record, not by the block: a server started before the plan's `server` line was edited away still
+    # runs. Without a record nothing is created, and the block answers as for start.
+    if SERVE == "start" or not os.path.exists(os.path.join(project, ".craft", "visual", SLICE_ID, "server.json")):
+        block_verdict()
     state_file = os.path.join(evidence_dir(), "server.json")
     try:
         with open(state_file, encoding="utf-8") as fh:
@@ -669,6 +675,7 @@ if SERVE:
 
     if SERVE == "stop":
         if not running:
+            block_verdict()
             say("none", "not_started")
         if not ours:
             # the recorded leader is gone (it exited, or its number belongs to another process now): nothing of
