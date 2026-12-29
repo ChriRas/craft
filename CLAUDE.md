@@ -586,6 +586,9 @@ bash scripts/test-demo-steps-state.sh
 # Covers the brief and the click list byte-equal, every refusal, every cannot-run reason, an expired login, no ffmpeg, a
 # failed step, an interrupted demo, window and server closed after each; a real headless browser run whose film decodes
 # (agent-browser or ffmpeg not usable prints a SKIP line); the pins on a5 / a5-acceptance, mutated copies go red.
+# Since slice-122 also the same choice in an interactive /craft:test 5a: visual-demo.sh with a slice plan (the server 5a
+# started taken over, running again after the demo), and the pins on commands/test.md and on `demo-drive`, the one
+# description of how a demo is driven, which both callers read.
 # Not shown by it: the demo in a visible window. Keep green.
 bash scripts/test-acceptance-demo.sh
 

@@ -174,7 +174,8 @@
   holds the autopilot's plan gate; with the pins on `/craft:plan` 3b / P7 / Subagent Mode, 5a, a3 and the `ui-checker`.
   Plus `bash scripts/test-acceptance-demo.sh` (slice-119, D44 → The hand-over) — the acceptance at a5: the brief and the
   click list (`epic-digest.sh --brief` / `--scenarios`), `visual-browser.sh --demo`, `scripts/visual-demo.sh` against a
-  stub and in a real headless run with its recording, and the pins on a5 / a5-acceptance.
+  stub and in a real headless run with its recording, and the pins on a5 / a5-acceptance; since slice-122 also with a slice plan
+  for `/craft:test` 5a's choice, with the pins on `commands/test.md` and the shared `demo-drive`.
   A marker moves into `references/<command>.md` with the sentence it binds (`craft:writes` / `craft:reads`,
   `craft:choice`, `craft:pause-word`, `craft:flow`, the cache-guard arm blocks), and every harness that reads the
   command reads its reference as part of it (epic-008): a marker left in the router, apart from its procedure, binds

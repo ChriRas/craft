@@ -196,7 +196,9 @@ D44 hands on to a building slice stands under its *Not decided here*.
   `acceptance-demo` — slice-119: `/craft:execute` → `a5-acceptance`, between the brief (`epic-digest.sh --brief`) and the
   merge question; the master drives `scripts/visual-demo.sh` (`visual-browser.sh --demo`: the checker's allowlist plus
   the recording). A third answer skips, and the log says so (user, 2026-12-25); a step that cannot be performed halts the
-  demo; without ffmpeg it runs unrecorded. `demo-in-test` (interactive 5a) and `demo-in-chrome` are entries of their own.
+  demo; without ffmpeg it runs unrecorded. `demo-in-test` — slice-122: the same choice, without a
+  skip, in an interactive `/craft:test` 5a (recording `.craft/visual/<slice-id>/demo.webm`; the server runs again after the
+  demo; a pause and `/craft:abort` stop window and server); `references/execute.md` → `demo-drive` describes the drive for both. `demo-in-chrome` is an entry of its own.
 - **Design reference** — when the plan or rules.md names one, the checking agent puts screenshot and reference side by
   side and states the deviation in words: "matches in principle", or a finding. No pixel diff, no configured tolerance. *Builds
   it:* `slice-visual-check`.

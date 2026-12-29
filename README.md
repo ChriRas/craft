@@ -196,7 +196,7 @@ Epic and slice ID-spaces are independent — `.claude/plans/.next-id` counts sli
 ```
 /craft:plan reservation button    # Phase 3 — dialogic planning
 /craft:build                      # Phase 4 — implementation
-/craft:test                       # Phase 5 — you exercise the artifact
+/craft:test                       # Phase 5 — you exercise the artifact (a slice with pages: the agent demos it, or you click)
 /craft:recap                      # Phase 6 — capture what was learned
 /craft:refactor                   # Phase 7 — make it cleaner
 /craft:review                     # Phase 8 — independent fresh-eyes review
