@@ -6,6 +6,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); ver
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-31
+
+> **Upgrade note — read before updating.**
+> - **Secret files are now blocked, in every project where CRAFT is enabled — onboarded or not.** The agent can no longer read `.env*`, private keys, `*.pem` / `*.key`, `auth.json`, `.netrc` or a token-holding `.npmrc`, dump the environment (`env`, `printenv`), or run a recursive search or a git command that would print such a file. In doubt the guard denies: a harmless command can be stopped too, for example a `git diff` whose check times out on a busy machine. If a file is no secret in your project, except it in `.claude/project/rules.md` → `## Secret Files` with `- !<pattern>`.
+> - **Secret values in tool output are masked.** A value from one of the project's secret files that a tool prints anyway reaches the model as `‹masked:KEY›`; when the check cannot finish, the whole output is withheld.
+> - **`/craft:prime` asks two new questions once per project:** which files are secret beyond the defaults, and whether a dev or staging system exists whose credentials the agent may use.
+> - **The browser check needs `agent-browser` 0.38.0 or newer.** `/craft:prime` warns about an older one and names the update command.
+> - **Not yet shown live:** the browser check's parts were exercised with real browsers and fixture projects, but no complete autopilot run over a project with pages has been done. Please report what you see.
+
+### Added
+
+- **Browser check before hand-over** (slices 112–114, epic-009, D44) — a slice plan names its pages in a `<!-- craft:visual -->` block; `/craft:test` measures them at 768, 1024, 1280 and 1920 px for overflow, then the new `ui-checker` agent judges the screenshots and walks the Try-this steps itself, before you see the demo.
+- **Browser check in autopilot runs** (slices 116, 117) — a slice that changes a page lands only after its check passed; Heavy findings loop back to the builder, three rounds at most. Before the merge question all pages of the epic are checked once more together.
+- **Browser check behind a login** (slices 115, 121) — either the seed's test account fills in the page's own login form (`- login :: form …`), or a session you saved once is restored (`- login :: restore …`). An expired or failed login never counts as a pass.
+- **Acceptance demo** (slices 119, 122, 123) — at the end of an autopilot run over an epic with pages, and in an interactive `/craft:test`, choose whether the agent demos the steps in a visible browser and records them, or you click them yourself. With Claude in Chrome connected, the demo can also run in your own Chrome, without a recording.
+- **Demo steps name their test data** (slice-118) — the `<!-- craft:demo -->` block says what data each step needs; `/craft:plan` asks when some is missing, and the autopilot's plan gate withholds `[Y]` until it is covered.
+- **Stack-packs declare where pages live** (slice-120) — each pack names its UI paths, asset build, seed location and layout-test tool; a slice that changes a page its plan never names is held in an autopilot run and shown in `/craft:test`.
+- **Secrets guard** (slice-106) — a hook denies every Read, Grep, Bash or MCP call that would put a secret file's content into the context, in the main session and in subagents.
+- **Dev access** (slice-107) — the one exception: a file with a test system's credentials that you declare in `rules.md` → `## Dev Access`, read only after you approve it. Every other route to it stays denied.
+- **Secrets setup in `/craft:onboard` and `/craft:prime`** (slice-108) — both ask about secret files and dev access and write your answers; an existing credentials file is never opened.
+- **Secrets mask** (slice-110) — a hook replaces secret values in the output of every tool with `‹masked:KEY›`.
+
+### Changed
+
+- **`/craft:prime` checks agent-browser's version** (slice-111) — it names the real source and the install command for your system when the tool is missing.
+
+### Fixed
+
+- **A command behind `exec` is judged against your deny / ask rules** (slice-116) — the autopilot's verification did not look behind it before.
+- **Test harnesses no longer fail at random** (slice-109) — pipes into an early-exiting `grep` are rebuilt, and a lint keeps them out.
+
 ## [2.3.0] - 2026-12-13
 
 ### Added
