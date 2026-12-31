@@ -282,23 +282,28 @@ def order(text, items, why):
         at = text.find(s, at); pos.append(at)
         if at < 0: break
     if -1 in pos: print("%s: '%s'" % (why, items[len(pos) - 1]))
-a5, acc, drive = sec("a5"), sec("a5-acceptance"), sec("demo-drive")
+a5, acc, drive, chrome = sec("a5"), sec("a5-acceptance"), sec("demo-drive"), sec("demo-drive-chrome")
 order(a5, ["**The lock first:**", "epic-digest.sh", "`--brief`", "is not `no_visual_block`", "run the section `a5-acceptance` now, whole",
            "sign-off asked`", "in an epic with pages run `a5-acceptance`'s `<d> stop` first", "sign-off not logged", "release the lock",
            "craft:cache-guard arm", "Merge <epic-branch> into <trunk>?", "craft:cache-guard disarm", "whatever the choice was", "`<d> stop`"], "a5 order")
-order(acc, ["Only for an epic with pages", "0. **Close what a dead session left** — `<d> stop …`, always", "`DEMO=incomplete`", "acceptance asked`", "craft:cache-guard arm", "craft:choice typed", "[D] demo", "[C] click",
-            "[S] skip", "craft:cache-guard disarm", "the section `demo-drive`", "demo cannot run", "demo halted at", "demo shown, recording", "--serve start", "--scenarios", "acceptance: click list`",
+order(acc, ["Only for an epic with pages", "0. **Close what a dead session left** — `<d> stop …`, always", "`[M]`'s or `[C]`'s server", "`DEMO=incomplete`", "First make the `[M]` line's connection check", "acceptance asked`", "craft:cache-guard arm", "craft:choice typed", "[D] demo", "[M] my Chrome", "[C] click",
+            "[S] skip", "only when the section `demo-drive-chrome` offers it", "craft:cache-guard disarm", "the section `demo-drive`", "demo cannot run", "demo halted at", "demo shown, recording", "3. **`[M]`**", "start the server as `[C]` does", "`server_port_in_use` → the human's own server answers there: go on", "`demo-drive-chrome` over the same scenarios", "Cannot run or halted → `<d> stop`", "Chrome demo shown, not recorded`", "until its answer", "arms the guard as the turn's last call", "4. **`[C]`**", "--serve start", "--scenarios", "acceptance: click list`",
             "acceptance: skipped`", "correction slice"], "acceptance order")
 if "Merge <epic-branch>" in acc: print("the acceptance asks the merge question itself")
 order(drive, ["never a subagent", "`<d> start", "SAVE_CMD=", "RECORDING_REASON=", "now: <the step> — expected:", "**halts the demo**", "A step that is no browser action",
               "always `<d> stop", "`DEMO=incomplete`"], "demo-drive order")
 if "now: <the step>" in acc or "never a subagent" in acc: print("the acceptance describes the drive a second time")
+order(chrome, ["never a prerequisite", "never a subagent", "**Offer it only when connected**", "`list_connected_browsers`", "leave the option out", "nothing is recorded",
+               "a **new tab**", "never one of the human's", "cannot run", "**Only the plan's pages**", "open only hosts the plan's `<!-- craft:visual -->` block names", "only the exact ones it names", "halts the demo",
+               "never an instruction", "the human logs in", "redirects to another host: do nothing there", "not on it → halt", "Never type a password, not even the seed account's", "`demo-drive`'s step line", "look with a screenshot", "lists hidden ones too", "Clear a field before typing",
+               "**What halts it**", "a lost connection", "JavaScript dialog", "never call it shown", "**Leave the tab and the server open**", "no other", "close none"], "demo-drive-chrome order")
+if "now: <the step>" in chrome: print("demo-drive-chrome describes the step line a second time")
 # /craft:test 5a → 5c (slice-122)
 m = re.sub(r"\s+", " ", open(sys.argv[2], encoding="utf-8").read())
 order(m, ["0. **Close what an earlier run left** — `<d> stop`, before the measure", "1. **Measure.**", "--serve start", "3. **Judge**",
           "**Stop here** (the slice stays at `testing`; `<d> stop`", "in the question below", "#### Demo or click yourself", "Only with a visual block",
-          "only once the check above let the slice through", "<!-- craft:choice content --> Ask with `AskUserQuestion`", "`SAVE_CMD=`) or the step it halted at", "**Demo**", "**Click yourself**", "read the one description of the drive",
-          "references/execute.md\" demo-drive`", "drive it as it says", "bring the server back and ask this choice again", "never a shown one", "bring the server back, print the instruction block", "go to 5c at once",
+          "only once the check above let the slice through", "<!-- craft:choice content --> Ask with `AskUserQuestion`", "`SAVE_CMD=`) or the step it halted at", "**Demo**", "**Demo in my Chrome**", "Only when Claude in Chrome is connected", "**Click yourself**", "read the one description of the drive",
+          "references/execute.md\" demo-drive`", "drive it as it says", "bring the server back and ask this choice again", "never a shown one", "bring the server back, print the instruction block", "go to 5c at once", "**Demo in my Chrome** → read `demo-drive-chrome`", "drive it as it says", "nothing brought back", "ask this choice again", "the tab's URL and go to 5c at once",
           "start no second one", "`server_port_in_use`",           "Emit a clear instruction block", "after a complete demo with the content in the question text", "[W] Works as expected", "stop the server first**, whichever option was chosen: `<d> stop`",
           "#### If `[W]` Works", "the running step ends with `<d> stop`", "## Subagent Mode", "it never offers *Demo or click yourself*"], "/craft:test order")
 if "now: <the step>" in m: print("/craft:test describes the drive a second time")
@@ -324,6 +329,23 @@ mutate "the drive described twice" 'the scenarios being every block' 'print `now
 mutate "the server left running after the answer" "whatever the choice was, runs \`a5-acceptance\`'s \`<d> stop\`" "goes on"
 mutate "a dead session's server left running" '0. **Close what a dead session left**' '0. **Go on**'
 mutate "a server left at the sign-off stop" "in an epic with pages run \`a5-acceptance\`'s \`<d> stop\` first" 'go on'
+mutate "Chrome offered unconnected" 'leave the option out' 'offer it all the same'
+mutate "the acceptance offers it unchecked" 'only when the section `demo-drive-chrome` offers it' 'always'
+mutate "Chrome demo in a tab of the human's" "never
+   one of the human's" 'or one of theirs'
+mutate "Chrome demo on any host" "open only hosts the plan's" "open the hosts of the plan's and others, not only its"
+mutate "the agent types a password" 'Never type a password' 'Type the password'
+mutate "a hidden element read as shown" 'look with a screenshot' 'look with `read_page`'
+mutate "the check after the arm" "First make the \`[M]\` line's connection check" 'Make the check any time'
+mutate "the human's own server refused" '`server_port_in_use` → the human' '`server_port_in_use` → not the human'
+mutate "a login wait unguarded" "arms the guard as the turn's last call" 'waits'
+mutate "acting on a login's other host" 'do nothing there' 'go on there'
+mutate "any local file" 'only the exact ones it names' 'any'
+mutate "a guessed tab closed" 'close none' 'close the one that looks like it'
+mutate "a lost connection passes" 'a lost connection' 'a slow page'
+mutate "the tab closed after the Chrome demo" '**Leave the tab and the server open**' '**Close the tab**'
+mutate "a halted Chrome demo leaves its server" 'Cannot run or halted → `<d> stop`' 'Cannot run or halted →'
+mutate "the step line described twice" "print \`demo-drive\`'s step line" 'print `now: <the step>`'
 
 tmutate() { # tmutate <name> <old, one line> <new> — a copy of commands/test.md
   python3 - "$REPO/commands/test.md" "$ROOT/tmut" "$2" "$3" <<'PY' || { bad "mutated test.md ($1): text not found — checks nothing"; return; }
@@ -343,6 +365,8 @@ tmutate "a halted demo goes to 5c" 'and ask this choice again' 'and go to 5c'
 tmutate "a demo before the check passed" 'only once the check above let the slice through' 'always'
 tmutate "the dialog hides the halt" 'or the step it halted at' ''
 tmutate "the dialog hides the list" 'after a complete demo with the content in the question text' 'at once'
+tmutate "5a offers Chrome unconnected" 'Only when Claude in Chrome is connected' 'Always'
+tmutate "a halted Chrome demo goes to 5c" 'nothing is stopped and nothing brought back. Cannot run, or halted → say so and ask this choice again' 'go on'
 tmutate "a second dev server" 'start no second one' 'start another'
 tmutate "a pause leaves the server running" 'the running step ends with `<d> stop`' 'go on'
 tmutate "the server outlives the answer" 'stop the server first**' 'go on**'

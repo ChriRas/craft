@@ -137,12 +137,14 @@ the block, and in the question below: a step whose data is missing is one neithe
 
 Only with a visual block, and only once the check above let the slice through; without one, go straight to the
 instruction block below. <!-- craft:choice content --> Ask with `AskUserQuestion` — the content in the question text —
-(where the tool is not available, that content and both options as text, then wait for the answer). An open dialog hides
+(where the tool is not available, that content and the options as text, then wait for the answer). An open dialog hides
 what was printed before it, so the question itself carries: the check's Light findings, an open demo block's `REASON=`
 lines, and, when it is asked again, why the demo could not run (`REASON=`, `SAVE_CMD=`) or the step it halted at and what
 showed.
 
 - **Demo** — the agent walks the Try-this steps in a visible browser, one chat line per step, and records them.
+- **Demo in my Chrome** — the same walk in a tab of the human's own Chrome, not recorded; the tab stays open to click on.
+  Only when Claude in Chrome is connected — the check is `demo-drive-chrome`'s, made before the question (slice-123).
 - **Click yourself** — the instruction block below, the server running.
 
 **Demo** → read the one description of the drive,
@@ -153,6 +155,10 @@ drive it as it says, with the slice plan, the Try-this steps in order and `## Ef
   A halted demo is never a shown one.
 - **Complete** → print the recording's path (or that there is none), bring the server back, print the instruction block, so
   the human can still click, and go to 5c at once.
+
+**Demo in my Chrome** → read `demo-drive-chrome` with the same helper and drive it as it says; step 2's server serves it, so
+nothing is stopped and nothing brought back. Cannot run, or halted → say so and ask this choice again. Complete → print the
+instruction block and the tab's URL and go to 5c at once, `not recorded` in place of the recording's path.
 
 **Bring the server back** — `<d> stop` ended only a server the helper started: run step 2's `--serve start` again.
 `SERVER=none` → the dev server you started in step 2, if any, still runs: start no second one. `cannot-run` with
