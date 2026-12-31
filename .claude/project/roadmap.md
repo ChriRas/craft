@@ -9,7 +9,6 @@
 
 | # | ID | Type | Size | Item |
 |---|----|------|------|------|
-| 1 | F10 | Feature | epic | **Visual check before every hand-over (user, 2026-11-11 — very important, an elementary part of CRAFT, not a hint).** No CRAFT run — interactive or autopilot — shows the human a UI change the agent has not looked at itself in a browser and fixed: (a) against a general standard — readable and understandable for a user; (b) against a design reference, when one exists, with the deviation stated — a bounded deviation is accepted, but it must match in principle before the human's test. Checked by a helper where measurable, judged by an agent where not; never skipped silently. Details, the check catalogue and the open decisions: notes below. Input material: `research/` (local) |
 | 2 | B41 | Test | small | **Budget guard on unsteady readings (user, 2026-11-11 — very important).** The autopilot must not be stopped because the usage tap delivers fluctuating or missing values; that weakness is accepted up to a limit, then the strict rule applies. The user's observation predates 2.1.0 — slice-093 (released in 2.1.0) already implements it: no reading in the tap → the last reading (≤ 1800 s, same window) judged against `Budget-estimated` = 80 % (user confirmed 80 %, not 85 %). Remaining: watch the next real autopilot run on ≥ 2.1.0; if it still stops on `MODE=conservative` (no usable reading at all), plan the fix then |
 | 3 | F6 | Feature | epic | Autopilot mode (D32): hands-off epic execution — planner/architect agents, one plan gate, sequential slice loop on an epic branch, ping-pong breaker, budget + cache guards, epic-end sign-off |
 | 4 | B18 | Fix | small | Handoff-answer record (slice-042 R1-15): a resume records no answer to the handoff's question, so a subagent re-run — an autopilot re-run in particular — meets it again. Deferred by slice-049: build it when a real autopilot run shows a question that repeats (Phase-5 answers already live in `Status:`) |
@@ -38,6 +37,11 @@
 | 27 | B47 | Fix | slice | **Demo data is used up between the passes (slice-122 R1-7).** The `ui-checker`, the demo and the human walk the same Try-this steps on the same data, and nothing restores it: a one-way step ("pay the open invoice") may be gone before the demo starts, which then halts visibly, again on every retry. The epic acceptance has the same pattern; the checker / human overlap dates from slice-114. Details: the slice-122 archive |
 
 ## Notes per item
+
+**F10 shipped with epic-009 (slices 111–123, 2026-12-31)** — a slice that changes a page is measured and judged in a
+browser before the human sees it; an autopilot run lands it only on a passed check and asks the merge question only over a
+fresh check across the whole epic. Not yet shown: a live autopilot run on a UI project. Decisions: D44,
+`.claude/project/design/visual-check.md`.
 
 **B46 shipped with slice-109 (2026-12-14)** — no harness pipes into an early-exiting grep any more: 111 sites in 16
 harnesses now hand grep their files or a here-string, so `pipefail` can no longer turn a check red through SIGPIPE
@@ -79,42 +83,6 @@ slice-106 archive.
 JWTs, URL userinfo and bare values always; `${VAR}`, numbers, hosts, paths and tracked example values never. Read per
 call, never stored; a dev file passing the guard's checks is left out; in doubt the output is withheld. Known limits in
 the guard header; the round-3 edges are **F13b**.
-
-**F10 — visual check before every hand-over (user, 2026-11-11).** *Why:* a real autopilot run (a Laravel / Filament
-project, five slices, every Phase 5 verified by command, hundreds of tests green, review clear) presented a UI the owner
-rejected on first sight — a list wider than its container with the row action cut off, a table grown past 4000 px
-because every slice added columns to it, a detail view unstyled because the theme CSS was never rebuilt, and two
-"fixes" that made it worse (all counters concatenated into one text line, a raw English enum value in a German UI, a
-column without a minimum width overflowing its neighbours). The owner: a visual quality check belongs to development;
-banal defects are removed before anything is presented. Acceptance: would an experienced developer show this to a
-client?
-*Gaps it exposed:* Phase 5 by command (D35) runs tests only — no check sees the rendered page, and green read as done;
-the UX demo script hands the visual check to the human at a5, i.e. after presenting; `slice-builder` has no duty to look
-at what it built (`agent-browser` is a required tool, but named only for 5a demos); `code-reviewer` sees the diff, where
-layout defects hardly show; a stack-pack does not name its asset build step (Filament theme: `npm run build` after view
-or class changes); the master relays the a5 digest without opening a page; several slices changing one UI element are
-each fine and broken together — nothing looks across slices.
-*Check catalogue (minimum):* every affected page (list, detail, edit, modals, empty and error states), with real data
-where possible; light and dark when the project has both; widths 768 / 1024 / 1280 / 1920 — no page or table wider
-than its container unless it scrolls on purpose, measured (`scrollWidth` > `clientWidth` of the page and the container,
-per width); alignment of cells and headers; data shown structured and readable at a glance (no concatenated value
-strings, no raw / English / enum values in a localised UI, zeros left out, the important highlighted); state variants
-(toggled columns shown, filters active, long content); build artefacts current before checking; persisted UI state
-(e.g. column visibility in the session) taken into account and named to the human; against a design reference, the
-stated deviation.
-*Open decisions (a D-entry first):* **when** it runs — after Phase 4's last UI sub-task, before 5a / inside the
-autopilot's Phase 5, in Phase 8, and by the master before a5 (also once per epic, across slices); **how CRAFT knows** a
-slice touches the UI — diff paths the stack-pack declares (views, CSS, components) or a plan field naming the pages;
-**with what** — `agent-browser`, or Claude in Chrome where present; login stays the human's, no credentials read or
-typed; **the evidence** — a `## Visual Evidence` section written by a helper (pages, widths, modes, findings,
-screenshot paths), the measurable part (overflow per width) by script, the rest judged by the builder, a fresh reviewer
-with the screenshots, or an agent of its own; a visible layout defect is at least a Light, an unusable page a Heavy
-review finding; **how a deviation from a design reference is measured** and where its tolerance is configured; **what
-the autopilot does** when the check cannot run (no browser, no session) — a stop, or a marked line in the a5 digest,
-never a silent skip. Candidate sites: the baseline and the workflow skill (the gate), `/craft:build` and `/craft:test`,
-`verify-run.sh` (complemented, not replaced), `agents/slice-builder.md`, `agents/code-reviewer.md`, `/craft:execute`
-a3 / a5, each stack-pack's UI path filter and build step, the slice-plan template. Plan it as an epic; nothing is built
-before the owner approves the cut.
 
 **F6 complete, released as CRAFT 2.0.0 (2026-10-13).** epic-003 landed on `main` with slice-060 (`ae0875c Merge
 epic-003: Autopilot Mode`); every decomposition entry has a slice. The release (rules.md → Deployment: autopilot ships as
