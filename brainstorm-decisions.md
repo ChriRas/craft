@@ -1632,6 +1632,11 @@ Decision:
   `/craft:test` 5a and the demo in Claude in Chrome are epic-009 entries of their own (`demo-in-test`, `demo-in-chrome`).
   *Amended by slice-122 (`demo-in-test`, user, 2026-12-27):* an interactive `/craft:test` 5a offers demo or click yourself
   for a slice with pages; after a demo the server runs again so the human can still click, until *How was it?* is answered.
+  *Amended by slice-123 (`demo-in-chrome`, user, 2026-12-31):* at both choices the demo can also run in the human's own
+  Chrome, offered only while Claude in Chrome is connected. Not recorded (it exports a GIF of its newest 50 frames as a
+  browser download, and may show account data); the human logs in themselves (autofill doubled a typed e-mail before); tab
+  and server stay open to click on. That the agent opens only the plan's hosts there is a rule in text: no allowlist script
+  stands before MCP tools.
   *Amended by slice-120 (`stack-pack-ui-hooks`, user, 2026-12-27):* the match of *Which slices* is a lock. Each pack
   declares its UI paths, asset build, seed location and layout-test tool in `references/ui.md`; a slice whose diff touches
   a UI path without naming a page does not land in an autopilot run, and `/craft:test` 5a shows the files and asks. Only

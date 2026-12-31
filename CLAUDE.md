@@ -589,7 +589,8 @@ bash scripts/test-demo-steps-state.sh
 # Since slice-122 also the same choice in an interactive /craft:test 5a: visual-demo.sh with a slice plan (the server 5a
 # started taken over, running again after the demo), and the pins on commands/test.md and on `demo-drive`, the one
 # description of how a demo is driven, which both callers read.
-# Not shown by it: the demo in a visible window. Keep green.
+# Since slice-123 also the pins on `demo-drive-chrome`, the demo in the human's own Chrome (offered only when connected).
+# Not shown by it: the demo in a visible window or in Chrome — a harness cannot call MCP tools. Keep green.
 bash scripts/test-acceptance-demo.sh
 
 # UI paths — scripts/ui-paths-state.sh (slice-120, D44 → Which slices) is the one reader of a stack-pack's UI declaration

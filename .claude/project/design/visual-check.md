@@ -198,7 +198,9 @@ D44 hands on to a building slice stands under its *Not decided here*.
   the recording). A third answer skips, and the log says so (user, 2026-12-25); a step that cannot be performed halts the
   demo; without ffmpeg it runs unrecorded. `demo-in-test` — slice-122: the same choice, without a
   skip, in an interactive `/craft:test` 5a (recording `.craft/visual/<slice-id>/demo.webm`; the server runs again after the
-  demo; a pause and `/craft:abort` stop window and server); `references/execute.md` → `demo-drive` describes the drive for both. `demo-in-chrome` is an entry of its own.
+  demo; a pause and `/craft:abort` stop window and server); `references/execute.md` → `demo-drive` describes the drive for both. `demo-in-chrome` — slice-123: at both
+  choices also in the human's own Chrome while Claude in Chrome is connected (`references/execute.md` → `demo-drive-chrome`):
+  unrecorded, login by the human, tab and server left open.
 - **Design reference** — when the plan or rules.md names one, the checking agent puts screenshot and reference side by
   side and states the deviation in words: "matches in principle", or a finding. No pixel diff, no configured tolerance. *Builds
   it:* `slice-visual-check`.
